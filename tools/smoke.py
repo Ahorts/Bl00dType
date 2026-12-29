@@ -46,7 +46,8 @@ def wait_for(what, done, seconds=20):
 
 wait_for("the name", lambda: "whatever you answer to" in seen)
 write("Ama\r")
-wait_for("the story", lambda: "only came in" in seen)
+# Letters that match the screen before are not sent again, so wait for a line drawn over empty rows.
+wait_for("the story", lambda: "sixteen of them" in seen)
 write("\r")
 wait_for("the guide", lambda: "Backspace mends" in seen or "flatline" in seen)
 write("\r")
