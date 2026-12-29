@@ -19,6 +19,21 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
 - **Checkpoint 4:** the live screen. Each key colours its letter, backspace works, Esc asks before
   leaving with the clock paused, and pasted text is ignored. `--line` keeps line mode, which is also
   used when input or output is not a terminal.
+- **Checkpoint 5:** the bedside monitor. Heat tint, beating heart, ECG, drip bar, borders that change
+  with heat, vignette, tremor, crisis banner and splash. `--theme`, `--glyphs` (both remembered) and
+  `--calm`; 256 colours and NO_COLOR. Needs 50x18 or larger.
+
+## Benchmarks
+`blood bench src/bench.blood`. A frame has 33 ms. Medians on the development machine:
+
+| Work | Time |
+|---|---|
+| Frame, 80x24, calm | 0.05 ms |
+| Frame, 80x24, crisis | 0.09 ms |
+| Frame, 300x80, crisis | 0.71 ms |
+| Splash frame, 80x24 | 0.015 ms |
+| Scoring a line (line mode) | 0.18 ms |
+| Loading the built-in packs | 0.007 ms |
 
 ## Packs
 `packs/*.pack` are the source. Run `tools/embed_packs.sh` after editing one: it copies them into
@@ -30,6 +45,7 @@ that lands at the end. Not a list of punchlines. 20 to 60 words, keyboard charac
 ## Files it keeps
 In `$XDG_DATA_HOME/bl00dtype` (or `~/.local/share/bl00dtype`): `history.tsv` (case, UTC seconds,
 passage, difficulty, BPM, SpO2, mistakes), `recent`, and the user's `packs/*.pack`.
+In `$XDG_CONFIG_HOME/bl00dtype` (or `~/.config/bl00dtype`): `config`, with `theme=` and `glyphs=`.
 
 ## UI library: Batatui
 Used for drawing, widgets, frame diffs and key decoding. Its `run_app` loop is not used: app
@@ -53,18 +69,22 @@ reading. `src/ui.blood` has our own loop instead.
   and the accent at 3.0+ in every look.
 - Themes: `--theme auto|dark|light|terminal`, saved in the config file. `auto` asks the terminal
   for its background and picks dark or light, dark if it does not answer. `terminal` starts from
-  the terminal's own colours when calm and flushes towards crimson. Selection, detection and the
-  `terminal` look come with the UI in checkpoint 5; the Blood Moon and Nocturne themes from
-  milestone 8 become more palettes.
+  the terminal's own background and text when calm and flushes towards crimson; right and wrong
+  letters keep our green and red. Blood Moon and Nocturne (milestone 8) become more palettes.
+- The margin around the text follows the heat too, on truecolor terminals that report their
+  background. The old background is put back on leaving.
+- Names and small labels lean towards the text colour in a crisis: red on crimson was hard to read.
 
 ## Missing or awkward in Blood and Batatui
 - Batatui does not check on 0.0.26 as a dependency, because its demo `main` provides
   `std.sys.Host`. The vendored copy drops that one function (see `vendor/batatui/VENDORED`).
-- Batatui has no 256-colour or NO_COLOR fallback that we found: `theme` will do it.
+- Batatui has no 256-colour or NO_COLOR fallback that we found, so `theme` does it.
+- Benchmarks cannot use services such as the clock, so `draw` is given the time and BPM.
 - Blood has no documented way to embed a file (`@include_bytes` appears in the compiler, but we
   could not get it to parse), hence the script above.
-- A kill signal (SIGTERM) skips our cleanup, so the terminal would need `reset`.
+- A kill signal (SIGTERM) skips our cleanup, so the terminal would need `reset`, and may
+  keep the tinted background.
 
 ## Next
-Checkpoint 5: the bedside monitor. Heat tint, pulse, ECG, borders, splash, `--theme`, `--glyphs`,
-`--calm`, NO_COLOR and 256 colours. The live screen uses the calm dark palette until then.
+Checkpoint 6: checkup card, flatline, problem keys, copying a report, the remaining passages and
+packs, and the README.
