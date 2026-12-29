@@ -255,8 +255,8 @@ rrr.yyyyyyyyyyyyyyyyyyyyyyYY.rrr
 ......kkkk..........kkkk........
 ......kkkk..........kkkk........
 "#),
-        ("donor", r#"@name Omnegative
-@short Omnegative
+        ("donor", r#"@name O Negative
+@short O Negative
 @bpm 200
 @quirk legacy
 @about Fast at both ends.

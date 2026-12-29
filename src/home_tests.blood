@@ -48,7 +48,7 @@ test "the story grows with your fights, and ends" {
     let some = bl00dtype.story.so_far([won("nick")])
     assert some.contains("# 1  Snick\t50 BPM") && some.len() == fresh.len() + 4
     let done = bl00dtype.story.so_far([won(b.slug) for b in bl00dtype.cast.bosses()])
-    assert done.contains("# 16  Omnegative\t200 BPM") && !done.contains("# To be continued")
+    assert done.contains("# 16  O Negative\t200 BPM") && !done.contains("# To be continued")
 }
 test "the lessons start where you left off" {
     let l = lessons([])

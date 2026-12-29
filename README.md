@@ -90,7 +90,7 @@ are all roughly as fast as you, in their own ways: Metronurse is never late, Tac
 rocket and then remembers being ninety-one, and Drip van Winkle is quick between naps. `--league` shows
 how often you got the lift.
 
-Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to Omnegative (200 BPM),
+Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to O Negative (200 BPM),
 each with a trick and a weak spot. They see you strictly in order. Beat one, get within 10 BPM of the
 next, and that one comes looking for you. `bl00dtype --bosses` lists who is waiting.
 
@@ -156,7 +156,7 @@ The portraits are original pixel art. They lean on anime faces and old monster f
 a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
 Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*. The music borrows
 from J. S. Bach's Toccata in D minor (Nosferatype), W. A. Mozart's Symphony No. 40 (Plasmadeus), the
-chant *Dies irae* (Omnegative) and the chords of *La Folia* (Leucrezia); the rest is the program's own.
+chant *Dies irae* (O Negative) and the chords of *La Folia* (Leucrezia); the rest is the program's own.
 
 This is a joke and not medical advice. If you are worried about your heart, see someone who is not a
 typing test.
