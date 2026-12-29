@@ -5,6 +5,7 @@ priv fn reading(case_number: u64, passage: str) -> bl00dtype.session.Reading {
 }
 
 test "the data folder follows XDG, then HOME" {
+    if bl00dtype.console.is_windows() { return }
     provide { std.sys.Env.Test } {
         assert data_dir() is .None
         std.sys.Env.Test.set("HOME", "/home/pat")
@@ -61,6 +62,7 @@ test "good user packs load and bad ones only warn" {
 }
 
 test "settings are saved, and default to auto" {
+    if bl00dtype.console.is_windows() { return }
     provide { std.sys.MemFs, std.sys.Env.Test } {
         assert config_path() is .None
         std.sys.Env.Test.set("HOME", "/home/pat")
@@ -95,5 +97,14 @@ test "a profile is saved, and a damaged one is set aside" {
             assert std.sys.Fs.read_text("/d/profile.bak")? == bad
             assert profile("/d")? == (bl00dtype.rank.Profile {}, false)
         }
+    }
+}
+
+test "on Windows, files go to the local app data folder" {
+    if !bl00dtype.console.is_windows() { return }
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("LOCALAPPDATA", "C:/Users/pat/AppData/Local")
+        assert data_dir() == Option.Some("C:/Users/pat/AppData/Local/bl00dtype")
+        assert config_path() == Option.Some("C:/Users/pat/AppData/Local/bl00dtype/config")
     }
 }
