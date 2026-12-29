@@ -42,6 +42,20 @@ pub struct Reading {
     pub mistakes: u64
 }
 
+/// Takes the reading at the end of a run. `presses` counts every character, right or wrong.
+pub fn Reading.take(case_number: u64, passage: bl00dtype.packs.Passage, correct: u64, presses: u64, mistakes: u64, elapsed_ns: u64) -> Reading
+    needs { std.sys.Clock } {
+    Reading {
+        case_number
+        time: std.sys.Clock.wall().ns / 1000000000
+        passage: passage.id.clone()
+        difficulty: passage.difficulty
+        bpm: bl00dtype.metrics.bpm(correct, elapsed_ns)
+        spo2: bl00dtype.metrics.spo2(presses, mistakes)
+        mistakes
+    }
+}
+
 pub fn Reading.to_row(r: Reading) -> str {
     "${r.case_number}\t${r.time}\t${r.passage}\t${r.difficulty}\t${r.bpm}\t${r.spo2}\t${r.mistakes}"
 }
