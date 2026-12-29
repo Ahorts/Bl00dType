@@ -1,0 +1,66 @@
+/// Tunes for racing people: one for each rival, then three for the beds. All are the program's own.
+namespace bl00dtype.music
+
+const FIRST_BED: u64 = 3
+
+priv fn race_tunes() -> Vec<(str, Tune)> {
+    [
+        // He has all night, and he is gaining on you.
+        ("clot", Tune {
+            eighth_ms: 180, beat: .Metal, duty: 0.25, root: "E2", chords: "0 0 0 3 0 0 6 5 0 0 8 7", organ: "....####....", bell: "#...#..."
+            riff: "0-000-000-003-5- 0-000-000-6-5-3-"
+            melody: "E4 - . E4 G4 - F#4 - | E4 - - - B3 - . . | E4 - . E4 G4 - A4 - | A#4 - A4 - G4 - - - | B4 - . B4 C5 - B4 - | A4 - G4 - E4 - . . | A#4 - - - A4 - G4 - | A4 - G4 F#4 D#4 - - - | E4 G4 B4 E5 - D5 B4 - | C5 - B4 - G4 - . . | C5 - E5 - C5 - A4 - | B4 - D#5 - F#4 - . ."
+        })
+        // Fast, grand, and stuck in doorways.
+        ("embolus", Tune {
+            eighth_ms: 160, beat: .Gallop, duty: 0.125, root: "F2", chords: "0 0 1 0 3 3 1 0 5 5 7 1", strings: "##....##", bell: "...#"
+            riff: "0-000-000-000-00 0-00....0-00...."
+            melody: "F4 G#4 C5 - G#4 C5 F5 - | F4 - - - . . . . | F#4 A#4 C#5 - A#4 F#4 A#4 - | F4 - - - . . . . | G#4 B4 D#5 - B4 D#5 G#5 - | G5 - F#5 - D#5 - . . | C#5 - A#4 - F#4 - A#4 - | G#4 - F4 - C4 - . . | A#4 C#5 F5 - C#5 A#4 C#5 - | F5 - E5 - C#5 - . . | C5 - E5 - G5 - E5 - | F#4 - - - . . . ."
+        })
+        // Drip. Drip. Drip. Then all at once.
+        ("ivy", Tune {
+            eighth_ms: 170, beat: .Doom, duty: 0.5, root: "D2", chords: "0 0 8 7 0 0 8 7 0 3 1 7", strings: "########....", bell: "####...."
+            riff: "0-----------0--- 0---0---0---0--- 0000000000001-3-"
+            melody: "D5 . . . A4 . . . | D5 . . . F4 . . . | A#4 . . . F4 . D4 . | A4 . . . C#4 . . . | D5 . A4 . F4 . A4 . | D5 . A4 . D4 . F4 . | A#4 . F4 . D4 . F4 . | A4 . E4 . C#4 . E4 . | D5 A4 F4 A4 D5 A4 F5 A4 | F5 C5 A4 C5 F5 C5 A5 C5 | D#5 A#4 G4 A#4 D#5 A#4 G5 A#4 | E5 C#5 A4 C#5 A5 - . ."
+        })
+        // One wheel squeaks.
+        ("squeaky-wheel", Tune {
+            eighth_ms: 165, beat: .Gallop, duty: 0.125, root: "A2", chords: "0 0 5 0 0 0 8 7 3 3 1 7", organ: "........####", strings: "....####"
+            riff: "0-000-000-003-1- 0-000-000-007-6-"
+            melody: "A4 E5 A4 . A4 E5 A4 . | A4 D#5 A4 . G4 - E4 - | D5 A5 D5 . D5 G#5 D5 . | C5 - B4 - A4 - . . | A4 E5 A4 . A4 E5 A4 . | A4 D#5 A4 . C5 - E5 - | F5 - E5 - C5 - A4 - | B4 - G#4 - E4 - . . | C5 G5 C5 . C5 F#5 C5 . | C5 - D#5 - G5 - - - | A#4 - D5 - F5 - A#5 - | G#5 - F5 - E5 - . ."
+        })
+        // Six beds, one lift, and it is on another floor.
+        ("lift-doors", Tune {
+            eighth_ms: 155, beat: .Blast, duty: 0.25, root: "E2", chords: "0 0 1 0 0 0 3 1 5 5 6 7", organ: "####........", bell: "#..."
+            riff: "0000003000000010 0000006000005030"
+            melody: "E5 - - - F5 - E5 - | B4 - - - G4 - - - | F5 - - - G5 - F5 - | E5 - D5 - B4 - . . | E5 - - - G5 - E5 - | B5 - - - A#5 - - - | G5 - F5 - D5 - B4 - | C5 - - - F4 - . . | A4 C5 E5 C5 A4 C5 E5 C5 | A4 C5 D#5 C5 A4 C5 D#5 C5 | A#4 C#5 E5 C#5 A#4 C#5 E5 G5 | B4 D#5 F#5 D#5 B4 - . ."
+        })
+        // The long corridor, with the lights going out behind you.
+        ("lights-out", Tune {
+            eighth_ms: 172, beat: .Rock, duty: 0.5, root: "C2", chords: "0 0 8 8 5 5 7 7 0 1 8 7", strings: "..####..", bell: "#......."
+            riff: "0-0-..0-0-0-..3- 0-0-..0-0-0-6-5-"
+            melody: "C4 - D#4 - G4 - - - | F#4 - G4 - D#4 - . . | G#4 - G4 - D#4 - - - | C4 - D4 - D#4 - . . | F4 - G#4 - C5 - - - | B4 - C5 - G#4 - . . | G4 - B4 - D5 - - - | F5 - D5 - B4 - G4 - | C5 G4 D#4 G4 C5 G4 D#5 G4 | C#5 G#4 F4 G#4 C#5 G#4 F5 G#4 | D#5 C5 G#4 C5 D#5 C5 G#5 C5 | G5 - F5 - D5 - B4 -"
+        })
+    ]
+}
+
+/// The tune for racing this rival. They have two versions, turn about.
+pub fn Track.rival(slug: str, number: u64) -> Track {
+    let all = race_tunes()
+    for i in 0..FIRST_BED { if all[i].0 == slug { return .Race(i * 2 + number % 2) } }
+    .Rush
+}
+
+/// The tune for the beds: three, in two versions each, in turn.
+pub fn Track.beds(number: u64) -> Track { .Race(FIRST_BED * 2 + number % ((race_tunes().len() - FIRST_BED) * 2)) }
+
+/// The other version: faster, higher, with the drums let loose and the choir in the other bars.
+priv fn remix(t: Tune) -> Tune {
+    let r = t.clone()
+    r.eighth_ms = t.eighth_ms * 9 / 10
+    r.up = 3
+    r.beat = match t.beat { .Metal => .Gallop, .Gallop => .Blast, .Blast => .Metal, .Doom => .Rock, _ => .Metal }
+    r.organ = t.strings.clone()
+    r.strings = t.organ.clone()
+    r
+}

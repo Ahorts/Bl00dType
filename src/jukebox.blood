@@ -14,6 +14,9 @@ pub struct Jukebox {
     /// What the tune that is playing was started at.
     heard: u64 = 60
     has_dial: bool = false
+    /// Who plays, and who did when the files were written.
+    pub band: bl00dtype.music.Band = bl00dtype.music.Band {}
+    recorded: bl00dtype.music.Band = bl00dtype.music.Band {}
     /// What is playing: the tune, the player's process and when it started.
     playing: Option<(bl00dtype.music.Track, u32, u64)> = .None
     /// The files written this sitting.
@@ -64,7 +67,7 @@ pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) n
     if !j.is_on { j.stop(); return }
     if j.playing is .Some(p) {
         let is_settled = j.volume == j.heard || now_ns < j.turned_ns + SETTLE_NS
-        if p.0 == track && is_settled && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { return }
+        if p.0 == track && j.band == j.recorded && is_settled && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { return }
     }
     j.stop()
     // Music is never worth an error message: if it fails, it stays off for this sitting.
@@ -76,10 +79,12 @@ priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64)
     let .Some(player) = j.player else { return }
     let path = "$dir/music/${track.slug()}.wav"
     if !j.has_dial && j.heard != j.volume { j.written.clear() }
+    if j.band != j.recorded { j.written.clear() }
     j.heard = j.volume
+    j.recorded = j.band
     if !j.written.contains(path) {
         std.sys.Fs.make_dir_all("$dir/music")?
-        std.sys.Fs.write_atomic(path, track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }))?
+        std.sys.Fs.write_atomic(path, track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }, j.band))?
         j.written.push(path.clone())
     }
     let command = player.clone()
