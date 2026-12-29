@@ -206,7 +206,7 @@ test "the card shows every result, even on the smallest screen and with a long f
     for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
         for bpm in [0u64, 85, 1234] {
             let shown = card_drawn(card_of(bpm, batatui.repeat("fact ", 200)), kit(.Unicode, .Full, false), w, h).buffer.plain()
-            for part in ["CHECKUP RESULTS · CASE #0142", "SpO2", "88%", "Irregular beats", "Problem keys: R x3, space x2, E x1", "Arrhythmia detected",
+            for part in ["CHECKUP RESULTS · CASE #0142", "Tab options", "SpO2", "88%", "Irregular beats", "Problem keys: R x3, space x2, E x1", "Arrhythmia detected",
                 "Flatlined, then resuscitated", "Chronic inflammation of the letter R", "Dr. B. Lood (not a doctor)", "Enter next", "q quit",
                 bl00dtype.verdict.diagnose(bpm).name, bl00dtype.verdict.diagnose(bpm).line, "╔", "╝"] { assert shown.contains(part) }
         }
@@ -255,4 +255,37 @@ test "a test by the clock counts down" {
     s.spent_ns = 30000 * MS
     s.run.is_over = true
     assert drawn(s, 0, k, 80, 24).buffer.plain().contains("Dose complete")
+}
+test "big letters carry the visible text, and leave the cells under them blank" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("abc def")
+        s.run.press('a')
+        s.run.press('x')
+        let (m, now) = monitor_at(0)
+        for size in [2u64, 3] {
+            let k = kit(.Unicode, .Full, false)
+            k.size = size
+            assert !drawn(s, 0, k, 80, 24).buffer.plain().contains("abc def")
+            let (place, letters) = big_letters(batatui.rect(0, 0, 80, 24), s, m, k, now)
+            assert !place.is_empty()
+            for part in ["a", "b", "c", " def"] { assert letters.contains("\x1b]66;s=$size;$part\x07") }
+            // Out of the way of a question, a flatline or a window that is too small.
+            let asking = screen_of("abc")
+            asking.is_leaving = true
+            assert big_letters(batatui.rect(0, 0, 80, 24), asking, m, k, now).0.is_empty()
+            assert big_letters(batatui.rect(0, 0, 40, 10), s, m, k, now).0.is_empty()
+            for (w, h) in [(50u64, 18u64), (51, 19), (300, 100)] { let _ = big_letters(batatui.rect(0, 0, w, h), s, m, k, now) }
+        }
+        assert big_letters(batatui.rect(0, 0, 80, 24), s, m, kit(.Unicode, .Full, false), now).0.is_empty()
+    }
+}
+test "the options menu shows its choices, at any size" {
+    let menu_state = bl00dtype.ui.Menu { orders: bl00dtype.orders.Orders { kind: .Words }, size: 1, can_scale: false }
+    let m = monitor_at(0).0
+    let f = frame(MIN_COLS, MIN_ROWS)
+    menu(mut f, menu_state, m, kit(.Ascii, .Full, false))
+    let shown = f.buffer.plain()
+    for part in ["DOCTOR'S ORDERS", "> Text", "[words]", "[25]", "100", "[off]", "needs kitty", "Enter start"] { assert shown.contains(part) }
+    assert is_ascii(shown)
+    for w in [0u64, 1, 20, 300] { for h in [0u64, 1, 8, 100] { let g = frame(w, h); menu(mut g, menu_state, m, kit(.Nerd, .Full, false)) } }
 }

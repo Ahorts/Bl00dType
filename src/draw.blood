@@ -19,6 +19,8 @@ pub struct Kit {
     pub glyphs: bl00dtype.theme.Glyphs
     /// No flashing, glowing or trembling.
     pub is_calm: bool
+    /// Cells per letter, each way, in the passage. More than 1 needs `big_letters`.
+    pub size: u64 = 1
 }
 
 pub fn Kit.ink(k: Kit, ramp: bl00dtype.heat.Ramp, heat: f64) -> batatui.Style { batatui.fg(k.depth.ink(ramp.at(heat))) }
@@ -89,14 +91,14 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     for y in 0..notes.len() { let _ = f.buffer.write(inside.row(y), notes[y].content, notes[y].style) }
 
     let shake: u64 = if !k.is_calm && m.is_trembling(now_ns) { 1 } else { 0 }
-    draw_passage(mut f, k, batatui.rect(inside.x + shake, 5, inside.w, area.h - 14), s.run, heat, back)
+    if k.size == 1 { draw_passage(mut f, k, passage_room(area, shake), s.run, heat, back) }
     draw_drip(mut f, k, inside.row(area.h - 9), s, accent, quiet)
     draw_ecg(mut f, k, area, m, back, border)
 
     let band = bl00dtype.verdict.diagnose(bpm)
     let foot = inside.row(area.h - 3)
     if s.run.log.is_empty() {
-        f.buffer.label(foot, "Start typing when you are ready.", .Left, quiet)
+        f.buffer.label(foot, "Start typing. Tab for options.", .Left, quiet)
     } else {
         let used = f.buffer.write(foot, band.name, label)
         let _ = f.buffer.write(batatui.rect(foot.x + used, foot.y, batatui.sub(foot.w, used + 12), 1), ". ${band.line}", quiet)
@@ -170,7 +172,7 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     for y in 0..lines.len() { let _ = f.buffer.write(inside.row(y + 5), lines[y].content, lines[y].style) }
     f.buffer.label(inside.row(inside.h - 1), bl00dtype.meta.DOCTOR, .Right, quiet)
 
-    let keys = if card.has_copied { "Copied   Enter next   r retry   q quit" } else { "Enter next   r retry   s copy report   q quit" }
+    let keys = if card.has_copied { "Copied.  Enter next  r retry  Tab options  q quit" } else { "Enter next  r retry  s copy  Tab options  q quit" }
     f.buffer.label(batatui.rect(area.x, whole.bottom() - 1, area.w, 1), keys, .Center, quiet)
     if card.is_leaving { draw_box(mut f, k, heat, accent, LEAVING) }
 }
@@ -194,28 +196,106 @@ priv fn draw_vitals(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, bpm: u64
     f.buffer.label(left.row(2), "SpO2 $spo2%", .Right, label)
 }
 
-priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, run: bl00dtype.session.Run, heat: f64, back: bl00dtype.heat.Rgb) {
-    let text = run.passage.text
-    let width = batatui.min(TEXT_WIDTH, room.w - 1)
-    let lines = rows(text, width)
-    let at = run.typed.len()
-    let page = room.centered(width, lines.len())
-    // A passage taller than the room scrolls with the cursor.
+priv fn passage_room(area: batatui.Rect, shake: u64) -> batatui.Rect { batatui.rect(area.x + 3 + shake, 5, area.w - 6, area.h - 14) }
+
+/// Which part of the passage shows, and where.
+priv struct Page { at: batatui.Rect, lines: Vec<(u64, u64)> }
+
+/// Fits the passage in the room with letters `size` cells big. If it is too tall, it scrolls with
+/// the cursor.
+priv fn page_of(run: bl00dtype.session.Run, room: batatui.Rect, size: u64) -> Page {
+    let width = std.num.max(batatui.min(TEXT_WIDTH, (room.w - 1) / size), 1)
+    let lines = rows(run.passage.text, width)
+    let height = batatui.min(lines.len(), room.h / size)
     let current: u64 = 0
-    for line in lines { if line.1 <= at { current += 1 } }
-    let top = batatui.min(batatui.sub(current, page.h / 2), lines.len() - page.h)
-    let untyped = k.ink(k.palette.untyped, heat)
-    let good = k.ink(k.palette.good, heat)
-    // Underlined too, so a wrong space shows and colour is not the only sign.
-    let mistake = k.ink(k.palette.mistake, heat).patch(batatui.mods(batatui.UNDERLINED))
-    let cursor = batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(back), add: batatui.REVERSED }
-    for y in 0..page.h {
-        let (from, to) = lines[top + y]
-        for i in from..to {
-            let style = if i > at { untyped } else if i == at { cursor } else if run.is_right(i) { good } else { mistake }
-            f.buffer.set(page.x + i - from, page.y + y, text[i..i + 1].clone(), style)
+    for line in lines { if line.1 <= run.typed.len() { current += 1 } }
+    let top = batatui.min(batatui.sub(current, height / 2), lines.len() - height)
+    Page { at: room.centered(width * size, height * size), lines: lines.slice(top, top + height) }
+}
+
+/// How letters look: still to come, under the cursor, right or wrong.
+priv struct Inks { untyped: batatui.Style, cursor: batatui.Style, good: batatui.Style, mistake: batatui.Style }
+
+priv fn Kit.inks(k: Kit, heat: f64, back: bl00dtype.heat.Rgb) -> Inks {
+    let on = batatui.Style { bg: k.depth.ink(back) }
+    Inks {
+        untyped: k.ink(k.palette.untyped, heat).patch(on)
+        cursor: k.ink(k.palette.text, heat).patch(on).patch(batatui.mods(batatui.REVERSED))
+        good: k.ink(k.palette.good, heat).patch(on)
+        // Underlined too, so a wrong space shows and colour is not the only sign.
+        mistake: k.ink(k.palette.mistake, heat).patch(on).patch(batatui.mods(batatui.UNDERLINED))
+    }
+}
+
+priv fn Inks.of(inks: Inks, run: bl00dtype.session.Run, i: u64) -> batatui.Style {
+    let at = run.typed.len()
+    if i > at { inks.untyped } else if i == at { inks.cursor } else if run.is_right(i) { inks.good } else { inks.mistake }
+}
+
+priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, run: bl00dtype.session.Run, heat: f64, back: bl00dtype.heat.Rgb) {
+    let page = page_of(run, room, 1)
+    let inks = k.inks(heat, back)
+    for y in 0..page.lines.len() {
+        let (from, to) = page.lines[y]
+        for i in from..to { f.buffer.set(page.at.x + i - from, page.at.y + y, run.passage.text[i..i + 1].clone(), inks.of(run, i)) }
+    }
+}
+
+/// The passage in big letters, as codes to send after the frame, and a name for where they are.
+/// Both empty when there are none: at size 1, or while a box covers the passage.
+pub fn big_letters(area: batatui.Rect, s: bl00dtype.ui.Screen, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) -> (str, str) {
+    if k.size == 1 || s.is_leaving || s.run.is_flat || area.w < MIN_COLS || area.h < MIN_ROWS { return ("", "") }
+    let page = page_of(s.run, passage_room(area, 0), k.size)
+    if page.lines.is_empty() { return ("", "") }
+    let inks = k.inks(m.heat, k.background(m, now_ns))
+    let out = ""
+    for y in 0..page.lines.len() {
+        let (from, to) = page.lines[y]
+        out.push("\x1b[${page.at.y + y * k.size + 1};${page.at.x + 1}H")
+        let start = from
+        while start < to {
+            // Letters that look the same go in one piece.
+            let style = inks.of(s.run, start)
+            let end = start + 1
+            while end < to { if inks.of(s.run, end) != style { break }; end += 1 }
+            out.push("${style.ansi()}\x1b]66;s=${k.size};${s.run.passage.text[start..end]}\x07")
+            start = end
         }
     }
+    out.push("\x1b[0m")
+    ("${s.case_number}/${page.lines[0].0}/${page.at.x}/${page.at.y}", out)
+}
+
+/// The options menu.
+pub fn menu(mut f: batatui.Frame, menu: bl00dtype.ui.Menu, m: bl00dtype.monitor.Monitor, k: Kit) {
+    let area = f.buffer.area
+    let heat = m.heat
+    let back = k.palette.background.at(heat)
+    let accent = bold(k.ink(k.palette.accent, heat))
+    let quiet = k.ink(k.palette.untyped, heat)
+    let text = k.ink(k.palette.text, heat)
+    f.buffer.paint(area, batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(k.edge(back)) })
+    let box = area.centered(batatui.min(area.w, 50), bl00dtype.ui.MENU_ROWS + 6)
+    f.buffer.paint(box, batatui.Style { bg: k.depth.ink(back) })
+    f.render_widget(frame_block(k, heat, accent), box)
+    let _ = f.buffer.write(batatui.rect(box.x + 2, box.y, batatui.sub(box.w, 4), 1), " DOCTOR'S ORDERS ", accent)
+    let inside = box.inner(3, 2)
+    for row in 0..bl00dtype.ui.MENU_ROWS {
+        let (name, choices, picked) = menu.row_at(row)
+        let line = inside.row(row)
+        let _ = f.buffer.write(line, "${if row == menu.row { "> " } else { "  " }}$name", if row == menu.row { accent } else { text })
+        let x = line.x + 15
+        if choices.is_empty() {
+            let why = if row + 1 == bl00dtype.ui.MENU_ROWS { "needs kitty 0.40 or later" } else { "as written" }
+            let _ = f.buffer.write(batatui.rect(x, line.y, batatui.sub(line.w, 15), 1), " $why", quiet)
+        }
+        for i in 0..choices.len() {
+            // Brackets, so the choice shows without colour too.
+            let label = if i == picked { "[${choices[i]}]" } else { " ${choices[i]} " }
+            x += f.buffer.write(batatui.rect(x, line.y, batatui.sub(line.right(), x), 1), label, if i == picked { accent } else { quiet })
+        }
+    }
+    f.buffer.label(inside.row(bl00dtype.ui.MENU_ROWS + 1), "Arrows change  Enter start  Esc back", .Center, quiet)
 }
 
 /// The passage as a dose running in, in half-block steps.
