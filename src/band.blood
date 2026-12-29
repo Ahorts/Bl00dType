@@ -1,0 +1,107 @@
+/// Who plays: the instruments, and which of them the player wants to hear.
+namespace bl00dtype.music
+
+/// As they are called in the settings file.
+pub const INSTRUMENTS: [str; 7] = ["lead", "guitar", "bass", "drums", "organ", "strings", "bell"]
+const LEAD: u64 = 0
+const GUITAR: u64 = 1
+const BASS: u64 = 2
+const DRUMS: u64 = 3
+const ORGAN: u64 = 4
+const STRINGS: u64 = 5
+const BELL: u64 = 6
+
+@derive(Copy, Eq, Show)
+pub struct Band { pub is_out: [bool; 7] = [false, false, false, false, false, false, false] }
+
+/// From names with commas between, as in `drums,bass`. Everyone else stays silent.
+pub fn Band.from_names(names: str) -> Band {
+    let b = Band {}
+    let playing = names.split(",")
+    for i in 0..INSTRUMENTS.len() { b.is_out[i] = !playing.any({ n => n.trim() == INSTRUMENTS[i] }) }
+    b
+}
+pub fn Band.names(b: Band) -> str { std.text.join([INSTRUMENTS[i].clone() for i in 0..INSTRUMENTS.len() if !b.is_out[i]], ",") }
+
+/// Which sixteenths of a bar each drum is on: `x` for a hit. The two that follow the guitar have no
+/// kicks of their own.
+priv struct Pattern { kick: str = "", snare: str = "", hat: str = "" }
+
+priv fn pattern_of(b: Beat) -> Pattern {
+    match b {
+        .Heart => Pattern { kick: "x.x.............", hat: "....x...x...x..." }
+        .Rock => Pattern { kick: "x.....x.x.x.....", snare: "....x.......x..x", hat: "x.x.x.x.x.x.x.x." }
+        .March => Pattern { kick: "x.......x.......", snare: "x.xxx.x.x.xxxxxx" }
+        .Waltz => Pattern { kick: "x.........x.", snare: "....x...x...", hat: "x.x.x.x.x.x." }
+        .Metal => Pattern { snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x." }
+        .Doom => Pattern { snare: "........x.......", hat: "x...x...x...x..." }
+        .Blast => Pattern { kick: "x.x.x.x.x.x.x.x.", snare: ".x.x.x.x.x.x.x.x", hat: "x.x.x.x.x.x.x.x." }
+        .Gallop => Pattern { kick: "x.xxx.xxx.xxx.xx", snare: "....x.......x...", hat: "x...x...x...x..." }
+    }
+}
+
+/// Samples since each drum was struck, and how high the tom was.
+priv struct Drums { kick: u64 = 99999, snare: u64 = 99999, hat: u64 = 99999, tom: u64 = 99999, crash: u64 = 99999, tom_hz: f64 = 0.0, last: f64 = 0.0 }
+
+priv fn is_hit(marks: str, s: u64) -> bool { s < marks.len() && marks.byte(s) == 'x' }
+
+/// Every fourth bar ends in a roll down the toms, and the bar after it starts with a crash.
+priv fn strike(mut d: Drums, beat: Beat, p: Pattern, bar: u64, s: u64, length: u64, is_riff: bool) {
+    let is_fill = beat != .Heart && bar % 4 == 3 && s * 2 >= length
+    if is_hit(p.kick, s) || is_riff { d.kick = 0 }
+    if is_fill {
+        d.tom = 0
+        d.tom_hz = 230.0 - (s * 2 - length).to_f64() * 130.0 / length.to_f64()
+    } else if is_hit(p.snare, s) { d.snare = 0 }
+    if is_hit(p.hat, s) { d.hat = 0 }
+    if beat != .Heart && bar % 4 == 0 && s == 0 { d.crash = 0 }
+}
+
+priv fn hit(mut d: Drums, hiss: f64) -> f64 {
+    // The difference between two samples of noise is all sparkle.
+    let bright = (hiss - d.last) * 0.5
+    d.last = hiss
+    let t = d.snare.to_f64() / RATE.to_f64()
+    let u = d.tom.to_f64() / RATE.to_f64()
+    let out = thump(d.kick)
+    if d.snare < 2600 { out += hiss * 0.17 * tail(d.snare, 2600.0) + std.f64.sin(6.2832 * 190.0 * t) * 0.14 * tail(d.snare, 1300.0) }
+    if d.hat < 500 { out += bright * 0.09 * tail(d.hat, 500.0) }
+    if d.tom < 3400 { out += std.f64.sin(6.2832 * d.tom_hz * (u - u * u * 1.5)) * 0.24 * tail(d.tom, 3400.0) }
+    if d.crash < 16000 { out += bright * 0.14 * tail(d.crash, 16000.0) * tail(d.crash, 16000.0) }
+    d.kick += 1; d.snare += 1; d.hat += 1; d.tom += 1; d.crash += 1
+    out
+}
+
+/// The ones that hold a chord over the band: a church organ, strings and a bell.
+priv struct Choir { notes: [f64; 3] = [0.0, 0.0, 0.0], at: [f64; 3] = [0.0, 0.0, 0.0], bows: [f64; 3] = [0.0, 0.0, 0.0], warm: f64 = 0.0, held: u64 = 0
+    has_organ: bool = false, has_strings: bool = false, has_bell: bool = false }
+
+/// Marks for who plays in which bars, taken in turn.
+priv fn is_marked(marks: str, bar: u64) -> bool { !marks.is_empty() && marks.byte(bar % marks.len()) == '#' }
+
+priv fn sing(mut c: Choir) -> f64 {
+    let out = 0.0f64
+    let t = c.held.to_f64() / RATE.to_f64()
+    // Swells in, so that a new chord does not click.
+    let swell = std.num.min(t * 12.0, 1.0)
+    if c.has_organ {
+        for i in 0..3u64 {
+            c.at[i] = turn(c.at[i], c.notes[i])
+            let a = 6.2832 * c.at[i]
+            out += (std.f64.sin(a) + std.f64.sin(a * 2.0) * 0.6 + std.f64.sin(a * 4.0) * 0.35) * 0.032 * swell
+        }
+    }
+    if c.has_strings {
+        let raw = 0.0f64
+        for i in 0..3u64 { c.bows[i] = turn(c.bows[i], c.notes[i] * (2.0 + i.to_f64() * 0.006)); raw += c.bows[i] - 0.5 }
+        c.warm += (raw - c.warm) * 0.2
+        // They shiver.
+        out += c.warm * 0.075 * std.num.min(t * 4.0, 1.0) * (1.0 + std.f64.sin(6.2832 * 6.5 * t) * 0.35)
+    }
+    if c.has_bell && t < 1.6 {
+        let a = 6.2832 * t * c.notes[0] * 2.0 * RATE.to_f64()
+        out += (std.f64.sin(a) + std.f64.sin(a * 2.76) * 0.5 + std.f64.sin(a * 5.4) * 0.25) * 0.08 * (1.0 - t / 1.6) * (1.0 - t / 1.6) * std.num.min(t * 400.0, 1.0)
+    }
+    c.held += 1
+    out
+}

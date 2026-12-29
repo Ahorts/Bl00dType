@@ -3,16 +3,17 @@ namespace bl00dtype.music
 priv fn every() -> Vec<Track> {
     let all = [Track.Ward, Track.Rush].to_vec()
     for b in bl00dtype.cast.bosses() { all.push(Track.boss(b.slug)) }
+    for n in 0..race_tunes().len() * 2 { all.push(.Race(n)) }
     all
 }
 test "every boss has their own tune" {
     let slugs: Vec<str> = []
     let melodies: Vec<str> = []
     for t in every() {
-        assert !slugs.contains(t.slug()) && !melodies.contains(tune_of(t).melody)
+        assert !slugs.contains(t.slug()) && (t is .Race(_) || !melodies.contains(tune_of(t).melody))
         slugs.push(t.slug()); melodies.push(tune_of(t).melody.clone())
     }
-    assert slugs.len() == 18 && slugs[2] == "boss-nick" && slugs[17] == "boss-donor"
+    assert slugs.len() == 30 && slugs[2] == "boss-nick" && slugs[17] == "boss-donor"
     assert Track.boss("nobody") == .Rush
 }
 
@@ -23,8 +24,9 @@ test "every tune fills its bars, and only real notes" {
         let bars = tune.chords.split(" ")
         assert steps.len() == bars.len() * tune.bar
         for s in steps { assert s == "-" || s == "." || pitch(s) is .Some(_) }
-        if t is .Boss(_) {
-            // Every boss is heavy: a guitar from below the menu's lead, that moves.
+        for marks in [tune.organ, tune.strings, tune.bell] { assert marks.is_empty() || bars.len() % marks.len() == 0 || marks.len() == 8 }
+        if !tune.riff.is_empty() {
+            // Every fight is heavy: a guitar from below the menu's lead, that moves.
             assert (pitch(tune.root) ?? 99) < 36
             for c in bars { assert c.len() == 1 && semitones(c.byte(0)) is .Some(_) }
             for riff in tune.riff.split(" ") {
@@ -41,7 +43,7 @@ test "notes" {
 }
 test "a tune is a proper WAV file: audible, never clipped, as long as it says" {
     for t in every() {
-        let wav = t.render(2, 1.0)
+        let wav = t.render(2, 1.0, Band {})
         assert (std.text.from_utf8_slice(wav.slice(0, 4)) ?? "") == "RIFF"
         let size = wav[40].to_u64() + wav[41].to_u64() * 256 + wav[42].to_u64() * 65536 + wav[43].to_u64() * 16777216
         assert size == wav.len() - HEADER
@@ -58,4 +60,31 @@ test "only whole bars are deep" {
         let tune = tune_of(t)
         assert tune.deep.is_empty() || tune.deep.len() == tune.chords.split(" ").len()
     }
+}
+test "every rival has two tunes of their own, and the beds have six" {
+    for r in bl00dtype.rival.ALL {
+        assert Track.rival(r.slug(), 4) != Track.rival(r.slug(), 5) && Track.rival(r.slug(), 4) == Track.rival(r.slug(), 6)
+        assert Track.rival(r.slug(), 4).slug() == "race-${r.slug()}-1"
+    }
+    let heard: Vec<str> = []
+    for n in 0..6u64 { heard.push(Track.beds(n).slug()); assert Track.beds(n).slug() == Track.beds(n + 6).slug() }
+    for i in 0..6u64 { for j in i + 1..6 { assert heard[i] != heard[j] } }
+}
+test "each instrument can be sent home, and without any there is silence" {
+    let everyone = Track.beds(1).render(1, 1.0, Band {})
+    let names: Vec<str> = []
+    for i in 0..INSTRUMENTS.len() {
+        let b = Band {}
+        b.is_out[i] = true
+        assert Band.from_names(b.names()) == b
+        // Each is heard somewhere in the racing tunes.
+        let is_heard = false
+        for n in 0..race_tunes().len() { if !is_heard { is_heard = Track.Race(n * 2).render(1, 1.0, b) != Track.Race(n * 2).render(1, 1.0, Band {}) } }
+        assert is_heard
+        names.push(INSTRUMENTS[i].clone())
+    }
+    assert Band.from_names(std.text.join(names, ",")) == Band {} && Band {}.names() == std.text.join(names, ",")
+    let nobody = Track.beds(1).render(1, 1.0, Band.from_names(""))
+    assert nobody.len() == everyone.len()
+    for i in HEADER..nobody.len() { assert nobody[i] == 128 }
 }

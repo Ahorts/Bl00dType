@@ -329,9 +329,9 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     defer { let _ = std.os.into_raw(move fd) }
     let saved = std.sys.Tty.raw_mode(fd)?
     defer { std.sys.Tty.restore(fd, saved) ?? () }
-    // Second screen, bracketed paste on, cursor hidden; then all of it back again.
-    defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l") ?? () }
-    std.sys.Stdio.write_out("\x1b[?1049h\x1b[?2004h\x1b[?25l")?
+    // Second screen, bracketed paste on, cursor hidden, and thin for when it shows; then all of it back again.
+    defer { std.sys.Stdio.write_out("\x1b[0m\x1b[0 q\x1b[?25h\x1b[?2004l\x1b[?1049l") ?? () }
+    std.sys.Stdio.write_out("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[6 q")?
     let Answers { ground, can_scale, can_show, wants_out } = ask_terminal(options.terminal)?
     can_show = can_show && options.depth == .Full
     if wants_out { return copied }
@@ -346,6 +346,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             is_calm: options.is_calm || !(options.settings.effects ?? false)
             size: if can_scale { options.settings.size } else { 1 }
             has_pictures: can_show && options.settings.pictures
+            cursor: options.settings.cursor
         }
         can_scale
         can_show
@@ -358,6 +359,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     defer { view.jukebox.stop() }
     defer { std.sys.Stdio.write_out(view.unsend()) ?? () }
     view.jukebox.set_volume(options.settings.volume, 0)
+    view.jukebox.band = options.settings.band
     view.jukebox.is_on = !options.is_calm && (options.settings.music ?? false)
     if options.settings.effects is .None && !options.is_calm {
         let question = effects_question()
@@ -704,14 +706,33 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
                 v.jukebox.set_volume(options.settings.volume, std.sys.Clock.now())
             }
             4 => {
+                if !v.jukebox.can_play() { continue }
+                let at: u64 = 0
+                loop {
+                    let who = band(options.settings.band, at)
+                    let picked = show_list(fd, mut v, mut who)?
+                    if picked == .Leave { return .Leave }
+                    if picked != .Next { break }
+                    at = who.row
+                    options.settings.band.is_out[at] = !options.settings.band.is_out[at]
+                    // You hear the difference at once.
+                    v.jukebox.band = options.settings.band
+                    if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
+                }
+            }
+            5 => {
                 options.settings.theme = after(themes(clinic.profile.rank), options.settings.theme)
                 v.kit.palette = (bl00dtype.theme.Look.from_name(options.settings.theme) ?? .Auto).palette(v.ground)
             }
-            5 => {
+            6 => {
                 options.settings.glyphs = after(["auto", "nerd", "unicode", "ascii"], options.settings.glyphs)
                 v.kit.glyphs = (bl00dtype.theme.GlyphSet.from_name(options.settings.glyphs) ?? options.guessed).glyphs()
             }
             7 => {
+                options.settings.cursor = options.settings.cursor.next()
+                v.kit.cursor = options.settings.cursor
+            }
+            9 => {
                 if !v.can_show { continue }
                 v.kit.has_pictures = !v.kit.has_pictures
                 options.settings.pictures = v.kit.has_pictures
@@ -847,7 +868,9 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
     let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), field: visit.field.clone(), name: name.clone(), rank: rank.clone(), lesson: visit.lesson }
     screen.run.limit_ns = visit.limit_ns
     screen.run.hands = hands
-    v.track = if visit.outcome is .None && visit.race is .Some(race) { if race.rival is .None { bl00dtype.music.Track.boss(race.who.slug) } else { .Rush } } else { .Rush }
+    v.track = if visit.race is .Some(race) {
+        if race.rival is .Some(r) { bl00dtype.music.Track.rival(r.slug(), case_number) } else { bl00dtype.music.Track.boss(race.who.slug) }
+    } else if visit.field is .Some(_) { bl00dtype.music.Track.beds(case_number) } else { .Rush }
     defer { v.track = .Ward }
     let next = std.sys.Clock.now()
     let opened = next

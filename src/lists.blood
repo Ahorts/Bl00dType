@@ -89,7 +89,7 @@ priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: bat
     }
     let scale = if lobby is .Some(l) { l.scale } else { 1 }
     let wide = art[0].len() * scale
-    let at = batatui.rect(if lobby is .Some(l) { l.x } else { (area.w - wide) / 2 }, if lobby is .Some(_) { 2 } else { 1 }, wide, 5 * scale)
+    let at = batatui.rect((area.w - wide) / 2, if lobby is .Some(_) { 2 } else { 1 }, wide, 5 * scale)
     draw_bleeding(mut f, k, art, at, scale, 2, if k.is_calm { 60000 } else { ms }, back)
     if !k.is_calm {
         let drop = batatui.fg(k.depth.ink(bl00dtype.heat.mix(k.palette.accent.at(1.0), back, 0.45)))

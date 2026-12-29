@@ -78,11 +78,12 @@ test "settings are saved, and default to auto" {
         assert load_settings(path)?.extra == ["other=1"]
         let all = Settings {
             theme: "dark", glyphs: "nerd", size: 2, effects: .Some(false), music: .Some(true), rival: .Some(.Embolus)
+            band: bl00dtype.music.Band.from_names("bass,drums"), cursor: .Word, pictures: false
             orders: bl00dtype.orders.Orders { kind: .Time, words: 50, seconds: 120, punctuation: true, numbers: true }
         }
         save_settings(path, all)?
         assert load_settings(path)? == all
-        std.sys.write_text(path, "size=9\ntext=poems\nwords=0\nseconds=99999\nnumbers=maybe\n")?
+        std.sys.write_text(path, "size=9\ntext=poems\nwords=0\nseconds=99999\nnumbers=maybe\ncursor=mouse\n")?
         assert load_settings(path)? == Settings {}
     }
 }

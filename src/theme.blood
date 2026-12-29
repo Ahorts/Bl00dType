@@ -294,3 +294,11 @@ pub fn GlyphSet.glyphs(set: GlyphSet) -> Glyphs {
         }
     }
 }
+
+/// What shows where you are in the text: the letter in a block, a thin line before it, or the whole word.
+@derive(Copy, Eq, Show)
+pub enum Cursor { Letter, Caret, Word }
+
+pub fn Cursor.name(c: Cursor) -> str { match c { .Letter => "letter", .Caret => "caret", .Word => "word" } }
+pub fn Cursor.from_name(name: str) -> Option<Cursor> { match name { "letter" => .Some(.Letter), "caret" => .Some(.Caret), "word" => .Some(.Word), _ => .None } }
+pub fn Cursor.next(c: Cursor) -> Cursor { match c { .Letter => .Caret, .Caret => .Word, .Word => .Letter } }

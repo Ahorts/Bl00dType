@@ -65,7 +65,7 @@ test "nobody sees flashing without a warning, and settings go round" {
     assert themes(0) == ["auto", "dark", "light", "terminal"] && themes(bl00dtype.rank.DRACULA).len() == 6
     assert after(themes(0), "terminal") == "auto" && after(themes(0), "auto") == "dark" && after(themes(0), "nocturne") == "auto"
     let l = settings(bl00dtype.store.Settings {}, true, false, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "no player found", "off", 0)
-    assert l.items[0].note == "not given" && l.items[1].note == "off" && !l.items[2].is_open && !l.items[3].is_open && !l.items[6].is_open
+    assert l.items[0].note == "not given" && l.items[1].note == "off" && !l.items[2].is_open && !l.items[3].is_open && !l.items[4].is_open && !l.items[8].is_open && l.items[7].note == "the letter"
 }
 
 test "the admission form takes a name, and settles for less" {
@@ -84,4 +84,13 @@ test "left turns the volume down, and only on its own line" {
     assert l.handle(.Key("\x1b[D")) == .Less && l.handle(.Key("\x1b[C")) == .Next
     l.row = 1
     assert l.handle(.Key("\x1b[D")) != .Less
+}
+test "the band can be sent home one by one" {
+    let b = bl00dtype.music.Band {}
+    b.is_out[3] = true
+    let l = band(b, 3)
+    assert l.items.len() == bl00dtype.music.INSTRUMENTS.len() && l.items[3].note.contains("home") && l.items[0].note.starts_with("on")
+    for i in 0..l.items.len() { assert std.text.ascii_lower_str(l.items[i].label) == bl00dtype.music.INSTRUMENTS[i] }
+    let s = settings(bl00dtype.store.Settings { band: b }, false, true, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "on", "off", 0)
+    assert s.items[4].note == "6 of 7 turned up"
 }

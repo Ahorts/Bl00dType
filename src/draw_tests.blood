@@ -563,3 +563,41 @@ test "a big window has room for a visitor, who takes their time" {
     // A small window still gets the words.
     assert card_drawn(c, kit(.Unicode, .Full, false), 80, 26).buffer.plain().contains("Lou: \"Every time")
 }
+
+test "the cursor is a letter, a thin line or a word" {
+    assert word_at("ab cd ef", 3) == (3, 5) && word_at("ab cd ef", 4) == (3, 5) && word_at("ab cd ef", 5) == (3, 6)
+    assert word_at("ab", 2) == (0, 2) && word_at("ab", 0) == (0, 2)
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("ab cd ef")
+        let keys: [u8; 4] = ['a', 'b', ' ', 'c']
+        for key in keys { s.run.press(key) }
+        let k = kit(.Unicode, .Full, true)
+        let y = drawn(s, 0, k, 80, 24).buffer.plain().split("\n").find_index({ line => line.contains("ab cd ef") }) ?? 0
+        assert drawn(s, 0, k, 80, 24).cursor is .None
+        k.cursor = .Caret
+        let f = drawn(s, 0, k, 80, 24)
+        // Before the "d", which is not in a block any more.
+        assert f.cursor == Option.Some((8u64, y)) && f.buffer.cells[f.buffer.index(8, y)].style.add & batatui.REVERSED == 0
+        k.size = 2
+        assert drawn(s, 0, k, 80, 24).cursor is .Some(_)
+        let asking = s.clone()
+        asking.is_leaving = true
+        assert drawn(asking, 0, k, 80, 24).cursor is .None
+        k.size = 1
+        k.cursor = .Word
+        let w = drawn(s, 0, k, 80, 24).buffer
+        let plain = w.cells[w.index(4, y)].style.bg
+        for x in [7u64, 8] { assert w.cells[w.index(x, y)].style.bg != plain }
+        for x in [6u64, 9, 10] { assert w.cells[w.index(x, y)].style.bg == plain }
+        k.depth = .None
+        let mono = drawn(s, 0, k, 80, 24).buffer
+        assert mono.cells[mono.index(8, y)].style.add & batatui.REVERSED != 0 && mono.cells[mono.index(10, y)].style.add & batatui.REVERSED == 0
+    }
+    // Right, wrong and still to come can be read on the mark.
+    for p in [bl00dtype.theme.dark(), bl00dtype.theme.light(), bl00dtype.theme.blood_moon(), bl00dtype.theme.nocturne()] {
+        for heat in [0.0f64, 0.5, 1.0] {
+            let mark = bl00dtype.heat.mix(p.background.at(heat), p.text.at(heat), 0.14)
+            for ink in [p.text, p.good, p.mistake] { assert bl00dtype.theme.contrast(ink.at(heat), mark) >= 3.0 }
+        }
+    }
+}

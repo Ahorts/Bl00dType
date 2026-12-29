@@ -149,3 +149,10 @@ pub fn bench_frame_bed_race_80x24(mut b: std.perf.Bencher) -> u64 {
     }
     sent
 }
+
+/// The wait before a tune is first heard.
+pub fn bench_render_tune(mut b: std.perf.Bencher) -> u64 {
+    let total: u64 = 0
+    while b.step() { total = total.wrapping_add(bl00dtype.music.Track.boss("donor").render(1, 1.0, bl00dtype.music.Band {}).len()) }
+    total
+}
