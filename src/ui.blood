@@ -14,6 +14,15 @@ pub struct Screen {
     pub is_leaving: bool = false
     /// Time typed so far, as of this frame.
     pub spent_ns: u64 = 0
+    pub race: Option<bl00dtype.rival.Race> = .None
+}
+
+/// Letters the rival has typed, and how many you lead by, or are behind if negative. Only your
+/// right letters count.
+pub fn Screen.standing(s: Screen) -> Option<(u64, i64)> {
+    let .Some(race) = s.race else { return .None }
+    let theirs = race.letters_at(s.spent_ns)
+    .Some((theirs, s.run.correct().to_i64() - theirs.to_i64()))
 }
 
 @derive(Copy, Eq, Show)
@@ -63,6 +72,8 @@ pub struct Card {
     pub passage: bl00dtype.packs.Passage
     /// The most missed keys, worst first.
     pub problem_keys: Vec<(u8, u64)>
+    /// How the race went, in words, and whether you won it.
+    pub race: Option<(str, bool)> = .None
     pub is_leaving: bool = false
     pub has_copied: bool = false
 }
@@ -84,13 +95,14 @@ pub fn Card.handle(mut c: Card, event: batatui.Event) -> Step {
 /// The options menu: what to type next and how big.
 pub struct Menu {
     pub orders: bl00dtype.orders.Orders
+    pub rival: Option<bl00dtype.rival.Rival> = .None
     pub size: u64
     /// Whether this terminal can draw bigger letters.
     pub can_scale: bool
     pub row: u64 = 0
 }
 
-pub const MENU_ROWS: u64 = 5
+pub const MENU_ROWS: u64 = 6
 const WORD_COUNTS: [u64; 4] = [10, 25, 50, 100]
 const TIMES: [u64; 4] = [15, 30, 60, 120]
 
@@ -111,6 +123,15 @@ pub fn Menu.row_at(m: Menu, row: u64) -> (str, Vec<str>, u64) {
         }
         2 => ("Punctuation", if is_random { ["off", "on"] } else { [] }, if o.punctuation { 1 } else { 0 })
         3 => ("Numbers", if is_random { ["off", "on"] } else { [] }, if o.numbers { 1 } else { 0 })
+        4 => {
+            let names: Vec<str> = ["none"]
+            let at: u64 = 0
+            for r in bl00dtype.rival.ALL {
+                if m.rival == Option.Some(r) { at = names.len() }
+                names.push(r.slug())
+            }
+            ("Rival", names, at)
+        }
         _ => ("Letter size", if m.can_scale { ["1", "2", "3"] } else { [] }, m.size - 1)
     }
 }
@@ -128,6 +149,7 @@ priv fn Menu.turn(mut m: Menu, forward: bool) {
         }
         2 => m.orders.punctuation = to == 1
         3 => m.orders.numbers = to == 1
+        4 => m.rival = bl00dtype.rival.Rival.from_name(choices[to])
         _ => m.size = to + 1
     }
 }
@@ -221,7 +243,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
                     std.sys.Stdio.write_out(copy(report))?
                     if !copied.contains(report) { copied.push(move report) }
                 }
-                .Retry => { visit = clinic.readmit(card.passage); break }
+                .Retry => { visit = clinic.readmit(visit); break }
                 .Next => { visit = clinic.admit() ?? { return copied }; break }
                 .Options => {
                     match show_menu(fd, mut view, mut clinic, mut options)? {
@@ -255,7 +277,7 @@ priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
 /// The options menu. Next means start with the new choices, which are remembered.
 priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
-    let menu = Menu { orders: clinic.orders, size: options.settings.size, can_scale: v.can_scale }
+    let menu = Menu { orders: clinic.orders, rival: clinic.rival, size: options.settings.size, can_scale: v.can_scale }
     loop {
         v.monitor.is_flat = false
         v.monitor.advance(std.sys.Clock.now(), 0)
@@ -266,6 +288,8 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             let step = menu.handle(event)
             if step == .Next {
                 clinic.orders = menu.orders
+                clinic.rival = menu.rival
+                options.settings.rival = menu.rival
                 options.settings.orders = menu.orders
                 options.settings.size = menu.size
                 if v.can_scale { v.kit.size = menu.size }
@@ -284,7 +308,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit) -> Ending
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
-    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated }
+    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone() }
     screen.run.limit_ns = visit.limit_ns
     let next = std.sys.Clock.now()
     let done_at: Option<u64> = .None
@@ -296,6 +320,9 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit) -> Ending
             v.monitor.is_flat = screen.run.is_flat
             screen.spent_ns = screen.run.elapsed_ns()
             let bpm = if screen.run.is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.spent_ns) }
+            // Being behind is stressful.
+            let is_behind = if screen.standing() is .Some(standing) { standing.1 < 0 } else { false }
+            v.monitor.fever = if is_behind { 0.1 } else { 0.0 }
             v.monitor.advance(now, bpm)
             let f = v.term.frame(screen_area(fd)?)
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
@@ -307,7 +334,14 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit) -> Ending
                 let r = screen.run
                 let reading = bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.elapsed_ns())
                 reading.flatlined = r.has_flatlined
-                return .Done(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log) })
+                let race: Option<(str, bool)> = .None
+                if screen.race is .Some(them) {
+                    // Every letter of the text is theirs only once they are done.
+                    let finished_first = them.letters_at(r.elapsed_ns()) < r.passage.text.len()
+                    race = .Some((them.ending(reading.bpm, finished_first, r.limit_ns.is_some()), reading.bpm >= them.target_bpm))
+                }
+                v.monitor.fever = 0.0
+                return .Done(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race })
             }
         }
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {

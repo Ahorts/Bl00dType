@@ -289,3 +289,58 @@ test "the options menu shows its choices, at any size" {
     assert is_ascii(shown)
     for w in [0u64, 1, 20, 300] { for h in [0u64, 1, 8, 100] { let g = frame(w, h); menu(mut g, menu_state, m, kit(.Nerd, .Full, false)) } }
 }
+
+priv fn race_of(rival: bl00dtype.rival.Rival, text: str) -> bl00dtype.rival.Race { bl00dtype.rival.Race.new(rival, 1, 60, 0, text, .None) }
+
+test "a race shows both lanes, who leads and where the rival is" {
+    provide { std.sys.Clock.Fixed } {
+        let text = batatui.repeat("word ", 20)
+        let s = screen_of(text)
+        s.race = .Some(race_of(.Clot, text))
+        let k = kit(.Unicode, .Full, false)
+        for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
+            let before = drawn(s, 0, k, w, h).buffer.plain()
+            for part in ["YOU", "DR. CLOT", "0 BPM", "your speed, and then some"] { assert before.contains(part) }
+            assert !before.contains("Dose")
+        }
+        for i in 0..20u64 { s.run.press(text.byte(i)) }
+        s.spent_ns = 2000 * MS
+        assert drawn(s, 60, k, 80, 24).buffer.plain().contains("You lead by 2 words.")
+        s.spent_ns = 4100 * MS
+        assert drawn(s, 60, k, 80, 24).buffer.plain().contains("Neck and neck.")
+        s.spent_ns = 9000 * MS
+        let behind = drawn(s, 60, k, 80, 24).buffer
+        assert behind.plain().contains("Dr. Clot leads by 5 words.")
+        // One letter still to come has a line under it.
+        assert behind.cells.filter({ c => c.style.add & batatui.UNDERLINED != 0 }).len() == 1
+        s.spent_ns = 60000 * MS
+        assert drawn(s, 60, k, 80, 24).buffer.plain().contains("Dr. Clot has finished.")
+    }
+}
+test "a race against the clock still counts down" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("abcdef")
+        s.run.limit_ns = .Some(30000 * MS)
+        s.race = .Some(bl00dtype.rival.Race.new(.Ivy, 1, 60, 0, "abcdef", .Some(30000 * MS)))
+        s.run.press('a')
+        s.spent_ns = 28001 * MS
+        assert drawn(s, 0, kit(.Ascii, .Full, false), 80, 24).buffer.plain().contains("2s left")
+    }
+}
+test "every rival fits the smallest screen, and the card tells how it went" {
+    provide { std.sys.Clock.Fixed } {
+        for rival in bl00dtype.rival.ALL {
+            let s = screen_of("abcdef")
+            s.race = .Some(race_of(rival, "abcdef"))
+            assert drawn(s, 0, kit(.Ascii, .Full, false), MIN_COLS, MIN_ROWS).buffer.plain().contains(rival.warning())
+            s.run.press('a')
+            for w in [0u64, 1, 49, 50, 300] { for h in [0u64, 17, 18, 100] { let _ = drawn(s, 90, kit(.Nerd, .None, false), w, h) } }
+            let c = card_of(150, "A fact.")
+            c.race = .Some((race_of(rival, "abcdef").ending(50, false, false), false))
+            let shown = card_drawn(c, kit(.Unicode, .Full, false), MIN_COLS, MIN_ROWS).buffer.plain()
+            assert shown.contains("${rival.name()} finished first.")
+            assert shown.contains("observation.")
+            assert shown.contains("Dr. B. Lood")
+        }
+    }
+}

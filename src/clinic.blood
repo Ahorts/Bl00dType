@@ -28,18 +28,17 @@ pub struct Visit {
 
 /// The next passage, or none if nothing fits what was asked for.
 pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
-    if c.orders.kind != .Passages { return .Some(c.visit(c.orders.prescribe(mut c.rng), false)) }
+    if c.orders.kind != .Passages { return .Some(c.visit(c.orders.prescribe(mut c.rng), false, c.orders.limit_ns())) }
     let step_up: Option<u64> = if c.slug is .None && c.difficulty is .None { bl00dtype.session.escalation(c.history) } else { .None }
     let difficulty = if step_up is .Some(_) { step_up } else { c.difficulty }
     let passage = bl00dtype.packs.choose(c.packs, c.slug, difficulty, c.recent, mut c.rng) ?? { return .None }
-    .Some(c.visit(move passage, step_up is .Some(_)))
+    .Some(c.visit(move passage, step_up is .Some(_), .None))
 }
 
 /// The same passage again, as a new case, and as a new race if there is a rival.
-pub fn Clinic.readmit(mut c: Clinic, passage: bl00dtype.packs.Passage) -> Visit { c.visit(passage.clone(), false) }
+pub fn Clinic.readmit(mut c: Clinic, last: Visit) -> Visit { c.visit(last.passage.clone(), false, last.limit_ns) }
 
-priv fn Clinic.visit(mut c: Clinic, move passage: bl00dtype.packs.Passage, escalated: bool) -> Visit {
-    let limit_ns = c.orders.limit_ns()
+priv fn Clinic.visit(mut c: Clinic, move passage: bl00dtype.packs.Passage, escalated: bool, limit_ns: Option<u64>) -> Visit {
     let race: Option<bl00dtype.rival.Race> = .None
     if c.rival is .Some(rival) {
         let target = bl00dtype.rival.target_bpm(c.history, bl00dtype.rival.margin(c.races, rival), passage.difficulty)

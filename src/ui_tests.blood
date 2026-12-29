@@ -120,7 +120,8 @@ test "the options menu changes what it shows, and goes round at the ends" {
     m.row = 0
     let _ = press(mut m, "\x1b[C\x1b[C")
     assert m.orders.kind == .Time
-    let _ = press(mut m, "\x1b[B\x1b[C\x1b[B \x1b[B \x1b[B\x1b[D")
+    let _ = press(mut m, "\x1b[B\x1b[C\x1b[B \x1b[B \x1b[B\x1b[D\x1b[B\x1b[D")
+    assert m.rival == Option.Some(bl00dtype.rival.Rival.Ivy)
     assert m.orders == bl00dtype.orders.Orders { kind: .Time, seconds: 60, punctuation: true, numbers: true }
     assert m.size == 3
     let _ = press(mut m, "\x1b[B")
@@ -138,7 +139,7 @@ test "a length that is not on the menu stays until it is changed" {
     assert m.row_at(1).2 == 4
     let _ = press(mut m, "\x1b[C")
     assert m.orders.words == 10
-    m.row = 4
+    m.row = MENU_ROWS - 1
     let _ = press(mut m, "\x1b[C")
     assert m.size == 1
 }
@@ -148,5 +149,18 @@ test "Tab opens the options, but not in the middle of a passage" {
         assert s.handle(.Key("\t")) == .Options
         assert keys(mut s, "a") == .Stay
         assert s.handle(.Key("\t")) == .Stay
+    }
+}
+
+test "only right letters count in a race" {
+    provide { std.sys.Clock.Test } {
+        let s = screen_of("abcdefghij")
+        assert s.standing() is .None
+        // 60 BPM: five letters a second.
+        s.race = .Some(bl00dtype.rival.Race.new(.Clot, 1, 60, 0, "abcdefghij", .None))
+        assert keys(mut s, "abcxx") == .Stay
+        assert s.standing() == Option.Some((0, 3))
+        s.spent_ns = 2000000000
+        assert s.standing() == Option.Some((10, -7))
     }
 }

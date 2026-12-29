@@ -3,6 +3,14 @@ namespace bl00dtype
 /// A typing speed test that reads you like a patient.
 @derive(cli.Command)
 struct Args {
+    /// "vs" to race a rival typist
+    @cli.Command(positional: true)
+    mode: Option<str> = .None
+    /// Who to race: clot, embolus or ivy
+    @cli.Command(positional: true)
+    rival: Option<str> = .None
+    /// With vs: run the last race again
+    replay: bool = false
     /// Only use this pack
     pack: Option<str> = .None
     /// List the packs and stop
@@ -52,12 +60,14 @@ priv fn admit(args: Args) -> u8
     let dir = bl00dtype.store.data_dir()
     let history: Vec<bl00dtype.session.Reading> = []
     let recent: Vec<str> = []
+    let races: Vec<bl00dtype.rival.Record> = []
     if dir is .Some(d) {
         let (own, warnings) = bl00dtype.store.user_packs(d, packs)?
         for w in warnings { std.sys.Stdio.eprintln("Skipped $w") }
         packs.append_move(move own)
         history = bl00dtype.store.history(d)?
         recent = bl00dtype.store.recent(d)?
+        races = bl00dtype.store.races(d)?
     }
     if args.packs {
         std.sys.Stdio.write_out(pack_list(packs))?
@@ -101,6 +111,21 @@ priv fn admit(args: Args) -> u8
         orders.numbers = args.numbers
         if orders.kind == .Passages { orders.kind = .Time }
     }
+    let rival = settings.rival
+    if args.mode is .Some(mode) {
+        if mode != "vs" { return complain("unknown command \"$mode\". Did you mean vs?") }
+        rival = .Some(rival ?? .Clot)
+        if args.rival is .Some(name) {
+            rival = bl00dtype.rival.Rival.from_name(name)
+            if rival is .None { return complain("no rival called \"$name\". Try clot, embolus or ivy") }
+        }
+    }
+    if args.replay {
+        if args.mode is .None { return complain("--replay goes with vs") }
+        if args.rival is .Some(_) || wants_random || args.pack is .Some(_) || args.difficulty is .Some(_) {
+            return complain("--replay runs the last race as it was, so it takes no other choices")
+        }
+    }
     if args.difficulty is .Some(d) {
         if d < 1 || d > 3 { return complain("difficulty must be 1, 2 or 3") }
     }
@@ -111,9 +136,11 @@ priv fn admit(args: Args) -> u8
     }
     if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) || args.size is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     let clinic = bl00dtype.clinic.Clinic {
-        packs, orders, slug, difficulty: args.difficulty, dir, history, recent, rng: std.rand.Rng { state: seed() }
+        packs, orders, rival, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
+        if args.mode is .Some(_) { return complain("a race needs the live screen") }
+        clinic.rival = .None
         if clinic.orders.kind == .Time {
             // Line mode cannot stop anyone when the time is up.
             if args.time is .Some(_) { return complain("--time needs the live screen; try --words") }
@@ -137,7 +164,13 @@ priv fn admit(args: Args) -> u8
         settings
         config
     }
-    let .Some(visit) = clinic.admit() else { return complain(NO_PASSAGE) }
+    let visit = clinic.admit() ?? { return complain(NO_PASSAGE) }
+    if args.replay {
+        let again: Option<bl00dtype.store.Rerun> = if clinic.dir is .Some(d) { bl00dtype.store.last_race(d)? } else { .None }
+        let .Some(last) = again else { return complain("there is no race to replay yet") }
+        visit = clinic.replay(last)
+        clinic.rival = .Some(last.rival)
+    }
     // Not every terminal lets programs copy, so copied reports are printed as well.
     for report in bl00dtype.ui.open(mut clinic, move visit, move options)? { std.sys.Stdio.write_out("\n$report")? }
     0

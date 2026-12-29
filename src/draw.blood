@@ -91,8 +91,8 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     for y in 0..notes.len() { let _ = f.buffer.write(inside.row(y), notes[y].content, notes[y].style) }
 
     let shake: u64 = if !k.is_calm && m.is_trembling(now_ns) { 1 } else { 0 }
-    if k.size == 1 { draw_passage(mut f, k, passage_room(area, shake), s.run, heat, back) }
-    draw_drip(mut f, k, inside.row(area.h - 9), s, accent, quiet)
+    if k.size == 1 { draw_passage(mut f, k, passage_room(area, shake), s, heat, back) }
+    if s.race is .Some(race) { draw_race(mut f, k, inside, s, race, bpm, accent, label, quiet, heat) } else { draw_drip(mut f, k, inside.row(area.h - 9), s, accent, quiet) }
     draw_ecg(mut f, k, area, m, back, border)
 
     let band = bl00dtype.verdict.diagnose(bpm)
@@ -140,6 +140,10 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
         let missed = std.text.join(["${key_label(p.0)} x${p.1}" for p in card.problem_keys], ", ")
         lines.push(batatui.span("Problem keys: $missed", text))
         if misses >= CHRONIC { lines.push(batatui.span("Chronic inflammation of ${key_name(key)}", text)) }
+    }
+    if card.race is .Some(race) {
+        let ink = bold(k.ink(if race.1 { k.palette.good } else { k.palette.mistake }, heat))
+        for row in bl00dtype.line.wrap(race.0, width - 6).split("\n") { lines.push(batatui.span(row, ink)) }
     }
     if bl00dtype.line.fact(r, card.passage) is .Some(fact) {
         lines.push(batatui.span("", quiet))
@@ -214,9 +218,17 @@ priv fn page_of(run: bl00dtype.session.Run, room: batatui.Rect, size: u64) -> Pa
 }
 
 /// How letters look: still to come, under the cursor, right or wrong.
-priv struct Inks { untyped: batatui.Style, cursor: batatui.Style, good: batatui.Style, mistake: batatui.Style }
+priv struct Inks {
+    untyped: batatui.Style
+    cursor: batatui.Style
+    good: batatui.Style
+    mistake: batatui.Style
+    /// The letter the rival is on, marked with a line under it, whatever else it is.
+    chased: Option<u64>
+    chase: batatui.Style
+}
 
-priv fn Kit.inks(k: Kit, heat: f64, back: bl00dtype.heat.Rgb) -> Inks {
+priv fn Kit.inks(k: Kit, s: bl00dtype.ui.Screen, heat: f64, back: bl00dtype.heat.Rgb) -> Inks {
     let on = batatui.Style { bg: k.depth.ink(back) }
     Inks {
         untyped: k.ink(k.palette.untyped, heat).patch(on)
@@ -224,17 +236,21 @@ priv fn Kit.inks(k: Kit, heat: f64, back: bl00dtype.heat.Rgb) -> Inks {
         good: k.ink(k.palette.good, heat).patch(on)
         // Underlined too, so a wrong space shows and colour is not the only sign.
         mistake: k.ink(k.palette.mistake, heat).patch(on).patch(batatui.mods(batatui.UNDERLINED))
+        chased: if s.standing() is .Some(standing) { .Some(standing.0) } else { .None }
+        chase: batatui.Style { underline: k.depth.ink(bl00dtype.heat.mix(k.palette.mistake.at(heat), back, 0.25)), add: batatui.UNDERLINED | batatui.BOLD }
     }
 }
 
 priv fn Inks.of(inks: Inks, run: bl00dtype.session.Run, i: u64) -> batatui.Style {
     let at = run.typed.len()
-    if i > at { inks.untyped } else if i == at { inks.cursor } else if run.is_right(i) { inks.good } else { inks.mistake }
+    let style = if i > at { inks.untyped } else if i == at { inks.cursor } else if run.is_right(i) { inks.good } else { inks.mistake }
+    if inks.chased == Option.Some(i) { style.patch(inks.chase) } else { style }
 }
 
-priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, run: bl00dtype.session.Run, heat: f64, back: bl00dtype.heat.Rgb) {
+priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, s: bl00dtype.ui.Screen, heat: f64, back: bl00dtype.heat.Rgb) {
+    let run = s.run
     let page = page_of(run, room, 1)
-    let inks = k.inks(heat, back)
+    let inks = k.inks(s, heat, back)
     for y in 0..page.lines.len() {
         let (from, to) = page.lines[y]
         for i in from..to { f.buffer.set(page.at.x + i - from, page.at.y + y, run.passage.text[i..i + 1].clone(), inks.of(run, i)) }
@@ -247,7 +263,7 @@ pub fn big_letters(area: batatui.Rect, s: bl00dtype.ui.Screen, m: bl00dtype.moni
     if k.size == 1 || s.is_leaving || s.run.is_flat || area.w < MIN_COLS || area.h < MIN_ROWS { return ("", "") }
     let page = page_of(s.run, passage_room(area, 0), k.size)
     if page.lines.is_empty() { return ("", "") }
-    let inks = k.inks(m.heat, k.background(m, now_ns))
+    let inks = k.inks(s, m.heat, k.background(m, now_ns))
     let out = ""
     for y in 0..page.lines.len() {
         let (from, to) = page.lines[y]
@@ -306,11 +322,43 @@ priv fn draw_drip(mut f: batatui.Frame, k: Kit, row: batatui.Rect, s: bl00dtype.
     let progress = if run.is_done() { "Dose complete" } else if run.limit_ns is .Some(_) { "${(total - done + 999) / 1000}s left" } else { "Dose ${done * 100 / total}%" }
     let used = f.buffer.write(row, "${k.glyphs.drip} ", accent)
     f.buffer.label(row, progress, .Right, if run.is_done() { accent } else { quiet })
-    let width = row.w - used - 14
-    let halves = done * width * 2 / total
-    for x in 0..width {
+    draw_bar(mut f, k, batatui.rect(row.x + used, row.y, row.w - used - 14, 1), done, total, accent, quiet)
+}
+
+/// A bar filled to `done` of `total`, in half-cell steps.
+priv fn draw_bar(mut f: batatui.Frame, k: Kit, row: batatui.Rect, done: u64, total: u64, on: batatui.Style, off: batatui.Style) {
+    let halves = batatui.min(done, total) * row.w * 2 / std.num.max(total, 1)
+    for x in 0..row.w {
         let mark = if x * 2 + 1 < halves { k.glyphs.full } else if x * 2 < halves { k.glyphs.half } else { k.glyphs.empty }
-        f.buffer.set(row.x + used + x, row.y, mark, if x * 2 < halves { accent } else { quiet })
+        f.buffer.set(row.x + x, row.y, mark, if x * 2 < halves { on } else { off })
+    }
+}
+
+/// Two lanes in place of the drip, and who leads in words above the passage.
+priv fn draw_race(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dtype.ui.Screen, race: bl00dtype.rival.Race, bpm: u64, accent: batatui.Style, label: batatui.Style, quiet: batatui.Style, heat: f64) {
+    let (theirs, lead) = s.standing() ?? (0, 0)
+    let name = race.rival.name()
+    let is_ahead = lead >= 0
+    let mood = bold(k.ink(if is_ahead { k.palette.good } else { k.palette.mistake }, heat))
+    let words = lead.abs() / 5
+    let news = if s.run.log.is_empty() { race.rival.warning() }
+        else if s.run.limit_ns is .None && theirs == race.lands_ns.len() { "$name has finished." }
+        else if words == 0 { "Neck and neck." }
+        else { "${if is_ahead { "You lead" } else { "$name leads" }} by $words ${if words == 1 { "word" } else { "words" }}." }
+    let line = inside.row(3)
+    let _ = f.buffer.write(line, news, if s.run.log.is_empty() { quiet } else { mood })
+    if s.run.limit_ns is .Some(limit) {
+        if !s.run.log.is_empty() { f.buffer.label(line, "${(limit - s.spent_ns + 999999999) / 1000000000}s left", .Right, quiet) }
+    }
+    // Against the clock, the lanes are as long as the rival will get.
+    let total = race.lands_ns.len()
+    let lanes = [("YOU", s.run.correct(), bpm, label), (std.text.ascii_upper_str(name), theirs, bl00dtype.metrics.live_bpm(theirs, s.spent_ns), quiet)]
+    for y in 0..2u64 {
+        let row = inside.row(inside.h - 8 + y)
+        let (who, done, speed, ink) = lanes[y]
+        let _ = f.buffer.write(row, who, ink)
+        f.buffer.label(row, "$speed BPM", .Right, ink)
+        draw_bar(mut f, k, batatui.rect(row.x + 14, row.y, row.w - 14 - 9, 1), done, total, if y == 0 { accent } else { k.ink(k.palette.mistake, heat) }, quiet)
     }
 }
 
