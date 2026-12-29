@@ -1,0 +1,57 @@
+namespace bl00dtype.store
+
+priv fn reading(case_number: u64, passage: str) -> bl00dtype.session.Reading {
+    bl00dtype.session.Reading { case_number, time: 0, passage: passage.clone(), difficulty: 1, bpm: 60, spo2: 98, mistakes: 1 }
+}
+
+test "the data folder follows XDG, then HOME" {
+    provide { std.sys.Env.Test } {
+        assert data_dir() is .None
+        std.sys.Env.Test.set("HOME", "/home/pat")
+        assert data_dir() == Option.Some("/home/pat/.local/share/bl00dtype")
+        std.sys.Env.Test.set("XDG_DATA_HOME", "relative")
+        assert data_dir() == Option.Some("/home/pat/.local/share/bl00dtype")
+        std.sys.Env.Test.set("XDG_DATA_HOME", "/data")
+        assert data_dir() == Option.Some("/data/bl00dtype")
+    }
+}
+test "a new patient has no history" {
+    provide { std.sys.MemFs } {
+        assert history("/d")?.is_empty()
+        assert recent("/d")?.is_empty()
+    }
+}
+test "readings add up and only five recent passages are kept" {
+    provide { std.sys.MemFs } {
+        for i in 1..=7u64 { save("/d", reading(i, "p/$i"))? }
+        save("/d", reading(8, "p/4"))?
+        assert history("/d")?.len() == 8
+        assert history("/d")?[7].case_number == 8
+        assert std.text.join(recent("/d")?, " ") == "p/3 p/5 p/6 p/7 p/4"
+    }
+}
+test "damaged history rows do not hide the good ones" {
+    provide { std.sys.MemFs } {
+        save("/d", reading(1, "p/1"))?
+        let text = std.sys.Fs.read_text("/d/history.tsv")?
+        std.sys.write_text("/d/history.tsv", "garbage\n$text")?
+        assert history("/d")?.len() == 1
+    }
+}
+test "good user packs load and bad ones only warn" {
+    provide { std.sys.MemFs } {
+        let taken = bl00dtype.packs.built_in()?
+        assert user_packs("/d", taken)?.0.is_empty()
+        std.sys.Fs.make_dir_all("/d/packs")?
+        std.sys.write_text("/d/packs/mine.pack", "@pack Mine\n@difficulty 1\n\nHello there.")?
+        std.sys.write_text("/d/packs/bad.pack", "Hello there.")?
+        std.sys.write_text("/d/packs/triage.pack", "@pack T\n@difficulty 1\n\nHello.")?
+        std.sys.write_text("/d/packs/notes.txt", "ignored")?
+        let (packs, warnings) = user_packs("/d", taken)?
+        assert packs.len() == 1
+        assert packs[0].slug == "mine"
+        assert warnings.len() == 2
+        assert warnings[0].starts_with("bad.pack, line 1:")
+        assert warnings[1].starts_with("triage.pack:")
+    }
+}
