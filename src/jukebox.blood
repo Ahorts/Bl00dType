@@ -5,6 +5,8 @@ pub struct Jukebox {
     /// Where to keep the sound files, and the player with its options. None means there is no way to play.
     dir: Option<str> = .None
     player: Option<std.sys.Command> = .None
+    /// The player repeats a tune by itself, without a gap.
+    can_loop: bool = false
     pub is_on: bool = false
     /// What is playing: the tune, the player's process and when it started.
     playing: Option<(bl00dtype.music.Track, u32, u64)> = .None
@@ -12,8 +14,11 @@ pub struct Jukebox {
     written: Vec<str> = []
 }
 
-/// Players and the options that make them quiet about it. The file comes last.
-const PLAYERS: [str; 6] = ["pw-play --volume=0.6", "paplay --volume=40000", "afplay -v 0.6", "aplay -q", "ffplay -nodisp -autoexit -loglevel quiet -volume 60", "mpv --no-video --really-quiet --volume=60"]
+/// Players and the options that make them quiet about it. The file comes last. The ones that can repeat a
+/// tune to the exact sample come first; `{samples}` is its length.
+const PLAYERS: [str; 6] = ["mpv --no-config --no-video --really-quiet --volume=60 --af=lavfi=[aloop=loop=-1:size={samples}]", "ffplay -nodisp -autoexit -loglevel quiet -volume 60 -af aloop=loop=-1:size={samples}", "pw-play --volume=0.6", "paplay --volume=40000", "afplay -v 0.6", "aplay -q"]
+/// How often a tune is in the file for a player that has to be started again at the end.
+const TIMES: u64 = 8
 
 /// Finds a player. Over SSH the music would play in the other room, so not there.
 pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs } {
@@ -29,6 +34,7 @@ pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs
             let c = std.sys.command(path)
             c.args = [words[i].clone() for i in 1..words.len()]
             j.player = .Some(move c)
+            j.can_loop = line.contains("{samples}")
             break
         }
     }
@@ -40,7 +46,7 @@ pub fn Jukebox.can_play(j: Jukebox) -> bool { j.player.is_some() }
 /// Keeps `track` playing. Call it on every frame: it does nothing unless the tune has to change or start over.
 pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } {
     if !j.is_on { j.stop(); return }
-    if j.playing is .Some(p) { if p.0 == track && now_ns < p.2 + (track.length_ms() + 300) * 1000000 { return } }
+    if j.playing is .Some(p) { if p.0 == track && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { return } }
     j.stop()
     // Music is never worth an error message: if it fails, it stays off for this sitting.
     try { j.start(track, now_ns)? } catch { std.sys.IoError { .. } => j.is_on = false }
@@ -52,10 +58,11 @@ priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64)
     let path = "$dir/music/${track.slug()}.wav"
     if !j.written.contains(path) {
         std.sys.Fs.make_dir_all("$dir/music")?
-        std.sys.Fs.write_atomic(path, track.render())?
+        std.sys.Fs.write_atomic(path, track.render(if j.can_loop { 1 } else { TIMES }))?
         j.written.push(path.clone())
     }
     let command = player.clone()
+    command.args = [std.text.join(arg.split("{samples}"), "${track.samples()}") for arg in player.args]
     if bl00dtype.console.is_windows() {
         let quoted = std.text.join(path.split("'"), "''")
         command.args = ["-NoProfile", "-Command", "(New-Object Media.SoundPlayer '$quoted').PlaySync()"]

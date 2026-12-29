@@ -7,41 +7,58 @@ pub enum Track {
     Ward
     /// Typing.
     Rush
-    /// Bosses. The opening is from Bach's Toccata in D minor, as every vampire would insist.
-    Boss
+    /// A boss, by number. Each has their own.
+    Boss(u64)
 }
 
 pub const RATE: u64 = 22050
-/// How often the tune is repeated in one file, so that restarts are rare.
-const TIMES: u64 = 4
+/// Samples over which the ends of a tune fade, so that it joins up with itself without a click.
+const SEAM: u64 = 90
 const HEADER: u64 = 44
 
-/// A tune, in eighth notes. A melody has eight to a bar: a note such as `C#5`, `-` to hold it, `.` to rest.
-priv struct Tune { eighth_ms: u64, chords: str, melody: str, has_drums: bool }
+/// The drums: a heartbeat; kick, hat, snare, hat; a march with a roll; a gallop; or three to the bar.
+@derive(Copy, Eq, Show)
+priv enum Beat { Heart, Rock, March, Gallop, Waltz }
+
+/// A tune, in eighth notes. A melody has `bar` of them to a chord: a note such as `C#5`, `-` to hold it,
+/// `.` to rest. A `|` between bars is only for reading.
+priv struct Tune { eighth_ms: u64, chords: str, melody: str, beat: Beat
+    /// The lead's tone, from thin and buzzing at 0.125 to round at 0.5.
+    duty: f64 = 0.5
+    bar: u64 = 8
+    /// The bars, one mark each, with more bass: `#` for yes.
+    deep: str = ""
+}
 
 priv fn tune_of(t: Track) -> Tune {
     match t {
         .Ward => Tune {
-            eighth_ms: 300, has_drums: false, chords: "Am Am F F Dm Dm E E"
+            eighth_ms: 300, beat: .Heart, chords: "Am Am F F Dm Dm E E", deep: "..##.###"
             melody: "A4 - . E5 - D5 C5 - B4 - C5 - A4 - - . F4 - . C5 - B4 A4 - G4 - A4 - F4 - - . D5 - . F5 - E5 D5 - C5 - B4 - A4 - . . B4 - . G#4 - . E5 - D5 - B4 - G#4 - - ."
         }
         .Rush => Tune {
-            eighth_ms: 200, has_drums: true, chords: "Am Am F G Am Am F E Dm Dm Am Am F G E E"
+            eighth_ms: 200, beat: .Rock, chords: "Am Am F G Am Am F E Dm Dm Am Am F G E E"
             melody: "A4 C5 E5 A5 - G5 E5 - A5 - G5 E5 D5 C5 D5 - C5 - A4 C5 F5 - E5 C5 D5 - B4 D5 G5 - F5 D5 A4 C5 E5 A5 - B5 A5 - G5 - E5 G5 E5 D5 C5 - A4 C5 F5 A5 - G5 F5 E5 G#4 B4 E5 - D5 B4 G#4 . D5 - F5 A5 - F5 D5 - A5 G5 F5 E5 D5 - F5 - E5 - C5 E5 A5 - E5 C5 E5 D5 C5 B4 A4 - . . F5 - A5 C6 - A5 F5 - G5 - B5 D6 - B5 G5 - E5 F5 E5 D5 C5 B4 A4 G#4 B4 - E5 - G#5 - B5 ."
         }
-        .Boss => Tune {
-            eighth_ms: 180, has_drums: true, chords: "Dm Dm A Dm Gm Gm A A Dm C A# A Gm Dm A Dm"
-            melody: "A5 G5 A5 - - - . . G5 F5 E5 D5 C#5 - D5 - A4 G4 A4 - . E4 F4 C#4 D4 - - - . . . . G4 A#4 D5 G5 - F5 D5 A#4 G5 - A#5 - A5 G5 F5 D5 C#5 E5 A5 - G5 E5 C#5 - A4 C#5 E5 G5 F5 E5 D5 C#5 D5 F5 A5 D6 - A5 F5 D5 C5 E5 G5 C6 - G5 E5 C5 A#4 D5 F5 A#5 - F5 D5 A#4 A4 C#5 E5 A5 - E5 C#5 A4 D5 D5 G5 G5 A#5 A#5 G5 G5 A5 A5 F5 F5 D5 D5 F5 F5 C#5 D5 E5 F5 G5 E5 C#5 A4 D5 - - - D4 - . ."
-        }
+        .Boss(n) => boss_tunes()[n].1.clone()
     }
 }
 
-pub fn Track.slug(t: Track) -> str { match t { .Ward => "ward", .Rush => "rush", .Boss => "boss" } }
+pub fn Track.slug(t: Track) -> str { match t { .Ward => "ward", .Rush => "rush", .Boss(n) => "boss-${boss_tunes()[n].0}" } }
 
-/// How long the whole file plays.
-pub fn Track.length_ms(t: Track) -> u64 {
+/// The tune of the boss with this slug.
+pub fn Track.boss(slug: str) -> Track {
+    let all = boss_tunes()
+    for i in 0..all.len() { if all[i].0 == slug { return .Boss(i) } }
+    .Rush
+}
+
+priv fn steps_of(t: Tune) -> Vec<str> { [step.clone() for step in t.melody.split(" ") if step != "|"] }
+
+/// How many samples one time through is.
+pub fn Track.samples(t: Track) -> u64 {
     let tune = tune_of(t)
-    tune.chords.split(" ").len() * 8 * tune.eighth_ms * TIMES
+    tune.chords.split(" ").len() * tune.bar * (tune.eighth_ms * RATE / 1000)
 }
 
 /// Semitones above C0 of a note such as `C#5`, or none for anything else.
@@ -60,22 +77,25 @@ priv fn frequency(semitone: u64) -> f64 { 440.0 * std.f64.pow(2.0, (semitone.to_
 /// Which way a wave is at this point of its cycle: up for the first `duty` of it.
 priv fn square(phase: f64, duty: f64) -> f64 { if phase < duty { 1.0 } else { -1.0 } }
 
-/// The tune as a WAV file: mono, 8 bits.
-pub fn Track.render(t: Track) -> Vec<u8> {
+/// The tune, so many times over, as a WAV file: mono, 8 bits.
+pub fn Track.render(t: Track, times: u64) -> Vec<u8> {
     let tune = tune_of(t)
-    let steps = tune.melody.split(" ")
+    let steps = steps_of(tune)
     let chords = tune.chords.split(" ")
     let eighth = tune.eighth_ms * RATE / 1000
     let once: Vec<u8> = []
     let noise: u64 = 1
-    let (lead, bass, arp) = (0.0f64, 0.0f64, 0.0f64)
+    let (lead, bass, arp, sub) = (0.0f64, 0.0f64, 0.0f64, 0.0f64)
+    let length = t.samples()
     let (lead_step, held) = (0.0f64, 0u64)
     for i in 0..steps.len() {
-        let chord = chords[i / 8]
+        let chord = chords[i / tune.bar]
         let is_minor = chord.ends_with("m")
         let root = pitch("${if is_minor { chord[0..chord.len() - 1].clone() } else { chord.clone() }}2") ?? 0
         let third = if is_minor { 3u64 } else { 4 }
         let bass_step = frequency(if i % 2 == 0 { root } else { root + 12 }) / RATE.to_f64()
+        let is_deep = i / tune.bar < tune.deep.len() && tune.deep.byte(i / tune.bar) == '#'
+        let sub_step = frequency(root - 12) / RATE.to_f64()
         let arp_steps = [frequency(root + 24) / RATE.to_f64(), frequency(root + 24 + third) / RATE.to_f64(), frequency(root + 31) / RATE.to_f64(), frequency(root + 36) / RATE.to_f64()]
         if steps[i] == "." { lead_step = 0.0 } else if pitch(steps[i]) is .Some(note) { lead_step = frequency(note) / RATE.to_f64(); held = 0 }
         for n in 0..eighth {
@@ -86,25 +106,38 @@ pub fn Track.render(t: Track) -> Vec<u8> {
             held += 1
             // Notes fade as they are held, and the last hundredth of each step closes softly.
             let fade = 1.0 / (1.0 + held.to_f64() / 9000.0)
-            let out = if lead_step > 0.0 { square(lead, 0.5) * 0.13 * fade } else { 0.0 }
+            let out = if lead_step > 0.0 { square(lead, tune.duty) * 0.13 * fade } else { 0.0 }
             out += square(arp, 0.25) * 0.05 * (1.0 - (at * 2.0) % 1.0)
             out += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.2 * (1.0 - at * 0.6)
+            // An octave under the bass, and more of the bass itself, for speakers that cannot go that low.
+            sub += sub_step; if sub >= 1.0 { sub -= 1.0 }
+            if is_deep {
+                out += std.f64.sin(6.2832 * sub) * 0.16 * (1.0 - at * 0.3)
+                out += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.1 * (1.0 - at * 0.6)
+            }
             if n % 2 == 0 { noise = (noise * 1103515245 + 12345) % 2147483648 }
             let hiss = (noise >> 16 & 255).to_f64() / 127.5 - 1.0
-            if tune.has_drums {
-                // Kick, hat, snare, hat.
-                out += match i % 4 { 0 => thump(n), 2 => hiss * 0.12 * tail(n, 1800.0), _ => hiss * 0.04 * tail(n, 400.0) }
-            } else if i % 8 < 2 { out += thump(n) }
+            let snare = hiss * 0.12 * tail(n, 1800.0)
+            let hat = hiss * 0.04 * tail(n, 400.0)
+            out += match (tune.beat, i % tune.bar) {
+                (.Heart, 0 | 1) => thump(n), (.Heart, _) => 0.0
+                (.Rock, 0 | 4) => thump(n), (.Rock, 2 | 6) => snare, (.Rock, _) => hat
+                (.March, 0 | 4) => thump(n), (.March, 2 | 6 | 7) => snare, (.March, _) => 0.0
+                (.Gallop, 0 | 3 | 4) => thump(n), (.Gallop, 2 | 6) => snare, (.Gallop, _) => hat
+                (.Waltz, 0) => thump(n), (.Waltz, 2 | 4) => snare * 0.6, (.Waltz, _) => 0.0
+            }
+            let from_end = std.num.min(once.len(), length - 1 - once.len())
+            if from_end < SEAM { out *= from_end.to_f64() / SEAM.to_f64() }
             once.push((128.0 + std.num.clamp(out, -1.0, 1.0) * 127.0).to_u8())
         }
     }
-    let size = once.len() * TIMES
+    let size = once.len() * times
     let wav: Vec<u8> = []
     text(mut wav, "RIFF"); number(mut wav, size + HEADER - 8, 4); text(mut wav, "WAVEfmt "); number(mut wav, 16, 4)
     // Plain samples, one channel, bytes per second, bytes per sample, bits per sample.
     number(mut wav, 1, 2); number(mut wav, 1, 2); number(mut wav, RATE, 4); number(mut wav, RATE, 4); number(mut wav, 1, 2); number(mut wav, 8, 2)
     text(mut wav, "data"); number(mut wav, size, 4)
-    for _ in 0..TIMES { for b in once { wav.push(b) } }
+    for _ in 0..times { for b in once { wav.push(b) } }
     wav
 }
 

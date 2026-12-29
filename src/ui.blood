@@ -747,7 +747,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
     let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), field: visit.field.clone(), rank: rank.clone(), lesson: visit.lesson }
     screen.run.limit_ns = visit.limit_ns
     screen.run.hands = hands
-    v.track = if visit.outcome is .None && visit.race is .Some(race) { if race.rival is .None { .Boss } else { .Rush } } else { .Rush }
+    v.track = if visit.outcome is .None && visit.race is .Some(race) { if race.rival is .None { bl00dtype.music.Track.boss(race.who.slug) } else { .Rush } } else { .Rush }
     defer { v.track = .Ward }
     let next = std.sys.Clock.now()
     let opened = next
