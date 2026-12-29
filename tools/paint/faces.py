@@ -141,7 +141,7 @@ def plasma(t):
     for k in(-1,1):
         for q in range(4):
             x=256+k*(118+8*math.sin(q+t*6.283)); y=182+q*56; r=42-q*4
-            a.glow(x,y,r*1.6,'#FFA62A',.7); a.ell(x,y,r,r*.8,a.rad('#FFFFFF','#FFE98A','#F08A1C',cx=.5-k*.15,cy=.35,r=.7),stroke=INK,stroke_width=7); a.line(f'M{x-r*.5} {y} Q{x} {y+r*.55} {x+r*.5} {y-4} Q{x} {y-r*.4} {x-r*.2} {y+4}','#B85A0A',5)
+            a.glow(x,y,r*1.6,'#FFA62A',.7); a.ell(x,y,r,r*.8,a.rad('#FFFFFF','#FFE98A','#F08A1C',cx=.5-k*.15,cy=.35,r=.7),stroke=INK,stroke_width=7); [a.line(f'M{x+k*r*b} {y-r*.52} Q{x+k*r*(b+.3)} {y} {x+k*r*b} {y+r*.52}','#C8640C',5) for b in(-.5,-.1,.3)]
     d='M178 190 Q176 116 256 112 Q336 116 334 190 L338 240 Q330 312 300 350 L270 386 Q256 394 242 386 L212 350 Q182 312 174 240Z'
     plate(a,d,'#E8C8C0','#9A6A78','#4A2A48','M262 100 L256 400 L360 400 L360 100Z')
     # Half of it is behind a mask.
