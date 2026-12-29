@@ -82,7 +82,7 @@ jobs:
       - name: Pack it
         run: |
           mkdir -p out/bl00dtype
-          cp bl00dtype* README.md out/bl00dtype/
+          cp bl00dtype* docs/MANUAL.md docs/SAVES.md out/bl00dtype/
           cp vendor/batatui/LICENSE out/bl00dtype/BATATUI-LICENSE
           cd out
           if [ "$RUNNER_OS" = Windows ]; then
