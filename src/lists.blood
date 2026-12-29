@@ -36,10 +36,14 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
         top = home_title(mut f, k, area, accent, k.background(m, now_ns), floor, ms)
         draw_ecg(mut f, k, batatui.rect(0, 0, area.w, area.h), m, k.background(m, now_ns), quiet)
     }
+    if !l.about.is_empty() {
+        for row in bl00dtype.line.wrap(l.about, batatui.min(inside.w, 72)).split("\n") { let _ = f.buffer.write(batatui.rect(inside.x, top, inside.w, 1), row, text); top += 1 }
+        top += 1
+    }
     let widest: u64 = 0
     for item in l.items { widest = std.num.max(widest, item.label.len()) }
     // The list scrolls to keep the picked line in view.
-    let room = batatui.min(l.items.len(), if l.is_home { area.h - 8 - top } else { foot.y - 1 - top })
+    let room = batatui.min(l.items.len(), if l.is_home { area.h - 7 - top } else { foot.y - 1 - top })
     let first = batatui.min(batatui.sub(l.row, room / 2), l.items.len() - room)
     let has_faces = l.items[l.row].who.is_some() && area.w >= 78 && area.h >= ART_ROWS + 8
     let left = if l.is_home { inside.x + batatui.sub(inside.w, widest + 38) / 2 } else { inside.x }
@@ -62,7 +66,7 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
             f.buffer.label(batatui.rect(side.x, side.bottom() + 2, side.w, 1), who.about, .Center, text)
         }
     }
-    let _ = f.buffer.write(foot, if l.is_home { l.status } else { "Enter choose    Esc back" }, quiet)
+    let _ = f.buffer.write(foot, if l.is_home { l.status } else { l.keys }, quiet)
     if l.is_home && l.status.len() + 26 < foot.w { f.buffer.label(foot, "Arrows and Enter", .Right, quiet) }
     if l.is_leaving { draw_box(mut f, k, m.heat, accent, LEAVING) }
 }
@@ -73,14 +77,14 @@ priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: bat
     let art = bl00dtype.letters.title(bl00dtype.meta.TITLE) ?? []
     if art.is_empty() || area.w < art[0].len() + 6 || area.h < 24 {
         f.buffer.label(area.row(1), bl00dtype.meta.TITLE, .Center, accent)
-        return 3
+        return 2
     }
     let at = batatui.rect((area.w - art[0].len()) / 2, 1, art[0].len(), 5)
-    draw_bleeding(mut f, k, art, at, 3, if k.is_calm { 60000 } else { ms }, back)
+    draw_bleeding(mut f, k, art, at, 2, if k.is_calm { 60000 } else { ms }, back)
     if !k.is_calm {
         let drop = batatui.fg(k.depth.ink(bl00dtype.heat.mix(k.palette.accent.at(1.0), back, 0.45)))
         for x in 0..at.w {
-            let length = batatui.min(DRIPS[x % DRIPS.len()], 3)
+            let length = batatui.min(DRIPS[x % DRIPS.len()], 2)
             if length == 0 || art[4].byte(x) != '#' { continue }
             // Each drip lets go in its own time, and the drop speeds up as it falls.
             let since = (ms + scatter(x, 11) % 7000) % 7000
@@ -89,7 +93,7 @@ priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: bat
             if ms > 1500 && y < floor { f.buffer.set(at.x + x, y, if k.glyphs.set == .Ascii { "'" } else if half % 2 == 0 { "▀" } else { "▄" }, drop) }
         }
     }
-    9
+    8
 }
 
 /// Text to read, wrapped to the window. Returns the furthest it can scroll.
@@ -103,6 +107,8 @@ pub fn page(mut f: batatui.Frame, p: bl00dtype.ui.Page, m: bl00dtype.monitor.Mon
         // Lines that fit keep their own spacing.
         if batatui.width(line) <= width { rows.push(line.clone()) } else { for row in bl00dtype.line.wrap(line, width).split("\n") { rows.push(row.clone()) } }
     }
+    // A gap at the end is nothing to scroll for.
+    while rows.len() > 0 && rows[rows.len() - 1].is_empty() { let _ = rows.pop() ?? "" }
     let room = area.h - 5
     let most = batatui.sub(rows.len(), room)
     let top = batatui.min(p.top, most)

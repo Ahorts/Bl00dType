@@ -304,7 +304,8 @@ pub fn Record.to_row(r: Record) -> str {
 /// Reads one row of the race log, or none if it is damaged.
 pub fn Record.from_row(row: str) -> Option<Record> {
     let cells = row.split("\t")
-    if cells.len() != 9 { return .None }
+    // More columns are from a later version.
+    if cells.len() < 9 { return .None }
     let .Some(rival) = Rival.from_name(cells[2]) else { return .None }
     let record = try {
         Record {

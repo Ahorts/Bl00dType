@@ -16,6 +16,20 @@ pub const EPILOGUE: [str; 4] = [
     "It does not have to be tonight. The cape will wait until you have earned it."
 ]
 
+/// How it all works, for the first visit and for whoever asks again.
+pub const GUIDE: [str; 7] = [
+    "Type the text you see. Right letters turn green and wrong ones red. Backspace mends a letter, but the slip still counts."
+    "BPM is your speed: words per minute, read as a heart rate. SpO2 is your accuracy. The faster you go, the redder the room gets."
+    "Stop for eight seconds and you flatline. Any key brings you back."
+    "Tab, then Enter, starts again with new words. Esc takes you to the menu."
+    "Every finished test earns XP, and XP earns ranks. Careful typing pays better than fast typing."
+    "Get within ten BPM of a boss with 90% SpO2 or more, and they come looking for you. Or pick a fight from the menu. They only see you in order: beat one to meet the next."
+    "Doctor's orders has the choices: random words, a clock, numbers, bigger letters, and bloody hands, where one slip ends it."
+]
+
+/// What types itself while showing off the effects.
+pub const PREVIEW: str = "This is what the ward looks like when you type very, very fast. The lights go, the walls go red, the bed starts to shake, and somewhere down the corridor a nurse puts down a cup of tea and sighs."
+
 /// The last boss. Beating them ends the story.
 pub const LAST: str = "donor"
 

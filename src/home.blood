@@ -15,6 +15,9 @@ pub struct List {
     pub title: str
     pub items: Vec<Item>
     pub row: u64 = 0
+    /// Something to read first.
+    pub about: str = ""
+    pub keys: str = "Enter choose    Esc back"
     /// A line at the bottom, such as the patient's rank.
     pub status: str = ""
     pub scenery: bl00dtype.draw.Backdrop = .Night
@@ -40,9 +43,9 @@ pub fn List.handle(mut l: List, event: batatui.Event) -> Step {
 
 /// What the main menu leads to, in order.
 @derive(Copy, Eq, Show)
-pub enum Place { Test, Race, Boss, Story, Record, Options, Out }
+pub enum Place { Test, Learn, Race, Boss, Story, Record, Options, Settings, Out }
 
-pub const PLACES: [Place; 7] = [Place.Test, Place.Race, Place.Boss, Place.Story, Place.Record, Place.Options, Place.Out]
+pub const PLACES: [Place; 9] = [Place.Test, Place.Learn, Place.Race, Place.Boss, Place.Story, Place.Record, Place.Options, Place.Settings, Place.Out]
 
 /// The main menu for this patient.
 pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
@@ -52,18 +55,20 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
     for i in 0..bosses.len() {
         let b = bosses[i].clone()
         if bl00dtype.boss.wins(c.fights, b.slug) > 0 { continue }
-        waiting = if bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights) { "${b.short} is waiting" } else { "${b.short} opens at ${b.bpm - bl00dtype.boss.REACH_BPM} BPM" }
+        waiting = if bl00dtype.boss.is_open(bosses, b, c.profile.best_bpm, c.fights) { "${b.short} is waiting" } else { "${b.short} opens at ${b.bpm - bl00dtype.boss.REACH_BPM} BPM" }
         break
     }
     List {
         title: bl00dtype.meta.TITLE
         items: [
             Item { label: "Take your pulse", note: c.orders.describe() }
+            Item { label: "Learn the keys", note: "${bl00dtype.lessons.passed(c.lessons)} of ${bl00dtype.lessons.ALL.len()} lessons" }
             Item { label: "Race a rival", note: rival.name() }
             Item { label: "Fight a boss", note: move waiting }
             Item { label: "The story so far", note: "$beaten of ${bosses.len()} beaten" }
             Item { label: "Medical record" }
             Item { label: "Doctor's orders", note: "words, time, numbers, bloody hands" }
+            Item { label: "Settings", note: "flashing, colours, symbols" }
             Item { label: "Discharge yourself" }
         ]
         status: "${c.profile.title()}   ${c.profile.xp} XP   best ${c.profile.best_bpm} BPM"
@@ -91,11 +96,84 @@ pub fn bosses(c: bl00dtype.clinic.Clinic) -> List {
     for i in 0..all.len() {
         let b = all[i].clone()
         if b.slug == next.slug { row = i }
-        let is_open = bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights)
-        let note = if bl00dtype.boss.wins(c.fights, b.slug) > 0 { "beaten" } else if is_open { "waiting" } else { "opens at ${b.bpm - bl00dtype.boss.REACH_BPM}" }
+        let is_open = bl00dtype.boss.is_open(all, b, c.profile.best_bpm, c.fights)
+        let note = if bl00dtype.boss.wins(c.fights, b.slug) > 0 { "beaten" } else if is_open { "waiting" } else if bl00dtype.boss.blocker(all, b, c.fights) is .Some(first) { "after ${first.short}" } else { "opens at ${b.bpm - bl00dtype.boss.REACH_BPM}" }
         items.push(Item { label: "${if b.bpm < 100 { " " } else { "" }}${b.bpm}  ${b.short}", note, is_open, who: .Some(b.clone()) })
     }
     List { title: "BOSSES", items, row }
+}
+
+/// How it works, then every lesson. The next one is picked already.
+pub fn lessons(results: [bl00dtype.lessons.Result]) -> List {
+    let items: Vec<Item> = [Item { label: "How this works", note: "one page" }]
+    for i in 0..bl00dtype.lessons.ALL.len() {
+        let lesson = bl00dtype.lessons.ALL[i].clone()
+        let note = match bl00dtype.lessons.best(results, lesson.slug) {
+            .Some(spo2) => if spo2 >= bl00dtype.lessons.PASS_SPO2 { "passed, $spo2%" } else { "$spo2%. It takes ${bl00dtype.lessons.PASS_SPO2}%" }
+            .None => ""
+        }
+        items.push(Item { label: "${if i < 9 { " " } else { "" }}${i + 1}  ${lesson.title}", note })
+    }
+    List { title: "LEARN THE KEYS", items, row: bl00dtype.lessons.next(results) + 1, scenery: .Rain }
+}
+
+/// Asked before anything moves. The preview flashes too, so nobody gets it without this warning.
+pub fn effects_question() -> List {
+    List {
+        title: "BEFORE WE START"
+        about: "This program flashes, shakes and pulses as you type. The next screen shows you how, so you can choose. If flashing lights could give you a seizure, skip it and keep everything still. Settings can change this at any time."
+        items: [
+            Item { label: "Show me the effects", note: "flashing and shaking" }
+            Item { label: "Skip it, keep it still", note: "no flashing or shaking" }
+        ]
+        keys: "Arrows and Enter    Esc keep it still"
+    }
+}
+
+/// The themes this rank may use, by name.
+pub fn themes(rank: u64) -> Vec<str> {
+    let all: Vec<str> = ["auto", "dark", "light", "terminal", "blood-moon", "nocturne"]
+    all.filter({ name => (bl00dtype.theme.Look.from_name(name) ?? .Auto).rank() <= rank })
+}
+
+/// The settings, as they are now.
+pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, row: u64) -> List {
+    List {
+        title: "SETTINGS"
+        items: [
+            Item { label: "Flashing and shaking", note: if is_calm { "off" } else { "on" } }
+            Item { label: "Colours", note: s.theme.clone() }
+            Item { label: "Symbols", note: s.glyphs.clone() }
+            Item { label: "Letter size", note: if can_scale { "${s.size}" } else { "needs kitty 0.40 or later" }, is_open: can_scale }
+        ]
+        row
+        keys: "Enter change    Esc back"
+        scenery: .Cells
+    }
+}
+
+/// The name after this one, going round.
+pub fn after(names: [str], name: str) -> str {
+    let at = names.find_index({ n => n == name }) ?? names.len() - 1
+    names[(at + 1) % names.len()].clone()
+}
+
+/// Asked once, after the guide.
+pub fn first_question() -> List {
+    List { title: "ONE QUESTION", items: [
+        Item { label: "I can type without looking", note: "to the menu" }
+        Item { label: "Teach me the keys", note: "from the very first one" }
+    ], row: 0, scenery: .Rain }
+}
+
+/// Before lesson `n`.
+pub fn lesson_page(n: u64) -> Page {
+    let lesson = bl00dtype.lessons.ALL[n].clone()
+    Page {
+        title: "LESSON ${n + 1}"
+        lines: [lesson.title.clone(), "", lesson.tip.clone(), "", "Go slowly. ${bl00dtype.lessons.PASS_SPO2}% right passes, at any speed."]
+        keys: "Enter begin    Esc menu"
+    }
 }
 
 /// Something to read.
@@ -111,7 +189,8 @@ pub fn Page.handle(mut p: Page, event: batatui.Event) -> Step {
     let key = if event is .Key(k) { k.clone() } else { return .Stay }
     match key {
         "\x03" => return .Leave
-        "\r" | "\n" | "\x1b" | "q" => return .Next
+        "\r" | "\n" => return .Next
+        "\x1b" | "q" => return .Back
         "\x1b[A" | "k" => p.top = batatui.sub(p.top, 1)
         "\x1b[B" | "j" | " " => p.top += 1
         _ => {}

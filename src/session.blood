@@ -229,7 +229,8 @@ pub fn Reading.to_row(r: Reading) -> str {
 /// Reads one history row, or none if it is damaged. Rows from before flatlines have one cell less.
 pub fn Reading.from_row(row: str) -> Option<Reading> {
     let cells = row.split("\t")
-    if cells.len() != 7 && cells.len() != 8 { return .None }
+    // The eighth column came later, and later versions may add more.
+    if cells.len() < 7 { return .None }
     let reading = try {
         Reading {
             case_number: std.num.parse_u64(cells[0])?

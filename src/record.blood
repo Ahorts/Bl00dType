@@ -52,9 +52,11 @@ pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], fight
 /// Every boss, and whether you may fight them.
 pub fn bosses(p: bl00dtype.rank.Profile, fights: [bl00dtype.boss.Fight]) -> str {
     let out = ""
-    for b in bl00dtype.cast.bosses() {
+    let all = bl00dtype.cast.bosses()
+    for b in all {
         let state = if bl00dtype.boss.wins(fights, b.slug) > 0 { "beaten" }
-            else if bl00dtype.boss.is_open(b, p.best_bpm, fights) { "waiting for you" }
+            else if bl00dtype.boss.is_open(all, b, p.best_bpm, fights) { "waiting for you" }
+            else if bl00dtype.boss.blocker(all, b, fights) is .Some(first) { "beat ${first.short} first" }
             else { "opens when your best is ${b.bpm - 10} BPM" }
         out.push("${if b.bpm < 100 { " " } else { "" }}${b.bpm} BPM  ${b.name}${batatui.repeat(" ", batatui.sub(26, b.name.len()))}$state\n")
     }

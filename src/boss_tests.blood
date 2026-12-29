@@ -91,7 +91,14 @@ test "Ratsputin copies you, then pulls ahead" {
 test "bosses open within ten of your best, and are fought in order" {
     let all = bl00dtype.cast.bosses()
     assert next(all, 0, []).slug == "nick"
-    assert !is_open(all[1], 49, []) && is_open(all[1], 50, [])
+    let one = [fight("nick", true)]
+    assert !is_open(all, all[1], 49, one) && is_open(all, all[1], 50, one)
+    // Speed alone does not let you skip anyone, and neither does losing.
+    assert !is_open(all, all[1], 250, []) && !is_open(all, all[1], 250, [fight("nick", false)])
+    assert !is_open(all, all[15], 250, one) && next(all, 250, one).slug == "scab"
+    assert (blocker(all, all[15], one) ?? all[0].clone()).slug == "scab" && blocker(all, all[1], one) is .None
+    // A boss beaten before this was a rule stays beaten.
+    assert is_open(all, all[4], 0, [fight("needle", true)])
     assert next(all, 100, [fight("nick", true), fight("scab", false)]).slug == "scab"
     // The next one is out of reach: the fastest you can fight, again.
     assert next(all, 0, [fight("nick", true)]).slug == "nick"

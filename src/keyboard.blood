@@ -1,0 +1,33 @@
+/// The keyboard under a typing lesson, with the next key lit.
+namespace bl00dtype.draw
+
+const KEYBOARD_ROWS: u64 = 5
+const KEYBOARD_COLS: u64 = 43
+
+/// Whether there is room for it under the text.
+priv fn has_keyboard(area: batatui.Rect, k: Kit) -> bool { k.size == 1 && area.h >= 24 && area.w >= KEYBOARD_COLS + 8 }
+
+priv fn draw_keyboard(mut f: batatui.Frame, k: Kit, at: batatui.Rect, lesson: u64, next: Option<u8>, accent: batatui.Style, text: batatui.Style, quiet: batatui.Style) {
+    let known = bl00dtype.lessons.known(lesson)
+    let fresh = bl00dtype.lessons.ALL[lesson].keys
+    let wanted = next ?? 0
+    let is_capital = wanted >= 'A' && wanted <= 'Z'
+    if is_capital { wanted += 32 }
+    let lit = accent.patch(batatui.mods(batatui.REVERSED))
+    for y in 0..4u64 {
+        let row = bl00dtype.lessons.ROWS[y]
+        for x in 0..row.len() {
+            let key = row[x..x + 1]
+            let ink = if row.byte(x) == wanted { lit } else if fresh.contains(key) { accent } else if known.contains(key) { text } else { quiet }
+            // Each row sits a little to the right of the one above. The bumps are on F and J.
+            let mark = if key == "f" || key == "j" { "_" } else { " " }
+            let _ = f.buffer.write(batatui.rect(at.x + y + x * 4, at.y + y, 3, 1), " $key$mark", ink)
+        }
+    }
+    let _ = f.buffer.write(batatui.rect(at.x + 12, at.y + 4, 19, 1), "       space       ", if wanted == ' ' { lit } else { quiet })
+    if is_capital {
+        // The hand that is not typing holds Shift.
+        let is_left = bl00dtype.lessons.finger(wanted).starts_with("left")
+        let _ = f.buffer.write(batatui.rect(if is_left { at.x + 34 } else { at.x + 2 }, at.y + 4, 7, 1), " shift ", lit)
+    }
+}
