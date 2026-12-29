@@ -54,7 +54,7 @@ test "portraits work in ASCII, and in grey" {
     let race = bl00dtype.rival.Race.new(.Clot, 1, 52, 0, "abc", .None)
     assert is_ascii(shown(rival_intro(race, 0), kit(.Ascii, .None, false), 80, 24, 0))
     let f = frame(bl00dtype.cast.PIXELS, ART_ROWS)
-    portrait(mut f, kit(.Unicode, .Full, false), f.buffer.area, clot.portrait, 0.0, true)
+    portrait(mut f, kit(.Unicode, .Full, false), f.buffer.area, clot.slug, clot.portrait, 0.0, true)
     for c in f.buffer.cells { if c.style.fg is .Rgb(r, g, b) { assert r == g && g == b } }
 }
 test "a wide window shows who you are racing" {
@@ -66,4 +66,26 @@ test "a wide window shows who you are racing" {
         s.said_until_ns = 1
         assert drawn(s, 0, kit(.Unicode, .Full, false), 80, 24).buffer.plain().contains("\"Do keep up.\"")
     }
+}
+test "with pictures, a chapter shows the place and a fight the face" {
+    let (m, now) = monitor_at(60)
+    let k = kit(.Unicode, .Full, false)
+    k.has_pictures = true
+    for b in bl00dtype.cast.bosses() {
+        for (w, h) in [(80u64, 24u64), (188, 44), (300, 100)] {
+            let f = frame(w, h)
+            scene(mut f, chapter(b, 3), m, k, now, 9000)
+            let shown = pictures_in(f)
+            assert shown.len() == 1 && bl00dtype.pictures.is_place(shown[0].0) && shown[0].1 <= bl00dtype.pictures.MAX_COLS
+            assert f.buffer.plain().contains("Esc not now")
+            for row in bl00dtype.line.wrap(b.story, shown[0].1).split("\n") { assert f.buffer.plain().contains(row) }
+        }
+        let small = frame(MIN_COLS, MIN_ROWS)
+        scene(mut small, chapter(b, 3), m, k, now, 9000)
+        assert pictures_in(small).is_empty()
+    }
+    let f = frame(80, 24)
+    let clot = bl00dtype.cast.rival("clot")
+    portrait(mut f, k, f.buffer.area, clot.slug, clot.portrait, 0.0, false)
+    assert pictures_in(f).len() == 1 && pictures_in(f)[0].1 == bl00dtype.cast.PIXELS
 }

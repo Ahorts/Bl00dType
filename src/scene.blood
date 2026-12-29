@@ -19,6 +19,8 @@ pub enum Tone {
 pub struct Scene {
     pub title: str
     pub who: bl00dtype.cast.Character
+    /// Shows the place, not the face, where there are pictures.
+    pub is_place: bool = false
     /// Shown in grey, after the card has cracked.
     pub is_dead: bool = false
     pub lines: Vec<(str, Tone)>
@@ -44,7 +46,7 @@ pub fn rival_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
 
 /// How you came to meet a boss, before the first fight.
 pub fn chapter(who: bl00dtype.cast.Character, number: u64) -> Scene {
-    Scene { title: "CHAPTER $number", who: who.clone(), lines: [(who.story.clone(), .Plain)], keys: "Enter go on    Esc not now" }
+    Scene { title: "CHAPTER $number", who: who.clone(), is_place: true, lines: [(who.story.clone(), .Plain)], keys: "Enter go on    Esc not now" }
 }
 
 /// A boss's numbers, their move and how to get round it.
@@ -120,6 +122,24 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
     }
 
     draw_backdrop(mut f, k, if sc.backdrop.is_empty() { area } else { batatui.rect(0, 0, 0, 0) }, .Cells, edge, heat, now_ns / 1000000)
+    if sc.is_place && k.has_pictures {
+        if place_size(area) is .Some(size) {
+            if bl00dtype.pictures.id_of("level-${sc.who.slug}") is .Some(id) {
+                let rows = wrapped(sc.lines, size.0)
+                let box = area.centered(size.0 + 6, size.1 + rows.len() + 6)
+                f.buffer.clear(box)
+                f.buffer.paint(box, batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(back) })
+                f.render_widget(frame_block(k, 1.0, k.border(edge, accent_color, 0.6, glow)), box)
+                let _ = f.buffer.write(batatui.rect(box.x + 2, box.y, box.w - 4, 1), " ${sc.title} ", label)
+                let inside = box.inner(3, 1)
+                picture(mut f, batatui.rect(inside.x, inside.y, size.0, size.1), id)
+                let _ = f.buffer.write(inside.row(size.1 + 1), spaced(sc.who, inside.w), label)
+                for y in 0..rows.len() { let _ = f.buffer.write(inside.row(size.1 + 3 + y), rows[y].0, k.ink(k.palette.text, heat)) }
+                f.buffer.label(batatui.rect(area.x, batatui.min(box.bottom(), area.h - 1), area.w, 1), sc.keys, .Center, quiet)
+                return
+            }
+        }
+    }
     let width = batatui.min(area.w - 2, 76)
     let art_width = bl00dtype.cast.PIXELS
     let text_width = width - art_width - 8
@@ -139,7 +159,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
     f.render_widget(frame_block(k, 1.0, k.border(edge, accent_color, 0.6, glow)), box)
     let inside = box.inner(3, 2)
     let is_cracking = sc.is_dead && ms < CRACK_MS && !k.is_calm
-    portrait(mut f, k, batatui.rect(inside.x, inside.y, art_width, inside.h), sc.who.portrait, heat, sc.is_dead && !is_cracking)
+    portrait(mut f, k, batatui.rect(inside.x, inside.y, art_width, inside.h), sc.who.slug, sc.who.portrait, heat, sc.is_dead && !is_cracking)
     let column = batatui.rect(inside.right() - text_width, inside.y, text_width, inside.h)
     let _ = f.buffer.write(column.row(0), spaced(sc.who, text_width), label)
     if is_cracking {
@@ -200,7 +220,13 @@ priv fn draw_crack(mut f: batatui.Frame, k: Kit, box: batatui.Rect, rows: u64, i
 }
 
 /// A character, two pixels to a cell, one above the other. Without colours, in shades.
-pub fn portrait(mut f: batatui.Frame, k: Kit, at: batatui.Rect, art: [str], heat: f64, is_grey: bool) {
+pub fn portrait(mut f: batatui.Frame, k: Kit, at: batatui.Rect, slug: str, art: [str], heat: f64, is_grey: bool) {
+    if k.has_pictures {
+        if bl00dtype.pictures.id_of("${if is_grey { "grey" } else { "face" }}-$slug") is .Some(id) {
+            picture(mut f, batatui.rect(at.x, at.y, batatui.min(at.w, bl00dtype.cast.PIXELS), batatui.min(at.h, ART_ROWS)), id)
+            return
+        }
+    }
     let plain = k.ink(k.palette.text, heat)
     let is_shaded = k.glyphs.set == .Ascii || k.depth == .None
     let shades = if k.glyphs.set == .Ascii { [" ", ".", ":", "=", "+", "#", "@"] } else { [" ", "░", "░", "▒", "▒", "▓", "█"] }
@@ -234,4 +260,32 @@ priv fn pixel(letter: u8, is_grey: bool) -> Option<bl00dtype.heat.Rgb> {
 /// 0 to 255; nothing is 0.
 priv fn brightness(c: Option<bl00dtype.heat.Rgb>) -> u64 {
     if c is .Some(p) { (p.r.to_u64() * 3 + p.g.to_u64() * 6 + p.b.to_u64()) / 10 } else { 0 }
+}
+
+/// How many cells the picture of a place covers in this window, if there is room for one.
+pub fn place_size(area: batatui.Rect) -> Option<(u64, u64)> {
+    // Twice as wide as tall, in cells a little over twice as tall as wide. The story goes below.
+    let rows = batatui.min(batatui.min(24, batatui.sub(area.h, 12)), batatui.sub(area.w, 8) * 2 / 9)
+    if rows < 10 { .None } else { .Some((rows * 9 / 2, rows)) }
+}
+
+/// The cells of a real picture. The terminal draws it over them.
+priv fn picture(mut f: batatui.Frame, at: batatui.Rect, id: u64) {
+    let ink = batatui.fg(.Rgb((id >> 16 & 255).to_u8(), (id >> 8 & 255).to_u8(), (id & 255).to_u8()))
+    for y in 0..at.h { for x in 0..batatui.min(at.w, bl00dtype.pictures.MAX_COLS) { f.buffer.set(at.x + x, at.y + y, bl00dtype.pictures.holder(y, x), ink) } }
+}
+
+/// The pictures in a frame, and how many cells each covers.
+pub fn pictures_in(f: batatui.Frame) -> Vec<(u64, u64, u64)> {
+    let found: Vec<(u64, u64, u64)> = []
+    for cell in f.buffer.cells {
+        if cell.symbol.len() < 6 { continue }
+        let color = if cell.style.fg is .Rgb(r, g, b) { r.to_u64() * 65536 + g.to_u64() * 256 + b.to_u64() } else { continue }
+        if bl00dtype.pictures.shown_by(cell.symbol, color) is .Some(id) {
+            if found.any({ p => p.0 == id }) { continue }
+            let (cols, rows) = if bl00dtype.pictures.is_place(id) { place_size(f.buffer.area) ?? (45, 10) } else { (bl00dtype.cast.PIXELS, ART_ROWS) }
+            found.push((id, cols, rows))
+        }
+    }
+    found
 }

@@ -64,7 +64,7 @@ priv fn lobby(mut f: batatui.Frame, l: bl00dtype.ui.List, at: Lobby, m: bl00dtyp
         if item.who is .Some(who) {
             let face = batatui.rect(batatui.sub(area.w, bl00dtype.cast.PIXELS + 6), batatui.sub(area.h, 7 + ART_ROWS), bl00dtype.cast.PIXELS, ART_ROWS)
             if face.y <= title_rows(at.scale) || face.x < note + 36 { continue }
-            portrait(mut f, k, face, who.portrait, m.heat, false)
+            portrait(mut f, k, face, who.slug, who.portrait, m.heat, false)
             f.buffer.label(batatui.rect(face.x, face.y - 1, face.w, 1), item.note, .Center, text)
         }
     }

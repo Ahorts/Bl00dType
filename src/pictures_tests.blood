@@ -1,0 +1,31 @@
+namespace bl00dtype.pictures
+
+test "everybody has a face, and every boss a place" {
+    for who in [bl00dtype.cast.rival("clot"), bl00dtype.cast.rival("embolus"), bl00dtype.cast.rival("ivy")] { assert id_of("face-${who.slug}") is .Some(_) }
+    for b in bl00dtype.cast.bosses() {
+        for kind in ["face", "grey", "level"] { assert id_of("$kind-${b.slug}") is .Some(_) }
+        let .Some(id) = id_of("level-${b.slug}") else { fail std.NotFound {} }
+        assert is_place(id) && shown_by(holder(3, 9), id) == Option.Some(id)
+    }
+    assert id_of("face-nobody") is .None && shown_by("x", FIRST_ID) is .None && shown_by(holder(0, 0), 7) is .None
+}
+test "pictures are sent whole, in small pieces, and only move if they may" {
+    for name in NAMES {
+        let .Some(id) = id_of(name) else { fail std.NotFound {} }
+        let frames = frames_of(name)
+        // A pose that comes back is not stored twice.
+        assert if name.starts_with("grey") { frames.len() == 1 } else { frames.len() >= 2 && frames.len() <= 4 }
+        let moving = upload(id, 32, 16, false)
+        for piece in moving.split("\x1b\\") {
+            if piece.is_empty() { continue }
+            assert piece.starts_with("\x1b_G") && piece.contains("q=2") && piece.len() < CHUNK + 80
+        }
+        let still = upload(id, 32, 16, true)
+        assert !still.contains("a=f") && !still.contains("s=3") && still.contains("U=1,i=$id,p=1,c=32,r=16")
+        assert moving.contains("s=3") == (frames.len() > 1)
+    }
+}
+test "only terminals that say so and are known to do placeholders get pictures" {
+    assert can_show("\x1b_Gi=31;OK\x1b\\\x1b[?62c", "xterm-kitty ") && can_show("\x1b_Gi=31;OK\x1b\\", "xterm-256color ghostty")
+    assert !can_show("\x1b[?62c", "xterm-kitty ") && !can_show("\x1b_Gi=31;OK\x1b\\", "wezterm WezTerm")
+}

@@ -150,6 +150,8 @@ Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `v
 licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
 Assisted with Claude.
 
+In kitty and Ghostty the cast and their rooms are real, moving pictures, painted for this program.
+
 The portraits are original pixel art. They lean on anime faces and old monster films: Nosferatype is
 a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
 Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*. The music borrows
