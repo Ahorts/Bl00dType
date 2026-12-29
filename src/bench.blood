@@ -62,3 +62,20 @@ pub fn bench_load_built_in_packs(mut b: std.perf.Bencher) -> u64 {
     while b.step() { total = total.wrapping_add((bl00dtype.packs.built_in() ?? []).len()) }
     total
 }
+
+pub fn bench_big_letters_120x40(mut b: std.perf.Bencher) -> u64 {
+    let s = scene(100)
+    s.kit.size = 2
+    let sent: u64 = 0
+    while b.step() { sent = sent.wrapping_add(bl00dtype.draw.big_letters(batatui.rect(0, 0, 120, 40), s.screen, s.monitor, s.kit, 9900000000).1.len()) }
+    sent
+}
+
+/// The longest test there is.
+pub fn bench_random_words_600s(mut b: std.perf.Bencher) -> u64 {
+    let rng = std.rand.Rng { state: 1 }
+    let orders = bl00dtype.orders.Orders { kind: .Time, seconds: 600, punctuation: true, numbers: true }
+    let total: u64 = 0
+    while b.step() { total = total.wrapping_add(orders.prescribe(mut rng).text.len()) }
+    total
+}

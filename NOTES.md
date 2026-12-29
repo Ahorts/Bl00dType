@@ -22,6 +22,10 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
 - **Checkpoint 5:** the bedside monitor. Heat tint, beating heart, ECG, drip bar, borders that change
   with heat, vignette, tremor, crisis banner and splash. `--theme`, `--glyphs` (both remembered) and
   `--calm`; 256 colours and NO_COLOR. Needs 50x18 or larger.
+- **Checkpoint 6:** the checkup card (next, retry, copy, quit), flatline, problem keys, 40 original
+  passages and 11 public-domain ones, and the README.
+- **Typing options:** random words by count or by the clock, punctuation, numbers, an options menu on
+  Tab, bigger letters in kitty, and Ctrl+Backspace.
 
 ## Benchmarks
 `blood bench src/bench.blood`. A frame has 33 ms. Medians on the development machine:
@@ -33,7 +37,9 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
 | Frame, 300x80, crisis | 0.71 ms |
 | Splash frame, 80x24 | 0.015 ms |
 | Scoring a line (line mode) | 0.18 ms |
-| Loading the built-in packs | 0.007 ms |
+| Loading the built-in packs | 0.025 ms |
+| Big letters, 120x40 | 0.003 ms |
+| Words for a 600-second test | 0.69 ms |
 
 ## Packs
 `packs/*.pack` are the source. Run `tools/embed_packs.sh` after editing one: it copies them into
@@ -44,8 +50,9 @@ that lands at the end. Not a list of punchlines. 20 to 60 words, keyboard charac
 
 ## Files it keeps
 In `$XDG_DATA_HOME/bl00dtype` (or `~/.local/share/bl00dtype`): `history.tsv` (case, UTC seconds,
-passage, difficulty, BPM, SpO2, mistakes), `recent`, and the user's `packs/*.pack`.
-In `$XDG_CONFIG_HOME/bl00dtype` (or `~/.config/bl00dtype`): `config`, with `theme=` and `glyphs=`.
+passage or test, difficulty, BPM, SpO2, mistakes, 1 if flatlined), `recent`, and the user's `packs/*.pack`.
+In `$XDG_CONFIG_HOME/bl00dtype` (or `~/.config/bl00dtype`): `config`, with the look and
+the choices from the options menu.
 
 ## UI library: Batatui
 Used for drawing, widgets, frame diffs and key decoding. Its `run_app` loop is not used: app
@@ -73,6 +80,13 @@ reading. `src/ui.blood` has our own loop instead.
   letters keep our green and red. Blood Moon and Nocturne (milestone 8) become more palettes.
 - The margin around the text follows the heat too, on truecolor terminals that report their
   background. The old background is put back on leaving.
+- `s` copies with the terminal's own clipboard code (OSC 52). We cannot tell whether it worked, so copied
+  reports are also printed on leaving.
+- Only passages escalate and only passages are skipped when recent. Random words are difficulty 1, plus
+  1 each for punctuation and numbers.
+- A flatline stops the clock of a timed test too. The key that resuscitates is not typed.
+- Bigger letters use kitty's text sizing (OSC 66), drawn over Batatui's frame, as Batatui cannot do
+  them. The whole screen is redrawn when they move. They do not tremble.
 - Names and small labels lean towards the text colour in a crisis: red on crimson was hard to read.
 
 ## Missing or awkward in Blood and Batatui
@@ -82,9 +96,11 @@ reading. `src/ui.blood` has our own loop instead.
 - Benchmarks cannot use services such as the clock, so `draw` is given the time and BPM.
 - Blood has no documented way to embed a file (`@include_bytes` appears in the compiler, but we
   could not get it to parse), hence the script above.
+- A terminal set to send ^H for plain Backspace would erase whole words: that is what Ctrl+Backspace
+  sends elsewhere.
 - A kill signal (SIGTERM) skips our cleanup, so the terminal would need `reset`, and may
   keep the tinted background.
 
 ## Next
-Checkpoint 6: checkup card, flatline, problem keys, copying a report, the remaining passages and
-packs, and the README.
+The main version is done. Waiting for the go-ahead: `--images`, `--daily`, then milestones 7 to 11 in the
+spec.

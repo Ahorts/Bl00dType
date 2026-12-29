@@ -1,0 +1,49 @@
+namespace bl00dtype.orders
+
+test "words come in the number asked for, and fit on a keyboard" (seed: u64) {
+    let rng = std.rand.Rng { state: seed }
+    for count in [1u64, 10, 100] {
+        let plain = Orders { kind: .Words, words: count }.prescribe(mut rng)
+        assert plain.text.split(" ").len() == count
+        for i in 0..plain.text.len() {
+            let c = plain.text.byte(i)
+            assert c == ' ' || (c >= 'a' && c <= 'z')
+        }
+        let full = Orders { kind: .Words, words: count, punctuation: true, numbers: true }.prescribe(mut rng)
+        for i in 0..full.text.len() { assert full.text.byte(i) >= 32 && full.text.byte(i) <= 126 }
+        assert !full.text.contains("  ")
+        let end = full.text.byte(full.text.len() - 1)
+        assert end == '.' || end == '?' || end == '!'
+    }
+}
+priv fn has(text: str, low: u8, high: u8) -> bool {
+    for i in 0..text.len() { if text.byte(i) >= low && text.byte(i) <= high { return true } }
+    false
+}
+test "punctuation and numbers show up only when asked for" {
+    let rng = std.rand.Rng { state: 3 }
+    let numbers = Orders { kind: .Words, words: 200, numbers: true }.prescribe(mut rng).text
+    assert has(numbers, '0', '9') && !has(numbers, 'A', 'Z') && !numbers.contains(",")
+    let marks = Orders { kind: .Words, words: 200, punctuation: true }.prescribe(mut rng).text
+    assert has(marks, 'A', 'Z') && marks.contains(",") && marks.contains(". ") && !has(marks, '0', '9')
+}
+test "a timed test has a limit and more text than anyone can type" {
+    let rng = std.rand.Rng { state: 1 }
+    let o = Orders { kind: .Time, seconds: 60 }
+    let p = o.prescribe(mut rng)
+    assert p.text.split(" ").len() == 300
+    assert p.id == "time/60"
+    assert p.pack_name == "60 seconds"
+    assert o.limit_ns() == Option.Some(60000000000)
+    assert Orders {}.limit_ns() is .None
+}
+test "extras raise the difficulty and are kept on record" {
+    let rng = std.rand.Rng { state: 1 }
+    let p = Orders { kind: .Words, words: 10, punctuation: true, numbers: true }.prescribe(mut rng)
+    assert p.difficulty == 3
+    assert p.id == "words/10+punctuation+numbers"
+}
+test "kinds go by name" {
+    for k in [Kind.Passages, Kind.Words, Kind.Time] { assert Kind.from_name(k.name()) == Option.Some(k) }
+    assert Kind.from_name("poems") is .None
+}

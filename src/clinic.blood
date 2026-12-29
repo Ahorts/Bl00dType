@@ -4,6 +4,7 @@ namespace bl00dtype.clinic
 pub struct Clinic {
     pub packs: Vec<bl00dtype.packs.Pack>
     /// What the user asked for. Either one beats escalating treatment.
+    pub orders: bl00dtype.orders.Orders = bl00dtype.orders.Orders {}
     pub slug: Option<str> = .None
     pub difficulty: Option<u64> = .None
     /// Where to save, or none to keep nothing.
@@ -18,10 +19,16 @@ pub struct Visit {
     pub case_number: u64
     /// The last two readings were bad enough to move up a difficulty.
     pub escalated: bool = false
+    pub limit_ns: Option<u64> = .None
 }
 
 /// The next passage, or none if nothing fits what was asked for.
 pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
+    if c.orders.kind != .Passages {
+        return .Some(Visit {
+            passage: c.orders.prescribe(mut c.rng), case_number: bl00dtype.session.next_case(c.history), limit_ns: c.orders.limit_ns()
+        })
+    }
     let step_up: Option<u64> = if c.slug is .None && c.difficulty is .None { bl00dtype.session.escalation(c.history) } else { .None }
     let difficulty = if step_up is .Some(_) { step_up } else { c.difficulty }
     let passage = bl00dtype.packs.choose(c.packs, c.slug, difficulty, c.recent, mut c.rng) ?? { return .None }
@@ -30,12 +37,13 @@ pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
 
 /// The same passage again, as a new case.
 pub fn Clinic.readmit(c: Clinic, passage: bl00dtype.packs.Passage) -> Visit {
-    Visit { passage: passage.clone(), case_number: bl00dtype.session.next_case(c.history) }
+    Visit { passage: passage.clone(), case_number: bl00dtype.session.next_case(c.history), limit_ns: c.orders.limit_ns() }
 }
 
 /// Puts a reading on record.
 pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading) needs { std.sys.Fs } fails { std.sys.IoError } {
     c.history.push(reading.clone())
-    c.recent = bl00dtype.store.with_recent(c.recent, reading.passage)
-    if c.dir is .Some(d) { bl00dtype.store.save(d, reading)? }
+    // Random words never come back, so there is nothing to skip.
+    if c.orders.kind == .Passages { c.recent = bl00dtype.store.with_recent(c.recent, reading.passage) }
+    if c.dir is .Some(d) { bl00dtype.store.save(d, reading, c.recent)? }
 }

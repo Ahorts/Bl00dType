@@ -59,7 +59,7 @@ test "a key brings a flatlined patient back without being typed" {
         let s = screen_of("abc")
         assert keys(mut s, "a") == .Stay
         std.sys.Clock.Test.advance(std.time.seconds(8))
-        s.run.check_pulse()
+        s.run.check()
         assert s.run.is_flat
         // Asking to leave, then staying, is not a sign of life.
         assert keys(mut s, "\x1b") == .Stay
@@ -94,4 +94,59 @@ test "the card's keys, and leaving asks first" {
 }
 test "copied text is sent as base64" {
     assert copy("Dr. B. Lood") == "\x1b]52;c;RHIuIEIuIExvb2Q=\x07"
+}
+
+test "Ctrl+Backspace and Ctrl+W erase a word" {
+    provide { std.sys.Clock.Fixed } {
+        for key in ["\x08", "\x17"] {
+            let s = screen_of("one two")
+            assert keys(mut s, "one tw$key") == .Stay
+            assert s.run.typed.len() == 4
+        }
+    }
+}
+
+priv fn menu_of(can_scale: bool) -> Menu { Menu { orders: bl00dtype.orders.Orders {}, size: 1, can_scale } }
+priv fn press(mut m: Menu, input: str) -> Step {
+    let last: Step = .Stay
+    for event in batatui.decode_events(input) { last = m.handle(event) }
+    last
+}
+test "the options menu changes what it shows, and goes round at the ends" {
+    let m = menu_of(true)
+    // Passages have no length, punctuation or numbers to choose.
+    assert press(mut m, "\x1b[B\x1b[C\x1b[B\x1b[C\x1b[B\x1b[C") == .Stay
+    assert m.orders == bl00dtype.orders.Orders {}
+    m.row = 0
+    let _ = press(mut m, "\x1b[C\x1b[C")
+    assert m.orders.kind == .Time
+    let _ = press(mut m, "\x1b[B\x1b[C\x1b[B \x1b[B \x1b[B\x1b[D")
+    assert m.orders == bl00dtype.orders.Orders { kind: .Time, seconds: 60, punctuation: true, numbers: true }
+    assert m.size == 3
+    let _ = press(mut m, "\x1b[B")
+    assert m.row == 0
+    let _ = press(mut m, "\x1b[A")
+    assert m.row == MENU_ROWS - 1
+    assert press(mut m, "\r") == .Next
+    assert press(mut m, "\x1b") == .Back
+    assert press(mut m, "\x03") == .Leave
+}
+test "a length that is not on the menu stays until it is changed" {
+    let m = menu_of(false)
+    m.orders = bl00dtype.orders.Orders { kind: .Words, words: 33 }
+    m.row = 1
+    assert m.row_at(1).2 == 4
+    let _ = press(mut m, "\x1b[C")
+    assert m.orders.words == 10
+    m.row = 4
+    let _ = press(mut m, "\x1b[C")
+    assert m.size == 1
+}
+test "Tab opens the options, but not in the middle of a passage" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("abc")
+        assert s.handle(.Key("\t")) == .Options
+        assert keys(mut s, "a") == .Stay
+        assert s.handle(.Key("\t")) == .Stay
+    }
 }

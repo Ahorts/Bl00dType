@@ -9,10 +9,20 @@ struct Args {
     packs: bool = false
     /// Only use passages of this difficulty, 1 to 3
     difficulty: Option<u64> = .None
+    /// Type this many random words, up to 500
+    words: Option<u64> = .None
+    /// Type random words for this many seconds, up to 600
+    time: Option<u64> = .None
+    /// Add punctuation to random words
+    punctuation: bool = false
+    /// Add numbers to random words
+    numbers: bool = false
     /// Colours: auto, dark, light or terminal. Remembered
     theme: Option<str> = .None
     /// Symbols: auto, nerd, unicode or ascii. Remembered
     glyphs: Option<str> = .None
+    /// Letter size, 1 to 3; above 1 needs kitty 0.40 or later. Remembered
+    size: Option<u64> = .None
     /// No flashing, glowing or trembling
     calm: bool = false
     /// Type the passage as one line, without the live screen
@@ -64,6 +74,33 @@ priv fn admit(args: Args) -> u8
         if name != "auto" && bl00dtype.theme.GlyphSet.from_name(name) is .None { return complain("glyphs must be auto, nerd, unicode or ascii") }
         settings.glyphs = name.clone()
     }
+    if args.size is .Some(n) {
+        if n < 1 || n > bl00dtype.store.MAX_SIZE { return complain("size must be 1, 2 or 3") }
+        settings.size = n
+    }
+    // Options on the command line are for this time only; the ones picked in the program are kept.
+    let orders = settings.orders
+    if args.words is .Some(_) && args.time is .Some(_) { return complain("choose --words or --time, not both") }
+    if args.words is .Some(n) {
+        if n < 1 || n > bl00dtype.orders.MAX_WORDS { return complain("words must be from 1 to ${bl00dtype.orders.MAX_WORDS}") }
+        orders.kind = .Words
+        orders.words = n
+    }
+    if args.time is .Some(n) {
+        if n < 1 || n > bl00dtype.orders.MAX_SECONDS { return complain("time must be from 1 to ${bl00dtype.orders.MAX_SECONDS} seconds") }
+        orders.kind = .Time
+        orders.seconds = n
+    }
+    let wants_random = args.words is .Some(_) || args.time is .Some(_) || args.punctuation || args.numbers
+    if args.pack is .Some(_) || args.difficulty is .Some(_) {
+        if wants_random { return complain("packs and difficulty are for passages, not random words") }
+        orders.kind = .Passages
+    }
+    if wants_random {
+        orders.punctuation = args.punctuation
+        orders.numbers = args.numbers
+        if orders.kind == .Passages { orders.kind = .Time }
+    }
     if args.difficulty is .Some(d) {
         if d < 1 || d > 3 { return complain("difficulty must be 1, 2 or 3") }
     }
@@ -72,11 +109,16 @@ priv fn admit(args: Args) -> u8
         slug = bl00dtype.packs.find(packs, wanted)
         if slug is .None { return complain("no pack called \"$wanted\". Try --packs") }
     }
-    if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
+    if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) || args.size is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     let clinic = bl00dtype.clinic.Clinic {
-        packs, slug, difficulty: args.difficulty, dir, history, recent, rng: std.rand.Rng { state: seed() }
+        packs, orders, slug, difficulty: args.difficulty, dir, history, recent, rng: std.rand.Rng { state: seed() }
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
+        if clinic.orders.kind == .Time {
+            // Line mode cannot stop anyone when the time is up.
+            if args.time is .Some(_) { return complain("--time needs the live screen; try --words") }
+            clinic.orders.kind = if wants_random { .Words } else { .Passages }
+        }
         let .Some(visit) = clinic.admit() else { return complain(NO_PASSAGE) }
         if bl00dtype.line.run(visit.passage, visit.case_number, visit.escalated)? is .Some(reading) {
             std.sys.Stdio.write_out(bl00dtype.line.checkup(reading, visit.passage))?
@@ -92,10 +134,12 @@ priv fn admit(args: Args) -> u8
         // "auto", or a name in the file we do not know, means guess.
         glyphs: bl00dtype.theme.GlyphSet.from_name(settings.glyphs) ?? bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() })
         is_calm: args.calm
+        settings
+        config
     }
     let .Some(visit) = clinic.admit() else { return complain(NO_PASSAGE) }
     // Not every terminal lets programs copy, so copied reports are printed as well.
-    for report in bl00dtype.ui.open(mut clinic, move visit, options)? { std.sys.Stdio.write_out("\n$report")? }
+    for report in bl00dtype.ui.open(mut clinic, move visit, move options)? { std.sys.Stdio.write_out("\n$report")? }
     0
 }
 

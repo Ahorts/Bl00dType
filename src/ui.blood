@@ -12,10 +12,12 @@ pub struct Screen {
     pub escalated: bool
     /// The "are you sure" prompt is open.
     pub is_leaving: bool = false
+    /// Time typed so far, as of this frame.
+    pub spent_ns: u64 = 0
 }
 
 @derive(Copy, Eq, Show)
-pub enum Step { Stay, Leave, Next, Retry, Copy }
+pub enum Step { Stay, Leave, Next, Retry, Copy, Options, Back }
 
 /// Applies one terminal event. Pasted text is ignored: it is not typing.
 pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sys.Clock } {
@@ -31,8 +33,14 @@ pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sy
     if key == "\x1b" {
         s.is_leaving = true
         s.run.pause()
-    } else if key == "\x7f" || key == "\x08" {
+    } else if key == "\x7f" {
         s.run.erase()
+    } else if key == "\x08" || key == "\x17" {
+        // Ctrl+Backspace, or Ctrl+W where the terminal cannot tell it from Backspace.
+        // shortcut: a terminal set to send ^H for plain Backspace erases words; read stty's erase if one turns up.
+        s.run.erase_word()
+    } else if key == "\t" && s.run.log.is_empty() {
+        return .Options
     } else if key.len() == 1 {
         // Enter, Tab and other control keys are not characters.
         if key.byte(0) >= 32 { s.run.press(key.byte(0)) }
@@ -66,10 +74,77 @@ pub fn Card.handle(mut c: Card, event: batatui.Event) -> Step {
     match std.text.ascii_lower_str(key) {
         "\r" | "\n" => .Next
         "r" => .Retry
+        "\t" => .Options
         "s" => { c.has_copied = true; .Copy }
         "q" | "\x1b" => { c.is_leaving = true; .Stay }
         _ => .Stay
     }
+}
+
+/// The options menu: what to type next and how big.
+pub struct Menu {
+    pub orders: bl00dtype.orders.Orders
+    pub size: u64
+    /// Whether this terminal can draw bigger letters.
+    pub can_scale: bool
+    pub row: u64 = 0
+}
+
+pub const MENU_ROWS: u64 = 5
+const WORD_COUNTS: [u64; 4] = [10, 25, 50, 100]
+const TIMES: [u64; 4] = [15, 30, 60, 120]
+
+/// A row's name, its choices and which one is picked. No choices: it does not apply.
+pub fn Menu.row_at(m: Menu, row: u64) -> (str, Vec<str>, u64) {
+    let o = m.orders
+    let is_random = o.kind != .Passages
+    match row {
+        0 => ("Text", ["passages", "words", "time"], match o.kind { .Passages => 0, .Words => 1, .Time => 2 })
+        1 => {
+            if !is_random { return ("Length", [], 0) }
+            let (steps, now) = if o.kind == .Words { (WORD_COUNTS, o.words) } else { (TIMES, o.seconds) }
+            let names = ["$n" for n in steps]
+            for i in 0..steps.len() { if steps[i] == now { return ("Length", names, i) } }
+            // A length from the command line joins the end of the list.
+            names.push("$now")
+            ("Length", names, steps.len())
+        }
+        2 => ("Punctuation", if is_random { ["off", "on"] } else { [] }, if o.punctuation { 1 } else { 0 })
+        3 => ("Numbers", if is_random { ["off", "on"] } else { [] }, if o.numbers { 1 } else { 0 })
+        _ => ("Letter size", if m.can_scale { ["1", "2", "3"] } else { [] }, m.size - 1)
+    }
+}
+
+/// Picks the next or the previous choice on the current row, going round at the ends.
+priv fn Menu.turn(mut m: Menu, forward: bool) {
+    let (_, choices, at) = m.row_at(m.row)
+    if choices.is_empty() { return }
+    let to = (at + if forward { 1u64 } else { choices.len() - 1 }) % choices.len()
+    match m.row {
+        0 => m.orders.kind = bl00dtype.orders.Kind.from_name(choices[to]) ?? .Passages
+        1 => {
+            let n = std.num.parse_u64(choices[to]) ?? 0
+            if m.orders.kind == .Words { m.orders.words = n } else { m.orders.seconds = n }
+        }
+        2 => m.orders.punctuation = to == 1
+        3 => m.orders.numbers = to == 1
+        _ => m.size = to + 1
+    }
+}
+
+pub fn Menu.handle(mut m: Menu, event: batatui.Event) -> Step {
+    let key = if event is .Key(k) { k.clone() } else { return .Stay }
+    match key {
+        "\x03" => return .Leave
+        "\r" | "\n" => return .Next
+        "\x1b" | "q" => return .Back
+        "\x1b[A" | "k" => m.row = (m.row + MENU_ROWS - 1) % MENU_ROWS
+        "\x1b[B" | "j" | "\t" => m.row = (m.row + 1) % MENU_ROWS
+        "\x1b[C" | "l" | " " => m.turn(true)
+        "\x1b[D" | "h" => m.turn(false)
+        _ => {}
+    }
+    .Stay
 }
 
 /// How the user wants the screen to look.
@@ -78,6 +153,9 @@ pub struct Options {
     pub depth: bl00dtype.theme.Depth
     pub glyphs: bl00dtype.theme.GlyphSet
     pub is_calm: bool
+    /// What was remembered, and the file to remember changes in.
+    pub settings: bl00dtype.store.Settings
+    pub config: Option<str>
 }
 
 /// What a screen needs to show itself.
@@ -85,12 +163,15 @@ priv struct View {
     kit: bl00dtype.draw.Kit
     /// Whether the margin around the cells follows the heat too.
     tints_margin: bool
+    can_scale: bool
     term: batatui.Terminal
     monitor: bl00dtype.monitor.Monitor
+    /// Where the big letters on the screen are, so they can be wiped when they move.
+    big: str = ""
 }
 
 /// Opens the live screen and sees the patient until they leave. Returns the reports they copied.
-pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Visit, options: Options) -> Vec<str>
+pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Visit, move options: Options) -> Vec<str>
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     let copied: Vec<str> = []
     let fd = std.os.from_raw(0)
@@ -100,7 +181,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
     // Second screen, bracketed paste on, cursor hidden; then all of it back again.
     defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l") ?? () }
     std.sys.Stdio.write_out("\x1b[?1049h\x1b[?2004h\x1b[?25l")?
-    let (ground, wants_out) = ask_ground()?
+    let Answers { ground, can_scale, wants_out } = ask_terminal()?
     if wants_out { return copied }
     // A terminal that told us its background gets the same one back.
     defer { if ground is .Some(g) { std.sys.Stdio.write_out(set_background(g.back)) ?? () } }
@@ -110,7 +191,9 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
             depth: options.depth
             glyphs: options.glyphs.glyphs()
             is_calm: options.is_calm
+            size: if can_scale { options.settings.size } else { 1 }
         }
+        can_scale
         tints_margin: ground.is_some() && options.depth == .Full
         term: batatui.Terminal {}
         monitor: bl00dtype.monitor.Monitor.new(std.sys.Clock.now())
@@ -118,7 +201,18 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
     if show_splash(fd, mut view)? == .Leave { return copied }
     let visit = move first
     loop {
-        let card = see(fd, mut view, move visit)? ?? { return copied }
+        let card = match see(fd, mut view, visit)? {
+            .Done(c) => c.clone()
+            .Left => return copied
+            .Asked => {
+                match show_menu(fd, mut view, mut clinic, mut options)? {
+                    .Next => visit = clinic.admit() ?? { return copied }
+                    .Leave => return copied
+                    _ => {}
+                }
+                continue
+            }
+        }
         clinic.file(card.reading)?
         loop {
             match show_card(fd, mut view, mut card)? {
@@ -129,6 +223,13 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
                 }
                 .Retry => { visit = clinic.readmit(card.passage); break }
                 .Next => { visit = clinic.admit() ?? { return copied }; break }
+                .Options => {
+                    match show_menu(fd, mut view, mut clinic, mut options)? {
+                        .Next => { visit = clinic.admit() ?? { return copied }; break }
+                        .Leave => return copied
+                        _ => {}
+                    }
+                }
                 _ => return copied
             }
         }
@@ -151,38 +252,68 @@ priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
     }
 }
 
-/// One passage, typed on the live screen. None if the patient left early.
-priv fn see(fd: std.os.Fd, mut v: View, move visit: bl00dtype.clinic.Visit) -> Option<Card>
+/// The options menu. Next means start with the new choices, which are remembered.
+priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    let menu = Menu { orders: clinic.orders, size: options.settings.size, can_scale: v.can_scale }
+    loop {
+        v.monitor.is_flat = false
+        v.monitor.advance(std.sys.Clock.now(), 0)
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.menu(mut f, menu, v.monitor, v.kit)
+        v.present(move f, v.kit.edge(v.kit.palette.background.at(v.monitor.heat)))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            let step = menu.handle(event)
+            if step == .Next {
+                clinic.orders = menu.orders
+                options.settings.orders = menu.orders
+                options.settings.size = menu.size
+                if v.can_scale { v.kit.size = menu.size }
+                if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
+            }
+            if step != .Stay { return step }
+        }
+    }
+}
+
+/// How a passage ended: finished, given up, or set aside for the options menu.
+priv enum Ending { Done(Card), Left, Asked }
+
+/// One passage, typed on the live screen.
+priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit) -> Ending
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
     let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated }
+    screen.run.limit_ns = visit.limit_ns
     let next = std.sys.Clock.now()
     let done_at: Option<u64> = .None
     loop {
         let now = std.sys.Clock.now()
         if now >= next {
             next = now + FRAME_NS
-            screen.run.check_pulse()
+            screen.run.check()
             v.monitor.is_flat = screen.run.is_flat
-            let bpm = if screen.run.is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.run.watch.elapsed_ns()) }
+            screen.spent_ns = screen.run.elapsed_ns()
+            let bpm = if screen.run.is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.spent_ns) }
             v.monitor.advance(now, bpm)
             let f = v.term.frame(screen_area(fd)?)
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
-            v.present(move f, v.kit.edge(v.kit.background(v.monitor, now)))?
+            let (big, letters) = bl00dtype.draw.big_letters(f.buffer.area, screen, v.monitor, v.kit, now)
+            v.present_big(move f, v.kit.edge(v.kit.background(v.monitor, now)), big, letters)?
         }
         if done_at is .Some(at) {
             if now >= at + DONE_NS {
                 let r = screen.run
-                let reading = bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.watch.elapsed_ns())
+                let reading = bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.elapsed_ns())
                 reading.flatlined = r.has_flatlined
-                return .Some(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log) })
+                return .Done(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log) })
             }
         }
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {
             // Once the last letter is in, only Ctrl-C still counts.
             if done_at is .Some(_) { if event is .Key(key) { if key != "\x03" { continue } } }
-            if screen.handle(event) == .Leave { return .None }
+            match screen.handle(event) { .Leave => return .Left, .Options => return .Asked, _ => {} }
             // Show a key at once instead of on the next frame.
             next = 0
         }
@@ -208,8 +339,20 @@ priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
 
 /// Shows a frame in one go, on terminals that can, and tints the margin around the cells.
 priv fn View.present(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    v.present_big(move f, margin, "", "")?
+}
+
+/// The same, with big letters on top. Batatui knows nothing of those, so the screen starts afresh
+/// whenever `place`, which says where they are, changes.
+priv fn View.present_big(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb, place: str, letters: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wipe = ""
+    if place != v.big {
+        v.big = place.clone()
+        v.term = batatui.Terminal {}
+        wipe = "\x1b[0m\x1b[2J"
+    }
     let tint = if v.tints_margin { set_background(margin) } else { "" }
-    std.sys.Stdio.write_out("\x1b[?2026h$tint${v.term.flush(move f)}\x1b[?2026l")?
+    std.sys.Stdio.write_out("\x1b[?2026h$tint$wipe${v.term.flush(move f)}$letters\x1b[?2026l")?
 }
 
 /// The code that asks the terminal to put text on the clipboard.
@@ -237,19 +380,31 @@ priv fn set_background(c: bl00dtype.heat.Rgb) -> str {
     out
 }
 
-/// Asks the terminal for its text and background colours. The last question is one every
-/// terminal answers, so there is no wait on those that skip the first two. True if Ctrl-C came instead.
-priv fn ask_ground() -> (Option<bl00dtype.theme.Ground>, bool) needs { std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[c")?
+/// What the terminal said about itself.
+priv struct Answers {
+    ground: Option<bl00dtype.theme.Ground> = .None
+    /// It can draw letters several cells tall (kitty's text sizing).
+    can_scale: bool = false
+    /// Ctrl-C came instead.
+    wants_out: bool = false
+}
+
+/// Asks for the text and background colours, and whether a double-size space moves the cursor two
+/// columns. The last question is one every terminal answers, so there is no wait on those that
+/// skip the others.
+priv fn ask_terminal() -> Answers needs { std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[H\x1b]66;s=2; \x07\x1b[6n\x1b[c")?
     let reply = std.bytes.Bytes.new()
     let until = std.sys.Clock.now() + 300000000
     loop {
         let left = batatui.sub(until, std.sys.Clock.now()) / 1000000
-        if left == 0 || std.os.term_poll(0, std.os.POLLIN, left.to_i32()) <= 0 { return (.None, false) }
-        if std.sys.Stdio.read_in(mut reply)? == 0 { return (.None, false) }
+        if left == 0 || std.os.term_poll(0, std.os.POLLIN, left.to_i32()) <= 0 { return Answers {} }
+        if std.sys.Stdio.read_in(mut reply)? == 0 { return Answers {} }
         let text = reply.to_str() ?? ""
-        if text.contains("\x03") { return (.None, true) }
-        if text.contains("\x1b[?") && text.ends_with("c") { return (bl00dtype.theme.Ground.from_reply(text), false) }
+        if text.contains("\x03") { return Answers { wants_out: true } }
+        if text.contains("\x1b[?") && text.ends_with("c") {
+            return Answers { ground: bl00dtype.theme.Ground.from_reply(text), can_scale: text.contains("\x1b[1;3R") }
+        }
     }
 }
 
