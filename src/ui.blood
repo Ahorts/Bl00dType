@@ -290,6 +290,7 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
     let menu = Menu { orders: clinic.orders, rival: clinic.rival, size: options.settings.size, can_scale: v.can_scale }
     loop {
         v.monitor.is_flat = false
+        v.monitor.pace = .None
         v.monitor.advance(std.sys.Clock.now(), 0)
         let f = v.term.frame(screen_area(fd)?)
         bl00dtype.draw.menu(mut f, menu, v.monitor, v.kit)
@@ -333,6 +334,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
             // Being behind is stressful.
             let is_behind = if screen.standing() is .Some(standing) { standing.1 < 0 } else { false }
             v.monitor.fever = if is_behind { 0.1 } else { 0.0 }
+            v.monitor.pace = .Some(if screen.run.is_flat { 0 } else { screen.run.pace(screen.spent_ns) })
             v.monitor.advance(now, bpm)
             let f = v.term.frame(screen_area(fd)?)
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
@@ -351,6 +353,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
                     race = .Some((them.ending(reading.bpm, finished_first, r.limit_ns.is_some()), reading.bpm >= them.target_bpm))
                 }
                 v.monitor.fever = 0.0
+                v.monitor.pace = .None
                 return .Done(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race })
             }
         }

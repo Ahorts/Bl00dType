@@ -107,6 +107,8 @@ reading. `src/ui.blood` has our own loop instead.
 - The profile does not store Dr. Clot's wins or margin: both are worked out from `rival.tsv`, so they
   cannot disagree. It stores the best BPM at 95% and at 97% accuracy, which Surgeon and Vampire need.
 - Beating any rival gives the 25%, except in a replay. Personal bests need ten right words.
+- The ECG and the heart follow the speed of the last three seconds; the BPM, the colours and the verdict
+  follow the whole run. Beats grow with speed and each differs from the last.
 - Names and small labels lean towards the text colour in a crisis: red on crimson was hard to read.
 
 ## Missing or awkward in Blood and Batatui

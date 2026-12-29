@@ -367,7 +367,8 @@ priv fn draw_race(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dty
     }
 }
 
-/// The ECG: four rows, newest on the right, fading with age like phosphor.
+/// The ECG: four rows, newest on the right, fading with age like phosphor. Drawn in braille dots, two
+/// frames and four heights to a cell; in ASCII, a frame and four heights to a cell.
 priv fn draw_ecg(mut f: batatui.Frame, k: Kit, area: batatui.Rect, m: bl00dtype.monitor.Monitor, back: bl00dtype.heat.Rgb, border: batatui.Style) {
     let strip = batatui.rect(area.x + 1, area.h - 7, area.w - 2, 5)
     let _ = f.buffer.write(strip.row(0), batatui.repeat(k.glyphs.rule, strip.w), border)
@@ -375,29 +376,50 @@ priv fn draw_ecg(mut f: batatui.Frame, k: Kit, area: batatui.Rect, m: bl00dtype.
     let green = k.palette.good.at(m.heat)
     for x in 0..strip.w {
         let age = strip.w - 1 - x
-        let from = height(m.lead, age + 1)
-        let to = height(m.lead, age)
         let bright = 1.0 - 0.75 * age.to_f64() / strip.w.to_f64()
         let style = batatui.fg(k.depth.ink(bl00dtype.heat.mix(back, green, bright)))
         for h in 0..4u8 {
-            let mark = trace_mark(from, to, h, k.glyphs.set == .Ascii)
+            let mark = if k.glyphs.set == .Ascii {
+                trace_mark(height(m.lead, age + 1) / 4, height(m.lead, age) / 4, h)
+            } else {
+                trace_dots([height(m.lead, age * 2 + 2), height(m.lead, age * 2 + 1), height(m.lead, age * 2)], h)
+            }
             if !mark.is_empty() { f.buffer.set(strip.x + x, strip.bottom() - 1 - h.to_u64(), mark, style) }
         }
     }
 }
 
-/// The trace's height `age` columns ago; it rests before the first column.
+/// The trace's height `age` frames ago; it rests before the first one.
 priv fn height(lead: Vec<u8>, age: u64) -> u8 {
     if age < lead.len() { lead[lead.len() - 1 - age] } else { bl00dtype.monitor.BASELINE }
 }
 
 /// What a column shows at height `h` when the trace goes `from` one height `to` another.
-priv fn trace_mark(from: u8, to: u8, h: u8, is_ascii: bool) -> str {
-    if from == to { return if h != to { "" } else if is_ascii { "-" } else { "─" } }
+priv fn trace_mark(from: u8, to: u8, h: u8) -> str {
+    if from == to { return if h == to { "-" } else { "" } }
     if h < std.num.min(from, to) || h > std.num.max(from, to) { return "" }
-    let rises = to > from
-    if is_ascii { return if h != from && h != to { "|" } else if rises { "/" } else { "\\" } }
-    if h == from { if rises { "╯" } else { "╮" } } else if h == to { if rises { "╭" } else { "╰" } } else { "│" }
+    if h != from && h != to { "|" } else if to > from { "/" } else { "\\" }
+}
+
+/// The braille dots of a cell, for each side from the bottom up.
+const DOTS: [[u8; 4]; 2] = [[0x40, 0x04, 0x02, 0x01], [0x80, 0x20, 0x10, 0x08]]
+
+/// Cell `row` from the bottom, for two frames of the trace and the one before them. Each frame draws
+/// from just past the last height to its own, so the line joins up.
+priv fn trace_dots(heights: [u8; 3], row: u8) -> str {
+    let bits: u8 = 0
+    for side in 0..2u64 {
+        let from = heights[side]
+        let to = heights[side + 1]
+        let low = if from < to { from + 1 } else { to }
+        let high = if from > to { from - 1 } else { to }
+        for dot in 0..4u8 {
+            let h = row * 4 + dot
+            if h >= low && h <= high { bits = bits | DOTS[side][dot.to_u64()] }
+        }
+    }
+    // Braille starts at U+2800; these are its three bytes.
+    if bits == 0 { "" } else { std.text.from_utf8_slice([0xE2, 0xA0 | bits >> 6, 0x80 | bits & 63]) ?? "" }
 }
 
 /// A few centred lines in a box over everything else.
@@ -462,7 +484,7 @@ priv fn promotion_lead(ms: u64, is_vampire: bool) -> Vec<u8> {
         let at = column * COLUMN_MS
         if at < first { lead.push(bl00dtype.monitor.BASELINE); continue }
         let since = if is_vampire { (at - first) % 1500 } else { at - first }
-        lead.push(bl00dtype.monitor.wave(since / COLUMN_MS))
+        lead.push(bl00dtype.monitor.wave(since / COLUMN_MS, 1.0))
     }
     lead
 }

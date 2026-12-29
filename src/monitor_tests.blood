@@ -27,8 +27,54 @@ test "every beat draws one spike" {
     let m = Monitor.new(0)
     let _ = play(mut m, 0, 5, 400)
     let spikes: u64 = 0
-    for h in m.lead { if h == 3 { spikes += 1 } }
+    // Even a weak spike is taller than any second bump.
+    for i in 1..m.lead.len() { if m.lead[i] > BASELINE + 3 && m.lead[i - 1] < BASELINE { spikes += 1 } }
     assert spikes == m.beats
+}
+/// The heights of the spikes after ten seconds at `bpm`.
+priv fn spikes_at(bpm: u64) -> Vec<u8> {
+    let m = Monitor.new(0)
+    let _ = play(mut m, 0, 10, bpm)
+    m.lead.filter({ h => h > BASELINE + 1 })
+}
+priv fn tallest(heights: [u8]) -> u8 {
+    let top: u8 = 0
+    for h in heights { top = std.num.max(top, h) }
+    top
+}
+test "beats vary, and grow with speed" {
+    assert tallest(spikes_at(20)) < tallest(spikes_at(80))
+    assert tallest(spikes_at(80)) < tallest(spikes_at(150))
+    assert tallest(spikes_at(400)) == 15
+    let m = Monitor.new(0)
+    let _ = play(mut m, 0, 10, 100)
+    let kinds: Vec<u8> = []
+    for h in m.lead { if h > BASELINE + 3 && !kinds.contains(h) { kinds.push(h) } }
+    assert kinds.len() >= 3
+}
+test "the heart follows the pace, not the whole run" {
+    let m = Monitor.new(0)
+    m.pace = .Some(180)
+    let now = play(mut m, 0, 10, 60)
+    assert m.beats >= 28
+    assert m.heat < 0.3
+    let beats = m.beats
+    m.pace = .Some(0)
+    let _ = play(mut m, now, 10, 60)
+    assert m.beats - beats <= 8
+}
+test "a changing pace does not flash the screen more often" {
+    let m = Monitor.new(0)
+    let starts: Vec<u64> = []
+    let was_on = false
+    for step in 1..=2000u64 {
+        m.pace = .Some(if step / 37 % 2 == 0 { 170 } else { 230 })
+        m.advance(step * 10 * MS, 150)
+        let on = m.flash(step * 10 * MS) > 0.0
+        if on && !was_on { starts.push(step * 10) }
+        was_on = on
+    }
+    for i in 3..starts.len() { assert starts[i] - starts[i - 3] > 1000 }
 }
 test "the whole screen never flashes three times in a second" {
     for bpm in [150u64, 176, 177, 190, 200, 400] {
