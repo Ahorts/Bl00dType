@@ -1,0 +1,151 @@
+/// The characters you race: their lines, their portraits and, for bosses, their tricks.
+/// No terminal code.
+namespace bl00dtype.cast
+
+/// Portraits are this many pixels each way.
+pub const PIXELS: u64 = 20
+
+/// What a boss does besides typing.
+@derive(Copy, Eq, Show)
+pub enum Quirk {
+    None
+    /// Stops for a second after each sentence.
+    Sentences
+    /// Speeds up while you stop for more than a second.
+    Pauses
+    /// Copies your speed at first, then pulls ahead.
+    Mimic
+    /// Starts fast, then settles.
+    Early
+    /// Your mistakes cost you time.
+    Freezes
+    /// Sprints for ten seconds.
+    Sprint
+}
+
+pub struct Character {
+    pub slug: str
+    pub name: str = ""
+    /// For narrow places.
+    pub short: str = ""
+    /// What to expect, in one line.
+    pub about: str = ""
+    /// Bosses only: their speed, their trick and what they make you type.
+    pub bpm: u64 = 0
+    pub quirk: Quirk = .None
+    pub passage: str = ""
+    /// Lines for before the race, for taking the lead, for losing it, and for the end.
+    pub starts: Vec<str> = []
+    pub leads: Vec<str> = []
+    pub passed: str = ""
+    pub wins: str = ""
+    pub loses: str = ""
+    /// Rows of colour letters, `.` for none.
+    pub portrait: Vec<str> = []
+}
+
+/// A line the file format does not have.
+@derive(Eq, Show)
+pub struct BadCharacter { pub slug: str, pub line: u64 }
+
+/// Reads a character file: `@key value` and `lead: words` lines, then `@passage` and `@portrait`, each
+/// followed by its lines.
+pub fn parse(slug: str, source: str) -> Character fails { BadCharacter } {
+    let c = Character { slug: slug.clone() }
+    let part = ""
+    let number: u64 = 0
+    for raw in source.split("\n") {
+        number += 1
+        let line = raw.trim()
+        if line.is_empty() { continue }
+        if line == "@passage" || line == "@portrait" { part = line.clone(); continue }
+        if part == "@portrait" { c.portrait.push(line.clone()); continue }
+        if part == "@passage" {
+            if !c.passage.is_empty() { c.passage.push(" ") }
+            c.passage.push(line)
+            continue
+        }
+        let gap = line.find(" ") ?? { fail BadCharacter { slug: slug.clone(), line: number } }
+        let value = line[gap + 1..].trim()
+        match line[0..gap].clone() {
+            "@name" => c.name = value
+            "@short" => c.short = value
+            "@about" => c.about = value
+            "@bpm" => c.bpm = std.num.parse_u64(value) ?? 0
+            "@quirk" => c.quirk = quirk_of(value) ?? { fail BadCharacter { slug: slug.clone(), line: number } }
+            "start:" => c.starts.push(value)
+            "lead:" => c.leads.push(value)
+            "passed:" => c.passed = value
+            "wins:" => c.wins = value
+            "loses:" => c.loses = value
+            _ => fail BadCharacter { slug: slug.clone(), line: number }
+        }
+    }
+    c
+}
+
+priv fn quirk_of(name: str) -> Option<Quirk> {
+    match name {
+        "none" => .Some(.None)
+        "sentences" => .Some(.Sentences)
+        "pauses" => .Some(.Pauses)
+        "mimic" => .Some(.Mimic)
+        "early" => .Some(.Early)
+        "freezes" => .Some(.Freezes)
+        "sprint" => .Some(.Sprint)
+        _ => .None
+    }
+}
+
+/// The built-in character with this short name. They are all tested, so one is always there.
+pub fn rival(slug: str) -> Character { find(rival_sources(), slug) }
+
+priv fn find(sources: [(str, str)], slug: str) -> Character {
+    for source in sources {
+        if source.0 == slug { return parse(slug, source.1) ?? Character { slug: slug.clone() } }
+    }
+    Character { slug: slug.clone() }
+}
+
+/// Every boss, slowest first.
+pub fn bosses() -> Vec<Character> {
+    let all: Vec<Character> = []
+    for source in boss_sources() { all.push(find([source.clone()], source.0)) }
+    all.sort_by_key({ c => c.bpm })
+    all
+}
+
+/// The colour a portrait letter stands for, or none for see-through.
+pub fn color(letter: u8) -> Option<bl00dtype.heat.Rgb> {
+    let hex: u32 = match letter {
+        'k' => 0x1A0E12
+        'K' => 0x3A2228
+        'w' => 0xFFF4EE
+        'W' => 0xD9CFCB
+        'g' => 0x9A8F92
+        'G' => 0x5E5458
+        's' => 0xF2C6A8
+        'S' => 0xC98F74
+        'p' => 0xF4A6B8
+        'P' => 0xD0607C
+        'r' => 0xFF3B3B
+        'R' => 0xB01020
+        'D' => 0x6B0010
+        'o' => 0xE8873C
+        'O' => 0x9C4A1C
+        'y' => 0xFFD75E
+        'Y' => 0xB8862B
+        'm' => 0x7CFFB2
+        'M' => 0x2E9E68
+        'b' => 0x6FA8DC
+        'B' => 0x2E4E8C
+        'v' => 0xB07CD8
+        'V' => 0x5C2E86
+        'c' => 0xE9D9B0
+        'C' => 0xA88F5E
+        't' => 0x8CA05A
+        'T' => 0x4E5F30
+        _ => return .None
+    }
+    .Some(bl00dtype.heat.Rgb { r: (hex >> 16).to_u8(), g: (hex >> 8 & 255).to_u8(), b: (hex & 255).to_u8() })
+}
