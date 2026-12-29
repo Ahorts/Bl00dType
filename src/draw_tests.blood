@@ -435,3 +435,24 @@ test "bosses who change the screen: two cursors, a warning, and the lights" {
         }
     }
 }
+test "the border's pulse is as plain on a pale screen as on a dark one" {
+    provide { std.sys.Clock.Fixed } {
+        for bpm in [40u64, 90, 130] {
+            let k = kit(.Unicode, .Full, false)
+            k.palette = bl00dtype.theme.light()
+            let m = monitor_at(bpm).0
+            let (beat, rest) = (frame(80, 24), frame(80, 24))
+            screen(mut beat, screen_of("abc"), m, bpm, k, m.beat_at)
+            screen(mut rest, screen_of("abc"), m, bpm, k, m.beat_at + 290 * MS)
+            assert beat.buffer.cells[0].style.fg == full_color(PALE_PULSE)
+            assert rest.buffer.cells[0].style.fg != full_color(PALE_PULSE)
+            // The margin flushes too, and its labels stay readable.
+            let halo = k.rim(m, m.beat_at)
+            assert halo != k.rim(m, m.beat_at + 290 * MS)
+            let label = bl00dtype.heat.mix(bl00dtype.heat.mix(k.palette.accent.at(m.heat), k.palette.text.at(m.heat), 0.4), k.palette.text.at(m.heat), m.heat * 0.6)
+            assert bl00dtype.theme.contrast(label, halo) >= 4.5
+            k.is_calm = true
+            assert k.rim(m, m.beat_at) == k.rim(m, m.beat_at + 290 * MS)
+        }
+    }
+}

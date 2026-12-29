@@ -37,6 +37,27 @@ pub fn Kit.edge(k: Kit, back: bl00dtype.heat.Rgb) -> bl00dtype.heat.Rgb {
     bl00dtype.heat.mix(back, bl00dtype.heat.Rgb { r: 0, g: 0, b: 0 }, if bl00dtype.theme.is_light(back) { VIGNETTE / 4.0 } else { VIGNETTE })
 }
 
+/// The border and the margin on a pale screen flash this red. Merely getting darker, as light on dark
+/// gets brighter, hardly shows there.
+const PALE_PULSE: bl00dtype.heat.Rgb = bl00dtype.heat.Rgb { r: 0xE0, g: 0x00, b: 0x2A }
+const PALE_HALO: f64 = 0.22
+
+/// The outermost cells and the terminal's own margin. On a pale screen they flush with each beat.
+pub fn Kit.rim(k: Kit, m: bl00dtype.monitor.Monitor, now_ns: u64) -> bl00dtype.heat.Rgb {
+    let back = k.background(m, now_ns)
+    let edge = k.edge(back)
+    if k.is_calm || !bl00dtype.theme.is_light(back) { return edge }
+    bl00dtype.heat.mix(edge, PALE_PULSE, PALE_HALO * m.flash(now_ns))
+}
+
+/// The border's colour: `rest` of the way to the accent between beats, all the way on one.
+pub fn Kit.border(k: Kit, edge: bl00dtype.heat.Rgb, accent: bl00dtype.heat.Rgb, rest: f64, glow: f64) -> batatui.Style {
+    let color = if bl00dtype.theme.is_light(edge) {
+        bl00dtype.heat.mix(bl00dtype.heat.mix(edge, accent, rest * 0.5), PALE_PULSE, glow)
+    } else { bl00dtype.heat.mix(edge, accent, rest + glow * (1.0 - rest)) }
+    batatui.fg(k.depth.ink(color))
+}
+
 priv fn bold(style: batatui.Style) -> batatui.Style { style.patch(batatui.mods(batatui.BOLD)) }
 
 /// Rounded when calm, square when flushed, double in a crisis.
@@ -61,7 +82,7 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     let heat = m.heat
     let glow = if k.is_calm { 0.0 } else { m.glow(now_ns) }
     let back = k.background(m, now_ns)
-    let edge = k.edge(back)
+    let edge = k.rim(m, now_ns)
     let accent_color = bl00dtype.heat.mix(k.palette.accent.at(heat), k.palette.text.at(heat), glow * 0.4)
     let accent = bold(batatui.fg(k.depth.ink(accent_color)))
     // Small print leans towards the text colour as things heat up: red on crimson is hard to read.
@@ -76,7 +97,7 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     for side in [area.row(0), area.row(area.h - 1), area.column(0), area.column(area.w - 1)] {
         f.buffer.paint(side, batatui.Style { bg: k.depth.ink(edge) })
     }
-    let border = batatui.fg(k.depth.ink(bl00dtype.heat.mix(edge, accent_color, 0.5 + glow * 0.5)))
+    let border = k.border(edge, accent_color, 0.5, glow)
     f.render_widget(frame_block(k, heat, border), area)
     let rule = batatui.repeat(k.glyphs.rule, 2)
     let used = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " ${bl00dtype.meta.TITLE} $rule ${bl00dtype.line.case_label(s.case_number)} ${k.glyphs.dot} ${std.text.ascii_upper_str(s.run.passage.pack_name)} ", label)
@@ -121,7 +142,7 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     let r = card.reading
     let glow = if k.is_calm { 0.0 } else { m.glow(now_ns) }
     let back = k.background(m, now_ns)
-    let edge = k.edge(back)
+    let edge = k.rim(m, now_ns)
     let accent_color = bl00dtype.heat.mix(k.palette.accent.at(heat), k.palette.text.at(heat), glow * 0.4)
     let accent = bold(batatui.fg(k.depth.ink(accent_color)))
     let label = bold(batatui.fg(k.depth.ink(bl00dtype.heat.mix(accent_color, k.palette.text.at(heat), heat * 0.6))))
@@ -164,7 +185,7 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     let whole = area.centered(width, lines.len() + 9)
     let box = batatui.rect(whole.x, whole.y, whole.w, whole.h - 1)
     f.buffer.paint(box, batatui.Style { bg: k.depth.ink(back) })
-    let border = batatui.fg(k.depth.ink(bl00dtype.heat.mix(edge, accent_color, 0.6 + glow * 0.4)))
+    let border = k.border(edge, accent_color, 0.6, glow)
     // Always the double frame, whatever the heat.
     f.render_widget(frame_block(k, 1.0, border), box)
     let _ = f.buffer.write(batatui.rect(box.x + 2, box.y, box.w - 4, 1), " CHECKUP RESULTS ${k.glyphs.dot} ${bl00dtype.line.case_label(r.case_number)} ", label)
