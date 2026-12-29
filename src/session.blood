@@ -29,6 +29,72 @@ priv fn better(a: Tally, b: Tally) -> Tally {
     if a.mistakes < b.mistakes || (a.mistakes == b.mistakes && a.correct >= b.correct) { a } else { b }
 }
 
+/// One key press: when, what was wanted and what came. Kept for the lab work after a run.
+@derive(Copy, Eq, Show)
+pub struct Keystroke {
+    /// Time on the run's own clock, which leaves out pauses.
+    pub at_ns: u64
+    pub expected: u8
+    /// The character typed, `BACKSPACE`, or 0 for a key outside plain ASCII.
+    pub key: u8
+}
+
+pub const BACKSPACE: u8 = 8
+
+/// A passage being typed, one key at a time.
+pub struct Run {
+    pub passage: bl00dtype.packs.Passage
+    /// What is on the page now, one byte per character.
+    pub typed: Vec<u8> = []
+    pub log: Vec<Keystroke> = []
+    /// Character keys pressed, and how many were wrong. Backspace does not undo either.
+    pub presses: u64 = 0
+    pub mistakes: u64 = 0
+    pub watch: bl00dtype.metrics.Stopwatch
+}
+
+pub fn Run.new(move passage: bl00dtype.packs.Passage) -> Run {
+    Run { passage, watch: bl00dtype.metrics.Stopwatch.new() }
+}
+
+pub fn Run.is_done(r: Run) -> bool { r.typed.len() >= r.passage.text.len() }
+
+/// Whether the character at `i`, already typed, is right.
+pub fn Run.is_right(r: Run, i: u64) -> bool { r.typed[i] == r.passage.text.byte(i) }
+
+/// Characters on the page that are right.
+pub fn Run.correct(r: Run) -> u64 {
+    let n: u64 = 0
+    for i in 0..r.typed.len() { if r.is_right(i) { n += 1 } }
+    n
+}
+
+/// Types one character. The first one starts the clock and the last one stops it.
+pub fn Run.press(mut r: Run, key: u8) needs { std.sys.Clock } {
+    if r.is_done() { return }
+    r.watch.start()
+    let expected = r.passage.text.byte(r.typed.len())
+    r.log.push(Keystroke { at_ns: r.watch.elapsed_ns(), expected, key })
+    r.presses += 1
+    if key != expected { r.mistakes += 1 }
+    r.typed.push(key)
+    if r.is_done() { r.watch.pause() }
+}
+
+pub fn Run.erase(mut r: Run) needs { std.sys.Clock } {
+    if r.is_done() || r.typed.is_empty() { return }
+    let _ = r.typed.pop() ?? 0
+    r.log.push(Keystroke { at_ns: r.watch.elapsed_ns(), expected: r.passage.text.byte(r.typed.len()), key: BACKSPACE })
+}
+
+/// Stops the clock while something else has the patient's attention.
+pub fn Run.pause(mut r: Run) needs { std.sys.Clock } { r.watch.pause() }
+
+/// Restarts the clock, unless the first key is still to come.
+pub fn Run.resume(mut r: Run) needs { std.sys.Clock } {
+    if !r.log.is_empty() && !r.is_done() { r.watch.start() }
+}
+
 /// A finished run, as kept in the history file.
 @derive(Eq, Show)
 pub struct Reading {
@@ -40,6 +106,20 @@ pub struct Reading {
     pub bpm: u64
     pub spo2: u64
     pub mistakes: u64
+}
+
+/// Takes the reading at the end of a run. `presses` counts every character, right or wrong.
+pub fn Reading.take(case_number: u64, passage: bl00dtype.packs.Passage, correct: u64, presses: u64, mistakes: u64, elapsed_ns: u64) -> Reading
+    needs { std.sys.Clock } {
+    Reading {
+        case_number
+        time: std.sys.Clock.wall().ns / 1000000000
+        passage: passage.id.clone()
+        difficulty: passage.difficulty
+        bpm: bl00dtype.metrics.bpm(correct, elapsed_ns)
+        spo2: bl00dtype.metrics.spo2(presses, mistakes)
+        mistakes
+    }
 }
 
 pub fn Reading.to_row(r: Reading) -> str {

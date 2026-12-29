@@ -41,3 +41,67 @@ test "two severe readings in a row escalate one step, up to 3" {
     assert escalation([reading(150, 1), reading(150, 2)]) is .Some(3)
     assert escalation([reading(150, 3), reading(150, 3)]) is .Some(3)
 }
+
+priv fn run_of(text: str) -> Run {
+    Run.new(bl00dtype.packs.Passage { id: "t/1", pack_name: "T", difficulty: 1, text: text.clone() })
+}
+priv fn type_all(mut r: Run, keys: str) needs { std.sys.Clock } { for i in 0..keys.len() { r.press(keys.byte(i)) } }
+const SEC: u64 = 1000000000
+
+test "the clock runs from the first key to the last" {
+    provide { std.sys.Clock.Test } {
+        let r = run_of("abc")
+        std.sys.Clock.Test.advance(std.time.seconds(9))
+        r.press('a')
+        std.sys.Clock.Test.advance(std.time.seconds(2))
+        r.press('b')
+        assert !r.is_done()
+        r.press('c')
+        std.sys.Clock.Test.advance(std.time.seconds(9))
+        assert r.is_done()
+        assert r.watch.elapsed_ns() == 2 * SEC
+        r.press('d')
+        r.erase()
+        assert r.typed.len() == 3
+        assert r.log.len() == 3
+        assert r.log[1] == Keystroke { at_ns: 2 * SEC, expected: 'b', key: 'b' }
+    }
+}
+test "a corrected mistake still counts" {
+    provide { std.sys.Clock.Fixed } {
+        let r = run_of("pulse")
+        type_all(mut r, "pux")
+        assert r.correct() == 2
+        assert !r.is_right(2)
+        r.erase()
+        type_all(mut r, "lse")
+        assert r.is_done()
+        assert r.correct() == 5
+        assert r.presses == 6
+        assert r.mistakes == 1
+        assert bl00dtype.metrics.spo2(r.presses, r.mistakes) == 83
+    }
+}
+test "backspace on an empty page does nothing" {
+    provide { std.sys.Clock.Fixed } {
+        let r = run_of("abc")
+        r.erase()
+        assert r.log.is_empty()
+        assert !r.watch.is_running()
+    }
+}
+test "pausing stops the clock, and resuming waits for a first key" {
+    provide { std.sys.Clock.Test } {
+        let r = run_of("abc")
+        r.pause()
+        r.resume()
+        assert !r.watch.is_running()
+        r.press('a')
+        std.sys.Clock.Test.advance(std.time.seconds(1))
+        r.pause()
+        std.sys.Clock.Test.advance(std.time.seconds(60))
+        r.resume()
+        std.sys.Clock.Test.advance(std.time.seconds(1))
+        assert r.watch.elapsed_ns() == 2 * SEC
+    }
+}

@@ -4,7 +4,7 @@ priv fn passage() -> bl00dtype.packs.Passage {
     bl00dtype.packs.Passage { id: "t/1", pack_name: "Test Ward", difficulty: 2, text: "Check the pulse.", facts: ["A fact."] }
 }
 
-test "a typed line becomes a reading and a checkup" {
+test "a typed line becomes a reading" {
     provide { std.sys.Stdio.Capture, std.sys.Clock.Test } {
         std.sys.Clock.Test.set_step(std.time.seconds(4))
         std.sys.Stdio.Capture.feed_text("\nCheck the pulse.\n")
@@ -15,10 +15,11 @@ test "a typed line becomes a reading and a checkup" {
         assert r.spo2 == 100
         let out = std.sys.Stdio.Capture.stdout_text()?
         assert out.contains("BL00DTYPE -- CASE #0142 - TEST WARD")
-        assert out.contains("Healthy. Boring, but healthy.")
-        assert out.contains("A fact.")
         assert !out.contains("Escalating")
-        assert !out.contains("Arrhythmia")
+        let results = checkup(r, passage())
+        assert results.contains("Healthy. Boring, but healthy.")
+        assert results.contains("A fact.")
+        assert !results.contains("Arrhythmia")
     }
 }
 test "an escalated passage says so" {
@@ -41,8 +42,8 @@ test "case numbers pad to four digits" {
 }
 test "low accuracy adds the arrhythmia note" {
     let r = bl00dtype.session.Reading { case_number: 1, time: 0, passage: "t/1", difficulty: 1, bpm: 150, spo2: 89, mistakes: 20 }
-    assert checkup(r).contains("Arrhythmia detected")
-    assert checkup(r).contains("Call an ambulance. For the keyboard.")
+    assert checkup(r, passage()).contains("Arrhythmia detected")
+    assert checkup(r, passage()).contains("Call an ambulance. For the keyboard.")
 }
 test "every built-in passage wraps to fit 80 columns" {
     for pack in bl00dtype.packs.built_in()? {

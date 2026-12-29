@@ -3,7 +3,7 @@ namespace bl00dtype.line
 
 const WIDTH: u64 = 76
 
-/// Shows a passage, times one typed line and prints the checkup. None if nothing was typed.
+/// Shows a passage and times one typed line. None if nothing was typed.
 pub fn run(passage: bl00dtype.packs.Passage, case_number: u64, escalated: bool) -> Option<bl00dtype.session.Reading>
     needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
     let title = "${bl00dtype.meta.TITLE} -- ${case_label(case_number)} - ${std.text.ascii_upper_str(passage.pack_name)}"
@@ -19,18 +19,7 @@ pub fn run(passage: bl00dtype.packs.Passage, case_number: u64, escalated: bool) 
     watch.pause()
     if typed.is_empty() { return .None }
     let tally = bl00dtype.session.score_line(passage.text, typed)
-    let reading = bl00dtype.session.Reading {
-        case_number
-        time: std.sys.Clock.wall().ns / 1000000000
-        passage: passage.id.clone()
-        difficulty: passage.difficulty
-        bpm: bl00dtype.metrics.bpm(tally.correct, watch.elapsed_ns())
-        spo2: bl00dtype.metrics.spo2(tally.correct + tally.mistakes, tally.mistakes)
-        mistakes: tally.mistakes
-    }
-    say(checkup(reading))?
-    if !passage.facts.is_empty() { say("\n${wrap(passage.facts[case_number % passage.facts.len()])}\n")? }
-    .Some(reading)
+    .Some(bl00dtype.session.Reading.take(case_number, passage, tally.correct, tally.correct + tally.mistakes, tally.mistakes, watch.elapsed_ns()))
 }
 
 /// "CASE #0142".
@@ -39,12 +28,14 @@ pub fn case_label(case_number: u64) -> str {
     "CASE #${batatui.repeat("0", batatui.sub(4, digits.len()))}$digits"
 }
 
-pub fn checkup(r: bl00dtype.session.Reading) -> str {
+/// The results as plain text, with one of the passage's facts.
+pub fn checkup(r: bl00dtype.session.Reading, passage: bl00dtype.packs.Passage) -> str {
     let band = bl00dtype.verdict.diagnose(r.bpm)
     let out = "\nCHECKUP RESULTS\n  BPM              ${r.bpm}\n  SpO2             ${r.spo2}%\n  Irregular beats  ${r.mistakes}\n"
     out.push("  Diagnosis        ${band.name}\n")
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { out.push("  Arrhythmia detected\n") }
     out.push("\n${band.line}\n")
+    if !passage.facts.is_empty() { out.push("\n${wrap(passage.facts[r.case_number % passage.facts.len()])}\n") }
     out
 }
 
