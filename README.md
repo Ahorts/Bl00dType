@@ -82,7 +82,7 @@ they ease off. The line under the passage is where they are.
 | Embolthazar (`embolus`) | Fast, until he gets stuck. Three times. |
 | Intravina (`ivy`) | Starts slow. Does not stay slow. |
 
-There is a band, too: eighteen arcade tunes, one for every boss, played with whatever your computer already has (`pw-play`,
+There is a band, too: eighteen arcade tunes, with something dark and heavy for every boss, played with whatever your computer already has (`pw-play`,
 `paplay`, `aplay`, `afplay`, `ffplay`, `mpv` or Windows itself). It asks before it starts.
 
 `bl00dtype race` is for the lift. Five hospital beds, one lift that works, and four other patients who
