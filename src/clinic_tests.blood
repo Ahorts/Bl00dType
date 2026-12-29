@@ -113,16 +113,17 @@ test "runs pay XP, rivals pay more, and the profile is saved" {
         let .Some(v) = c.admit() else { fail std.NotFound {} }
         let r = reading_of(v, 100)
         r.time = 86400 * 20000
+        r.correct = 200
         c.file(r, v)?
         // 40 words and a quarter more, a personal best and a first day.
-        let award = c.reward(r, v, 200)?
+        let award = c.reward(r, v)?
         assert award.xp == 50 + 50 + 20
         assert award.is_promoted && c.profile.title() == "Paper Cut"
         assert bl00dtype.store.profile("/data")? == (c.profile.clone(), false)
         // A replay is worth its words.
         let .Some(last) = bl00dtype.store.last_race("/data")? else { fail std.NotFound {} }
         let again = c.replay(last)
-        assert c.reward(r, again, 200)?.xp == 40
+        assert c.reward(r, again)?.xp == 40
     }
 }
 test "no mercy keeps Dr. Clot at 15%, and only Dr. Clot" {
