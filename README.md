@@ -155,7 +155,7 @@ In kitty and Ghostty the cast and their rooms are real, moving pictures, painted
 
 Every boss has a short film, which plays before you first meet them; press `w` on their card to see it again. Everything in
 them is drawn for this program, but the staging tips its hat to *Jujutsu Kaisen* (O Negative), *JoJo's Bizarre Adventure* (Lou,
-the Count, Skipocrates), *Dragon Ball* (Joltaire, the twins), *Fate* (Torniquemada), *Attack on Titan* (Aortaxerxes), *Sailor
+the Count, Skipocrates), *Dragon Ball* (Joltaire, the twins), *Fate* (Torniquemada, and the name of O Negative's domain), *Attack on Titan* (Aortaxerxes), *Sailor
 Moon* (Leucrezia), *Berserk* (Scabbard), *Hellsing* (Jabberwock), *Food Wars!* (Mother), old samurai films (Snick) and Boney M.
 (Ratsputin).
 
