@@ -3,13 +3,16 @@ namespace bl00dtype.clinic
 
 pub struct Clinic {
     pub packs: Vec<bl00dtype.packs.Pack>
-    /// What the user asked for. Either one beats escalating treatment.
     pub orders: bl00dtype.orders.Orders = bl00dtype.orders.Orders {}
+    /// What the user asked for. Either one beats escalating treatment.
     pub slug: Option<str> = .None
     pub difficulty: Option<u64> = .None
+    /// Who to race, if anyone.
+    pub rival: Option<bl00dtype.rival.Rival> = .None
     /// Where to save, or none to keep nothing.
     pub dir: Option<str> = .None
     pub history: Vec<bl00dtype.session.Reading> = []
+    pub races: Vec<bl00dtype.rival.Record> = []
     pub recent: Vec<str> = []
     pub rng: std.rand.Rng
 }
@@ -20,30 +23,62 @@ pub struct Visit {
     /// The last two readings were bad enough to move up a difficulty.
     pub escalated: bool = false
     pub limit_ns: Option<u64> = .None
+    pub race: Option<bl00dtype.rival.Race> = .None
 }
 
 /// The next passage, or none if nothing fits what was asked for.
 pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
-    if c.orders.kind != .Passages {
-        return .Some(Visit {
-            passage: c.orders.prescribe(mut c.rng), case_number: bl00dtype.session.next_case(c.history), limit_ns: c.orders.limit_ns()
-        })
-    }
+    if c.orders.kind != .Passages { return .Some(c.visit(c.orders.prescribe(mut c.rng), false, c.orders.limit_ns())) }
     let step_up: Option<u64> = if c.slug is .None && c.difficulty is .None { bl00dtype.session.escalation(c.history) } else { .None }
     let difficulty = if step_up is .Some(_) { step_up } else { c.difficulty }
     let passage = bl00dtype.packs.choose(c.packs, c.slug, difficulty, c.recent, mut c.rng) ?? { return .None }
-    .Some(Visit { passage, case_number: bl00dtype.session.next_case(c.history), escalated: step_up is .Some(_) })
+    .Some(c.visit(move passage, step_up is .Some(_), .None))
 }
 
-/// The same passage again, as a new case.
-pub fn Clinic.readmit(c: Clinic, passage: bl00dtype.packs.Passage) -> Visit {
-    Visit { passage: passage.clone(), case_number: bl00dtype.session.next_case(c.history), limit_ns: c.orders.limit_ns() }
+/// The same passage again, as a new case, and as a new race if there is a rival.
+pub fn Clinic.readmit(mut c: Clinic, last: Visit) -> Visit { c.visit(last.passage.clone(), false, last.limit_ns) }
+
+priv fn Clinic.visit(mut c: Clinic, move passage: bl00dtype.packs.Passage, escalated: bool, limit_ns: Option<u64>) -> Visit {
+    let race: Option<bl00dtype.rival.Race> = .None
+    if c.rival is .Some(rival) {
+        let target = bl00dtype.rival.target_bpm(c.history, bl00dtype.rival.margin(c.races, rival), passage.difficulty)
+        race = .Some(bl00dtype.rival.Race.new(rival, c.rng.next(), target, bl00dtype.rival.error_rate(c.history), passage.text, limit_ns))
+    }
+    Visit { passage, case_number: bl00dtype.session.next_case(c.history), escalated, limit_ns, race }
 }
 
-/// Puts a reading on record.
-pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading) needs { std.sys.Fs } fails { std.sys.IoError } {
+/// The last race once more, against the same rival typing the same way.
+pub fn Clinic.replay(c: Clinic, again: bl00dtype.store.Rerun) -> Visit {
+    let race = bl00dtype.rival.Race.new(again.rival, again.seed, again.target_bpm, again.errors, again.text, again.limit_ns)
+    race.is_replay = true
+    Visit {
+        passage: bl00dtype.packs.Passage {
+            id: again.passage.clone(), pack_name: again.pack_name.clone(), difficulty: again.difficulty, text: again.text.clone()
+        }
+        case_number: bl00dtype.session.next_case(c.history)
+        limit_ns: again.limit_ns
+        race: .Some(move race)
+    }
+}
+
+/// Puts a reading on record, and the race it was part of.
+pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading, visit: Visit) needs { std.sys.Fs } fails { std.sys.IoError } {
     c.history.push(reading.clone())
     // Random words never come back, so there is nothing to skip.
-    if c.orders.kind == .Passages { c.recent = bl00dtype.store.with_recent(c.recent, reading.passage) }
+    if c.packs.any({ p => reading.passage.starts_with("${p.slug}/") }) { c.recent = bl00dtype.store.with_recent(c.recent, reading.passage) }
     if c.dir is .Some(d) { bl00dtype.store.save(d, reading, c.recent)? }
+    if visit.race is .Some(race) {
+        let record = bl00dtype.rival.Record {
+            time: reading.time, case_number: reading.case_number, rival: race.rival, seed: race.seed
+            passage: reading.passage.clone(), theirs: race.target_bpm, mine: reading.bpm, is_replay: race.is_replay
+        }
+        if c.dir is .Some(d) {
+            bl00dtype.store.save_race(d, record, bl00dtype.store.Rerun {
+                rival: race.rival, seed: race.seed, target_bpm: race.target_bpm, errors: race.errors, limit_ns: visit.limit_ns
+                passage: visit.passage.id.clone(), pack_name: visit.passage.pack_name.clone(), difficulty: visit.passage.difficulty
+                text: visit.passage.text.clone()
+            })?
+        }
+        c.races.push(move record)
+    }
 }
