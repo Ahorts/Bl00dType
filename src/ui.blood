@@ -379,6 +379,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     let met: Vec<str> = []
     let next = move first
     let is_again = false
+    let spot = Spot {}
     if next is .None && clinic.name.is_empty() {
         let form = Form {}
         if show_form(fd, mut view, mut form)? == .Leave { return copied }
@@ -405,7 +406,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         }
     }
     loop {
-        if next is .None { next = show_home(fd, mut view, mut clinic, mut options)? }
+        if next is .None { next = show_home(fd, mut view, mut clinic, mut options, mut spot)? }
         let visit = next.take() ?? { return copied }
         if !is_again {
             let step = introduce(fd, mut view, clinic, visit, mut met)?
@@ -535,24 +536,33 @@ priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, v
 }
 
 /// The main menu, until it leads to something to type. None means leave.
-priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Option<bl00dtype.clinic.Visit>
+/// The last place in the menus, to come back to.
+priv struct Spot {
+    row: u64 = 0
+    /// The line picked in the list behind that one, if you went on from there.
+    inner: Option<u64> = .None
+}
+
+priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options, mut spot: Spot) -> Option<bl00dtype.clinic.Visit>
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     clinic.lesson = .None
-    let row: u64 = 0
     loop {
+        let inner = spot.inner.take()
         let rival = options.settings.rival ?? .Clot
         let menu = home(clinic, rival)
-        menu.row = row
-        if show_list(fd, mut v, mut menu)? != .Next { return .None }
-        row = menu.row
-        let place = PLACES[row]
+        menu.row = spot.row
+        if inner is .None { if show_list(fd, mut v, mut menu)? != .Next { return .None } }
+        spot.row = menu.row
+        let place = PLACES[spot.row]
         let step: Step = .Back
         match place {
             .Test => step = .Next
             .Learn => {
                 let choice = lessons(clinic.lessons)
+                choice.row = inner ?? choice.row
                 step = show_list(fd, mut v, mut choice)?
                 if step == .Next {
+                    spot.inner = .Some(choice.row)
                     if choice.row > 0 {
                         clinic.lesson = .Some(choice.row - 1)
                         return clinic.admit()
@@ -562,7 +572,9 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             }
             .Race => {
                 let choice = rivals(rival)
+                choice.row = inner ?? choice.row
                 step = show_list(fd, mut v, mut choice)?
+                if step == .Next { spot.inner = .Some(choice.row) }
                 if step == .Next && choice.row == bl00dtype.rival.ALL.len() {
                     clinic.is_fighting = false
                     clinic.rival = .None
@@ -581,6 +593,7 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             }
             .Boss => {
                 let choice = bosses(clinic)
+                choice.row = inner ?? choice.row
                 step = show_list(fd, mut v, mut choice)?
                 // The ones out of reach can still be read about.
                 while step == .Next && !choice.items[choice.row].is_open {
@@ -588,6 +601,7 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
                     if step != .Leave { step = show_list(fd, mut v, mut choice)? }
                 }
                 if step == .Next {
+                    spot.inner = .Some(choice.row)
                     clinic.is_fighting = true
                     clinic.boss = if choice.items[choice.row].who is .Some(who) { .Some(who.slug.clone()) } else { .None }
                     return clinic.admit()
