@@ -9,6 +9,9 @@ pub struct Clinic {
     pub difficulty: Option<u64> = .None
     /// Who to race, if anyone.
     pub rival: Option<bl00dtype.rival.Rival> = .None
+    /// Dr. Clot's margin stays at its highest.
+    pub no_mercy: bool = false
+    pub profile: bl00dtype.rank.Profile = bl00dtype.rank.Profile {}
     /// Where to save, or none to keep nothing.
     pub dir: Option<str> = .None
     pub history: Vec<bl00dtype.session.Reading> = []
@@ -41,7 +44,8 @@ pub fn Clinic.readmit(mut c: Clinic, last: Visit) -> Visit { c.visit(last.passag
 priv fn Clinic.visit(mut c: Clinic, move passage: bl00dtype.packs.Passage, escalated: bool, limit_ns: Option<u64>) -> Visit {
     let race: Option<bl00dtype.rival.Race> = .None
     if c.rival is .Some(rival) {
-        let target = bl00dtype.rival.target_bpm(c.history, bl00dtype.rival.margin(c.races, rival), passage.difficulty)
+        let margin = if c.no_mercy && rival == .Clot { bl00dtype.rival.NO_MERCY } else { bl00dtype.rival.margin(c.races, rival) }
+        let target = bl00dtype.rival.target_bpm(c.history, margin, passage.difficulty)
         race = .Some(bl00dtype.rival.Race.new(rival, c.rng.next(), target, bl00dtype.rival.error_rate(c.history), passage.text, limit_ns))
     }
     Visit { passage, case_number: bl00dtype.session.next_case(c.history), escalated, limit_ns, race }
@@ -59,6 +63,19 @@ pub fn Clinic.replay(c: Clinic, again: bl00dtype.store.Rerun) -> Visit {
         limit_ns: again.limit_ns
         race: .Some(move race)
     }
+}
+
+/// Pays out XP for a run that is already on file. `correct` is its right letters.
+pub fn Clinic.reward(mut c: Clinic, reading: bl00dtype.session.Reading, visit: Visit, correct: u64) -> bl00dtype.rank.Award
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let beat_rival = if visit.race is .Some(race) { !race.is_replay && reading.bpm >= race.target_bpm } else { false }
+    let effort = bl00dtype.rank.Effort {
+        correct, bpm: reading.bpm, spo2: reading.spo2, difficulty: reading.difficulty
+        flatlined: reading.flatlined, beat_rival, day: std.num.max(reading.time, 0).to_u64() / 86400
+    }
+    let award = c.profile.earn(effort, bl00dtype.rival.wins(c.races, .Clot))
+    if c.dir is .Some(d) { bl00dtype.store.save_profile(d, c.profile)? }
+    award
 }
 
 /// Puts a reading on record, and the race it was part of.

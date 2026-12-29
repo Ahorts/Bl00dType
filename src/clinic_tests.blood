@@ -104,3 +104,37 @@ test "a damaged last race is no race" {
         }
     }
 }
+
+test "runs pay XP, rivals pay more, and the profile is saved" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.Some("/data"))?
+        c.rival = .Some(.Clot)
+        c.slug = .Some("triage")
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        let r = reading_of(v, 100)
+        r.time = 86400 * 20000
+        c.file(r, v)?
+        // 40 words and a quarter more, a personal best and a first day.
+        let award = c.reward(r, v, 200)?
+        assert award.xp == 50 + 50 + 20
+        assert award.is_promoted && c.profile.title() == "Paper Cut"
+        assert bl00dtype.store.profile("/data")? == (c.profile.clone(), false)
+        // A replay is worth its words.
+        let .Some(last) = bl00dtype.store.last_race("/data")? else { fail std.NotFound {} }
+        let again = c.replay(last)
+        assert c.reward(r, again, 200)?.xp == 40
+    }
+}
+test "no mercy keeps Dr. Clot at 15%, and only Dr. Clot" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.None)?
+        c.history = [bl00dtype.session.Reading { case_number: 1, time: 0, passage: "x/1", difficulty: 1, bpm: 100, spo2: 100, mistakes: 0 }]
+        c.slug = .Some("triage")
+        c.no_mercy = true
+        for (rival, target) in [(bl00dtype.rival.Rival.Clot, 115u64), (bl00dtype.rival.Rival.Ivy, 105)] {
+            c.rival = .Some(rival)
+            let .Some(v) = c.admit() else { fail std.NotFound {} }
+            assert (v.race ?? { fail std.NotFound {} }).target_bpm == target
+        }
+    }
+}

@@ -113,6 +113,55 @@ priv fn append(path: str, row: str) needs { std.sys.Fs } fails { std.sys.IoError
     std.sys.Fs.close(move fd)?
 }
 
+/// The patient's profile. True if the file was damaged: it is then moved to `profile.bak` and a
+/// fresh one starts.
+pub fn profile(dir: str) -> (bl00dtype.rank.Profile, bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "$dir/profile"
+    if !std.sys.Fs.exists(path)? { return (bl00dtype.rank.Profile {}, false) }
+    if read_profile(read_or_empty(path)?) is .Some(p) { return (p.clone(), false) }
+    let _ = std.sys.Fs.copy_file(path, "$path.bak")?
+    save_profile(dir, bl00dtype.rank.Profile {})?
+    (bl00dtype.rank.Profile {}, true)
+}
+
+/// None if a line is not `key=number`, or if the XP or the rank is missing.
+priv fn read_profile(text: str) -> Option<bl00dtype.rank.Profile> {
+    let p = bl00dtype.rank.Profile {}
+    let found: u64 = 0
+    for row in text.split("\n") {
+        if row.trim().is_empty() { continue }
+        let parts = row.split("=")
+        if parts.len() != 2 { return .None }
+        let key = parts[0].trim()
+        if key == "rank" {
+            let steps = bl00dtype.rank.ladder()
+            p.rank = steps.find_index({ step => step.name == parts[1].trim() }) ?? return .None
+            found += 1
+            continue
+        }
+        let n = std.num.parse_u64(parts[1].trim()) ?? return .None
+        match key {
+            "xp" => { p.xp = n; found += 1 }
+            "best_bpm" => p.best_bpm = n
+            "best_spo2" => p.best_spo2 = n
+            "best_bpm_95" => p.best_bpm_95 = n
+            "best_bpm_97" => p.best_bpm_97 = n
+            "streak_days" => p.streak_days = n
+            "last_day" => p.last_day = n
+            _ => {}
+        }
+    }
+    if found == 2 { .Some(p) } else { .None }
+}
+
+/// Written in one step, so a crash cannot leave half a profile.
+pub fn save_profile(dir: str, p: bl00dtype.rank.Profile) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    let ladder = "xp=${p.xp}\nrank=${bl00dtype.rank.ladder()[p.rank].name}\n"
+    let bests = "best_bpm=${p.best_bpm}\nbest_spo2=${p.best_spo2}\nbest_bpm_95=${p.best_bpm_95}\nbest_bpm_97=${p.best_bpm_97}\n"
+    std.sys.Fs.write_atomic("$dir/profile", std.bytes.of_str("$ladder${bests}streak_days=${p.streak_days}\nlast_day=${p.last_day}\n"))?
+}
+
 /// Every readable race, oldest first.
 pub fn races(dir: str) -> Vec<bl00dtype.rival.Record> needs { std.sys.Fs } fails { std.sys.IoError } {
     let records: Vec<bl00dtype.rival.Record> = []
