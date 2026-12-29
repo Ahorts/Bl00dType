@@ -83,16 +83,14 @@ pub struct Race {
 /// Sets up a race over `text`. With a time limit the rival types until it ends, else to the end
 /// of the text. The same arguments always give the same race.
 pub fn Race.new(rival: Rival, seed: u64, target_bpm: u64, errors: u64, text: str, limit_ns: Option<u64>) -> Race {
-    let letters_per_minute = target_bpm * 5
-    let count = text.len()
-    let total_ns: u64 = 0
-    if limit_ns is .Some(limit) {
-        count = std.num.min(count, letters_per_minute * (limit / 1000000) / 60000)
-        total_ns = limit
-    } else {
-        total_ns = count * 60000000000 / letters_per_minute
-    }
+    let (count, total_ns) = stretch(target_bpm, text.len(), limit_ns)
     Race { rival: .Some(rival), who: bl00dtype.cast.rival(rival.slug()), seed, target_bpm, errors, lands_ns: pace(rival.style(), seed, errors, text, count, total_ns) }
+}
+
+/// How many letters someone at this speed types, and in how long.
+priv fn stretch(bpm: u64, letters: u64, limit_ns: Option<u64>) -> (u64, u64) {
+    if limit_ns is .Some(limit) { return (std.num.min(letters, bpm * 5 * (limit / 1000000) / 60000), limit) }
+    (letters, letters * 60000000000 / (bpm * 5))
 }
 
 /// Mistakes per thousand keys that bosses make. They do not adapt to anyone.
@@ -182,6 +180,12 @@ priv fn lost(from_ns: u64, to_ns: u64) -> u64 { std.num.max(to_ns, from_ns + PAT
 
 /// Spreads `count` letters over `total_ns`.
 priv fn pace(style: Style, seed: u64, errors: u64, text: str, count: u64, total_ns: u64) -> Vec<u64> {
+    let slips: Vec<u64> = []
+    pace_noting(style, seed, errors, text, count, total_ns, mut slips)
+}
+
+/// The same, noting which letters go wrong at first.
+priv fn pace_noting(style: Style, seed: u64, errors: u64, text: str, count: u64, total_ns: u64, mut slips: Vec<u64>) -> Vec<u64> {
     let rng = std.rand.Rng { state: seed }
     // How long each letter takes, in ordinary letters.
     let costs: Vec<f64> = []
@@ -195,7 +199,7 @@ priv fn pace(style: Style, seed: u64, errors: u64, text: str, count: u64, total_
         if here >= '0' && here <= '9' { cost += DIGIT_PAUSE }
         if before == '.' || before == ',' || before == ';' || before == ':' || before == '!' || before == '?' { cost += PUNCTUATION_PAUSE }
         if here == ' ' && (before == '.' || before == '!' || before == '?') { cost += style.rest }
-        if rng.range_f64(0.0, 1000.0) < errors.to_f64() * style.slips { cost += TYPO_PAUSE }
+        if rng.range_f64(0.0, 1000.0) < errors.to_f64() * style.slips { cost += TYPO_PAUSE; slips.push(i) }
         costs.push(cost)
     }
     // One clot somewhere in the middle of each equal part of the race.
