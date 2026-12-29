@@ -1,0 +1,53 @@
+"""Opens the live screen in a real terminal, presses a key, and leaves by Esc and y.
+Usage: python tools/smoke.py PROGRAM. On Windows it needs pywinpty."""
+import os, re, sys, tempfile, time
+
+program = os.path.abspath(sys.argv[1])
+home = tempfile.mkdtemp()
+env = {**os.environ, "HOME": home, "LOCALAPPDATA": home, "TERM": "xterm-256color", "LANG": "en_US.UTF-8"}
+env.pop("NO_COLOR", None)
+
+if os.name == "nt":
+    import queue, threading
+    from winpty import PtyProcess
+    child = PtyProcess.spawn([program], env=env, dimensions=(24, 80))
+    chunks = queue.Queue()
+    def pump():
+        try:
+            while True: chunks.put(child.read(65536))
+        except EOFError: pass
+    threading.Thread(target=pump, daemon=True).start()
+    def read():
+        try: return chunks.get(timeout=0.1)
+        except queue.Empty: return ""
+    write = child.write
+    def exit_code(): return None if child.isalive() else child.exitstatus
+else:
+    import fcntl, pty, select, struct, subprocess, termios
+    ours, theirs = pty.openpty()
+    fcntl.ioctl(theirs, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+    process = subprocess.Popen([program], stdin=theirs, stdout=theirs, stderr=theirs, env=env, start_new_session=True)
+    def read():
+        return os.read(ours, 65536).decode(errors="replace") if select.select([ours], [], [], 0.1)[0] else ""
+    def write(text): os.write(ours, text.encode())
+    exit_code = process.poll
+
+seen = ""
+def wait_for(what, done, seconds=20):
+    global seen
+    end = time.time() + seconds
+    while time.time() < end:
+        seen += read()
+        if done(): print("ok:", what); return
+    sys.exit(f"never happened: {what}\nThe last of the screen:\n{re.sub(chr(27) + '[^a-zA-Z]*[a-zA-Z]', ' ', seen)[-1500:]}")
+
+wait_for("the live screen", lambda: "Start typing" in seen)
+write("a")
+wait_for("a key is typed", lambda: "Bradycardia" in seen or "blood pressure" in seen or "Normal" in seen)
+write("\x1b")
+wait_for("Esc asks first", lambda: "medical advice" in seen)
+# The picture must keep moving with no keys down.
+before = len(seen)
+wait_for("the heart beats on its own", lambda: len(seen) > before + 500)
+write("y")
+wait_for("it leaves cleanly", lambda: exit_code() == 0)
