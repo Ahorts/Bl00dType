@@ -20,13 +20,15 @@ priv fn draw_ward(mut f: batatui.Frame, k: Kit, m: bl00dtype.monitor.Monitor, ti
     }
     f.render_widget(frame_block(k, heat, k.border(edge, k.palette.accent.at(heat), 0.5, glow)), area)
     if !title.is_empty() { let _ = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " $title ", accent) }
-    .Some((accent, k.ink(k.palette.text, heat), k.ink(k.palette.untyped, heat)))
+    .Some((accent, k.ink(k.palette.text, heat), quiet_over(k, scenery, heat)))
 }
 
 /// `ms` is how long it has been open.
 pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64, ms: u64) {
     let floor = batatui.sub(f.buffer.area.h, if l.is_home { 7 } else { 1 })
-    let .Some(inks) = draw_ward(mut f, k, m, if l.is_home { "" } else { l.title }, l.scenery, floor, now_ns) else { return }
+    // Whoever is picked shows where they live.
+    let scenery = if l.is_home { l.scenery } else if l.items[l.row].who is .Some(who) { if Backdrop.of(who.slug) is .Place(n) { Backdrop.Place(n) } else { l.scenery } } else { l.scenery }
+    let .Some(inks) = draw_ward(mut f, k, m, if l.is_home { "" } else { l.title }, scenery, floor, now_ns) else { return }
     let (accent, text, quiet) = inks
     let area = f.buffer.area
     let inside = area.inner(3, 1)
