@@ -4,6 +4,7 @@
 @quirk freezes
 @about Every mistake you make holds you still for 0.3 seconds.
 
+story: The Count left a door open behind him, and you cut your arm on it. Sister Tourniquet says she can fix that. She does not say how.
 start: I run a tight ward. You will find out how tight.
 start: One slip, and I squeeze. We understand each other.
 lead: Can you still feel your fingers? Pity.

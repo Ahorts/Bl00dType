@@ -21,7 +21,8 @@ priv fn run_of(race: bl00dtype.rival.Race, at: [u64], mistakes: u64) -> bl00dtyp
 
 test "every boss ends on their own speed when left alone" {
     for b in bl00dtype.cast.bosses() {
-        if b.quirk == .Mimic { continue }
+        // These three do not follow the clock.
+        if b.quirk == .Mimic || b.quirk == .Skips || b.quirk == .Surges { continue }
         for seed in 1..20u64 {
             let race = bl00dtype.rival.Race.duel(b, seed, true)
             let at = race.lands_ns[race.lands_ns.len() - 1]
@@ -94,7 +95,7 @@ test "bosses open within ten of your best, and are fought in order" {
     // The next one is out of reach: the fastest you can fight, again.
     assert next(all, 0, [fight("nick", true)]).slug == "nick"
     let fights = [fight(b.slug, true) for b in all]
-    assert next(all, 0, fights).slug == "plasma"
+    assert next(all, 0, fights).slug == "donor"
 }
 test "bosses are found by any part of the name" {
     let all = bl00dtype.cast.bosses()
@@ -106,4 +107,45 @@ test "a fight survives the log, and damage is noticed" {
     let f = fight("scab", true)
     assert Fight.from_row(f.to_row()) == Option.Some(f)
     for bad in ["", "a\tb\tc\td\te\tf\tg", "1\t2\tscab"] { assert Fight.from_row(bad) is .None }
+}
+test "the twins trade the lead, and both count" {
+    let race = bl00dtype.rival.Race.duel(boss("twins"), 1, true)
+    let half = race.lands_ns[race.lands_ns.len() / 2]
+    let behind = race.twin_at(half) ?? 999
+    assert behind < race.letters_at(half)
+    assert bl00dtype.rival.Race.duel(boss("twins"), 1, false).twin_at(half) is .None
+}
+test "Mother Haemoglobin hurries at the end" {
+    let race = bl00dtype.rival.Race.duel(boss("haemoglobin"), 1, true)
+    let n = race.lands_ns.len()
+    let end = race.lands_ns[n - 1]
+    assert (end - race.lands_ns[n * 3 / 4]) * 100 < end * 23
+}
+test "Lord Aorta makes no mistakes" {
+    let a = bl00dtype.rival.Race.duel(boss("aorta"), 1, true)
+    assert a.lands_ns == bl00dtype.rival.Race.duel(boss("aorta"), 2, true).lands_ns
+}
+test "Doctor Bypass skips a word every 15 seconds" {
+    let race = bl00dtype.rival.Race.duel(boss("bypass"), 1, true)
+    assert race.letters_at(15 * SEC) >= race.letters_at(15 * SEC - 1) + 6
+    assert race.has_finished(60 * SEC)
+}
+test "Queen Leucocyte gets faster with each mistake, and stays faster" {
+    let race = bl00dtype.rival.Race.duel(boss("leucocyte"), 1, true)
+    let later = race.letters_at(12 * SEC)
+    let run = run_of(race, [0 for _ in 0..10u64], 0)
+    race.watch(run, 10 * SEC)
+    assert race.letters_at(10 * SEC) < later
+    for i in 0..10u64 { run.log[i].key = '~' }
+    race.watch(run, 10 * SEC)
+    // Ten mistakes at the start: a fifth faster from then on.
+    assert race.letters_at(10 * SEC) == later
+}
+test "the Defibrillator warns, surges, and is back on pace every ten seconds" {
+    let race = bl00dtype.rival.Race.duel(boss("defibrillator"), 1, true)
+    let plain = bl00dtype.rival.Race.duel(boss("defibrillator"), 1, false)
+    assert race.letters_at(10 * SEC) == plain.letters_at(10 * SEC)
+    assert race.letters_at(8 * SEC) < plain.letters_at(8 * SEC)
+    assert race.shout(3 * SEC) is .None && race.shout(7 * SEC) == Option.Some("CHARGING...") && race.shout(19 * SEC) == Option.Some("CLEAR!")
+    assert plain.shout(7 * SEC) is .None
 }

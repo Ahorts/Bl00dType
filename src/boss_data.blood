@@ -4,12 +4,57 @@ namespace bl00dtype.cast
 /// Each file: its short name and its text.
 pub fn boss_sources() -> Vec<(str, str)> {
     [
+        ("aorta", r#"@name Lord Aorta
+@short Lord Aorta
+@bpm 150
+@quirk perfect
+@about Never makes a mistake. He would like you to know that.
+
+story: She gives you soup, and directions. Every pipe in the building leads to one room, and a lord sits in the middle of it.
+start: All of it passes through me. All of it. You may kneel.
+start: I have not made a mistake since I was the size of a bean.
+lead: You are a side road. A pleasant one.
+lead: Correct. Correct. Correct. Correct.
+passed: There appears to be a leak.
+wins: As expected. Somebody show this capillary out.
+loses: The pressure. You have no idea of the pressure.
+
+@passage
+Every drop in this building goes past my chair before it goes anywhere else. I
+nod at each one. It takes all day. My father sat here, and his father, and none
+of us has ever been thanked by a foot. The trick to being the largest is to
+stand very straight and never, ever sneeze. I sneezed once, in the spring. They
+still talk about it in the knees.
+
+@portrait
+......rD.rD.rD......
+......rr.rr.rr......
+......rr.rr.rr......
+......rr.rr.rr......
+.....yyyyyyyyyy.....
+.....YYYYYYYYYY.....
+.....RRRRRRRRRD.....
+.....kkkRRRRkkk.....
+....RRwkRRRRwkDD....
+....RRRRRDDRRRDD....
+....RRRRRDDRRRDy....
+....RRRRRRRRRRDy....
+.....RkkkkkkkkD.....
+.....kkRRRRRRkk.....
+......RRppppRR......
+.....wwRRRRRRww.....
+...DDwkwwkwwkwwDD...
+..DDDDDDDDDDDDDDDD..
+.DDDDDDDDDDDDDDDDDD.
+.DDDDDDDDDDDDDDDDDD.
+"#),
         ("bruise", r#"@name Mr. Bruise
 @short Mr. Bruise
 @bpm 70
 @quirk pauses
 @about Speeds up whenever you stop for more than a second.
 
+story: You leave in a hurry and catch your hip on a trolley. The trolley says sorry. The bruise does not.
 start: You walked into me. Remember that. You walked into me.
 start: Take a breather, pal. Go on. See what happens.
 lead: You stopped. I felt that.
@@ -46,12 +91,232 @@ old custard. People press me to check. Why do you people press me?
 .VVVVVVVVVVVVVVVVVV.
 .VVVVVVVVVVVVVVVVVV.
 "#),
+        ("bypass", r#"@name Doctor Bypass
+@short Dr. Bypass
+@bpm 160
+@quirk skips
+@about Skips ahead a whole word every 15 seconds.
+
+story: Without Lord Aorta the pressure drops and the lights go orange. A surgeon comes running. He is not running to help.
+start: I find most of the middle is optional.
+start: Why go through a thing when you can go round it?
+lead: Skipped that bit. Nobody will notice.
+lead: I never read the whole chart.
+passed: You went through it? All of it?
+wins: Done. I left out the boring parts, and one of the important ones.
+loses: I seem to have skipped the part where I win.
+
+@passage
+People ask how I do six operations before lunch, and the answer is that I do not
+do the ends. Somebody else does the ends. I once drove from Leeds to Dover
+without going through anywhere. My wife says I skipped our wedding. I did not. I
+skipped the speeches, and I was back in time for the cake. If you find a sock in
+there, by the way, it is mine.
+
+@portrait
+....................
+........MMMM........
+......MMMWWMMM......
+.....MMMWgWWMMM.....
+....MMMMWWgWMMMM....
+.....MMMMWWMMMM.....
+....TTTTTTTTTTTT....
+.....sssMMMMsSS.....
+.....KKKsssKKKS.....
+.....swksssswkS.....
+....WssssssssSSW....
+....WbbbbbbbbbbW....
+.....bBBBBBBBBb.....
+.....bbbbbbbbbb.....
+.....bbbbbbbbbb..g..
+......b......b...g..
+.....MMMssssMMM.g...
+...MMMMMMssMMMMTg...
+..MMMMMMMRRMMMMwTT..
+..MMMMMMMRRMMMMwTT..
+"#),
+        ("defibrillator", r#"@name The Defibrillator
+@short Defibrillator
+@bpm 180
+@quirk surges
+@about Surges at the end of every 10 seconds. It does warn you.
+
+story: You wake up on the floor. Somebody has wheeled in a machine, and it is already warming up.
+start: STAND BACK. I MEAN THIS IN A FRIENDLY WAY.
+start: HELLO. YOUR HEART IS BORING. I CAN HELP.
+lead: NO PULSE DETECTED. OH, IT IS YOURS.
+lead: I AM ONLY AT HALF POWER.
+passed: PLEASE STOP. I AM THE FAST ONE.
+wins: SHOCK DELIVERED. PLEASE RATE YOUR VISIT.
+loses: BATTERY LOW. IT WAS NICE TO MEET YOU.
+
+@passage
+I live in a green box by the lifts, behind a small glass door. Most days people
+hang their coats on me. I do not mind. I listen to the lift music and I keep
+myself charged. Then once or twice a year somebody runs, the door opens, and I
+get to say my word. I practise it at night, quietly, so as not to wake anyone
+who is only resting.
+
+@portrait
+.........w..........
+.........ww.........
+...w...gggggg...w...
+.......gGGGGg.......
+...yyyyyyyyyyyyyy...
+...yyyyyyyyyyyyYY...
+...yykkkkkkkkkkYY...
+GG.yykkmkkkmkkkYY.GG
+GG.yykkmkkkmkkkYY.GG
+GG.yymmkmmmkmmmYY.GG
+GG.yykkkmkkkmkkYY.GG
+GG.yykkkkkkkkkkYY.GG
+rr.yyyyyyyyyyyyYY.rr
+rr.yyyrrykkkkymYY.rr
+.k.yyyrryywwyyrYY.k.
+..kyyyyyyyyyyyyYYk..
+...yyyyyyyyyyyyYY...
+...YYYYYYYYYYYYYY...
+....................
+....................
+"#),
+        ("donor", r#"@name O Negative
+@short O Negative
+@bpm 200
+@quirk none
+@about No tricks. The hardest chart in the building.
+
+story: The last door is the blood bank, where all of this started. One bag has been on the top shelf since before there was a hospital. Everyone you fought is made of it.
+start: Everyone here has a little of me in them. So do you.
+start: I give to anybody. I have never lost to anybody.
+lead: Take your time. They always do.
+lead: A steady hand. I remember steady hands.
+passed: Oh. There you are, at last.
+wins: It is all right. Come back when you need more. Everybody does.
+loses: Good. Then I can rest. The keys are on the hook, and so is the cape.
+
+@passage
+03:52 - Unit 0047, O neg, 450mL @ 4C (exp. 31/12). BP 88/54, HR 141, SpO2 89% on
+15L O2; Hb 6.1 g/dL, pH 7.19, K+ 5.8. Give 2 units stat, then 1g TXA over 10 min
++ 10mL CaCl2 10%. Recheck q15min x4: 96/60, 108/66, 117/71, 121/78. "Is that
+you?" asks bed #7. It is. It's always been me. Sign here, here & here.
+
+@portrait
+......yyyyyyyy......
+.....y........y.....
+......yyyyyyyy......
+........WWWW........
+........WWWW........
+.......RRRRRR.......
+......RRRRRRRR......
+....rppRRRRRRRDD....
+....rpkkRRRkkRDD....
+....rkRRkRkRRkDD....
+....rrRRpRRpRRDD....
+....rrRRRRRRRRDD....
+....rrkkkwwwwwDD....
+....rrkwkwwkkkDD....
+....rrkkkwwwwwDD....
+....rrwwwwwwwwDD....
+......RRRRRRRR......
+.......RRRRRR.......
+.......g.DD.g.......
+.......g.DD.g.......
+"#),
+        ("haemoglobin", r#"@name Mother Haemoglobin
+@short Haemoglobin
+@bpm 140
+@quirk rush
+@about Speeds up for the last quarter, when dinner is nearly ready.
+
+story: The twins went and told their mother.
+start: You look pale. Sit. Eat. Then I will destroy you.
+start: I carried oxygen for nine months for those twins. Do not test me.
+lead: Shoulders down, dear. Breathe.
+lead: I have had soup on this whole time.
+passed: Well! Somebody has had their iron.
+wins: There, there. You did your best, and it was not enough. Have some liver.
+loses: I am not angry. I am just out of breath.
+
+@passage
+I make three trips a minute, lungs to toes and back, and nobody carries my bags.
+Do I complain? I mention it. The twins never ring. The Baron rings, but only to
+sing. All I ask is that people eat something green now and then, and wear a
+vest. You are wearing one, are you? Let me see. That is not a vest, that is a
+decision.
+
+@portrait
+....................
+.......DDDDDD.......
+.......DDDDDD.......
+......DDDDDDDD......
+.....DDDDDDDDDD.....
+....DDDDDDDDDDDD....
+....DDDDDDDDDDDD....
+...DDDDrrrrDDDDDD...
+...DDrrrrrrrrRRDD...
+...DDkkkrrkkkRRDD...
+....DrwkrrwkrRRD....
+....DrrrrrrrrRRD....
+....ypprrrrrppRy....
+.....rrkkkkkkRR.....
+......rrwwwwrR......
+.....RwRrrrrRwR.....
+...RRRwwwwwwwwRRR...
+..RRRRwwDDDDwwRRRR..
+.RRRRRwwwDDwwwRRRRR.
+.RRRRRwwwwwwwwRRRRR.
+"#),
+        ("leucocyte", r#"@name Queen Leucocyte
+@short Leucocyte
+@bpm 170
+@quirk provoked
+@about Each of your mistakes makes her faster, for good.
+
+story: By now the whole place knows you are here. The white cells come in hundreds, and then they step aside for their queen.
+start: You are not on my list. Nothing that is not on my list goes home.
+start: I smell an error. I do so love an error.
+lead: Another mistake? Delicious.
+lead: My girls are faster when they are cross.
+passed: You are clean. How very irritating.
+wins: Swallowed whole. Next.
+loses: So. You were one of ours all along.
+
+@passage
+There are millions of us, and we have one rule: if we do not know you, we eat
+you. It has worked very well so far. There was some trouble with a kidney, who
+was new, and who was only trying to help. I sent flowers. I do not sleep, but I
+like to sit by the tonsils in the evening and listen to the coughing. It is how
+I know that somebody is home.
+
+@portrait
+....................
+....y...yy...y......
+....yy.yyyy.yy......
+....yyyyyyyyyy......
+....YrYYbbYYrY......
+........wwwW........
+......wwwwwwwW......
+.....wwwwwwwwwW.....
+....wVVwwwwVVwwW.W..
+..WWwwkkkwwkkkwWWW..
+..WWwwwwwwwwwwwWW...
+...WwwwwwwwwvwwWW...
+.W.WwwRwwwvvvvvWW.W.
+.W.WwwwRRRvvVvvWW.W.
+....WwwwwwvvvVvW....
+...W.WwwwwwwvWW.W...
+...W..WWwwwWWW..W...
+....vvvvWWWWvvvv....
+..vvvvvvvvvvvvvvvv..
+.vvvvvvvvvvvvvvvvvv.
+"#),
         ("needle", r#"@name Nurse Needle
 @short Nurse Needle
 @bpm 90
 @quirk early
 @about Starts 25% faster, then settles.
 
+story: The chart says you are due a blood test. Nurse Needle has been waiting behind the door with the lights off.
 start: Sharp scratch.
 start: Look at the poster of the kitten. Do not look at me.
 lead: There. That was the worst bit.
@@ -94,6 +359,7 @@ his mum, and she was next, and she was worse. Now then. On three. One.
 @quirk none
 @about No tricks. He is a paper cut.
 
+story: You sit down on the bed. Something on your finger clears its throat.
 start: You will not even notice me. Then you will wash your hands.
 start: I am four millimetres long and I have ruined better days than yours.
 lead: Sting a bit, does it?
@@ -130,12 +396,57 @@ have so many brothers.
 .......sSSSSS.......
 ....................
 "#),
+        ("nosferatype", r#"@name Nosferatype
+@short Nosferatype
+@bpm 190
+@quirk dims
+@about Puts the lights out. The words fade as you go.
+
+story: The lights go out on the last landing. Up here the windows are painted black, and someone is typing in the dark.
+start: You will not need the light. I never have.
+start: Come in. Mind the step. There is no step.
+lead: Your eyes are getting used to it. Good.
+lead: I can hear you squinting.
+passed: Who opened a window?
+wins: Leave the lamp where you found it. Off.
+loses: Is that the sun? Oh. It is warmer than I remember.
+
+@passage
+I have not seen this keyboard since it was delivered. You learn where things
+are. The letters wore off years ago, and I licked the last of the numbers. They
+sent a man about the bulbs, and he was very nice, and he is still here
+somewhere. I do not hate the light. We had an argument, and it went on too long,
+and now neither of us knows how to ring first.
+
+@portrait
+....................
+....................
+........WWWW........
+.......WWWWWW.......
+......WWWWWWWg......
+..W...WWWWWWWg...g..
+..WW.KKKWWWKKK..gg..
+..WPWGKKWWWKKG.gPg..
+..WPWWKyKWWKyKggPg..
+...WWWKKKggKKKggg...
+.....WWWWggWWgg.....
+......WWWGGWWg......
+......WWWWWWWg......
+......Wkkkkkkg......
+......Wwwkkwwg......
+.......WwWWwW.......
+......kkWWWWkk......
+....WkkkkkkkkkkW....
+...WkWkkkkkkkkWkW...
+..kkkkkkkkkkkkkkkk..
+"#),
         ("plasma", r#"@name Baron von Plasma
 @short Von Plasma
 @bpm 120
 @quirk sprint
 @about 20% faster for the first ten seconds.
 
+story: There is music on the third floor. A man in uniform is conducting a row of drip stands.
 start: Ha! I shall give you a head start. No, I shall not.
 start: I am ninety percent water and ten percent victory!
 lead: Behold my dust! It is golden dust!
@@ -179,6 +490,7 @@ or at any rate they have left.
 @quirk mimic
 @about Copies your speed for 15 seconds, then pulls ahead.
 
+story: The corridor ends at the laboratory. Every cage is open but one, and the rat inside it has your typing on a chart.
 start: They pay me in cheese. What do they pay you in?
 start: Do not mind me. I am only here to observe.
 lead: Subject is slowing down. Interesting.
@@ -222,6 +534,7 @@ door.
 @quirk sentences
 @about Stops for a second after every sentence, to be dignified.
 
+story: With Nick gone, the cut begins to close. Someone in armour is already standing over it.
 start: Halt. I have closed over tougher things than you.
 start: I have guarded this knee since Tuesday. You shall not pick me.
 lead: Stand back. I am setting.
@@ -264,6 +577,7 @@ you. When I go, I go in my own time.
 @quirk none
 @about No tricks. He finds them tiring.
 
+story: Your sample goes up to a gentleman on the top floor. He sends it back with a note: "Adequate. Come up."
 start: Oh good. Another one. Do wipe your feet.
 start: I have been alive for six hundred years, and this is my Tuesday.
 lead: Is this your top speed? How restful.
@@ -307,6 +621,7 @@ kkkkkkkkkkkkkkkkkkkk
 @quirk freezes
 @about Every mistake you make holds you still for 0.3 seconds.
 
+story: The Count left a door open behind him, and you cut your arm on it. Sister Tourniquet says she can fix that. She does not say how.
 start: I run a tight ward. You will find out how tight.
 start: One slip, and I squeeze. We understand each other.
 lead: Can you still feel your fingers? Pity.
@@ -343,6 +658,50 @@ Nobody has ever run on my ward. Nobody has dared to limp.
 ...kkkwwwyywwwkkk...
 ..kkkkkkyyyykkkkkk..
 .kkkkkkkkyykkkkkkkk.
+"#),
+        ("twins", r#"@name The Platelet Twins
+@short The Twins
+@bpm 130
+@quirk twins
+@about There are two of them. You have to beat both.
+
+story: Behind the stage is a small door, and behind that is a nursery. Two voices say hello. One of them is behind you.
+start: You take the left one. No, my left.
+start: We finish each other's sentences. We will finish yours.
+lead: One of us is bored. Guess which.
+lead: Stick together! That is the whole job.
+passed: That was only my sister.
+wins: We both won. We have decided to share it equally, forever.
+loses: You split us up. Nobody splits us up. Mum!
+
+@passage
+We were born on the same Friday, about a second apart, and she has never let me
+forget the second. We do everything together. When there is a hole, we hold
+hands and stand in it. That is the job. It is not a clever job, but you would
+miss us. Last week she stood in the wrong hole for an hour. I said nothing. I
+brought her a sandwich.
+
+@portrait
+....................
+....................
+...rrr......bbb.....
+....r.y......b.c....
+..y........c........
+....yyy..y...ccc..c.
+...yyyyy....ccccc...
+y.yyyyyyYc.ccccccC..
+.ykkykkyYYckkckkcCC.
+.ywkyywyYYcwkccwcCC.
+.yyyyyyyYYcccccccCC.
+.yyyyyyyYYcccccccCC.
+.yyyyyyyYYcccccccCC.
+..yRRRRyY..RcccRcC..
+y..ywwyy.c..RRRcc...
+....yyy..y...ccc..c.
+..y........c........
+......y........c....
+....................
+....................
 "#),
     ]
 }

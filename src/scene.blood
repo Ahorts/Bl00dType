@@ -78,7 +78,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
     let heat = m.heat
     let glow = if k.is_calm { 0.0 } else { m.glow(now_ns) }
     let back = k.background(m, now_ns)
-    let edge = k.edge(back)
+    let edge = k.rim(m, now_ns)
     let accent_color = bl00dtype.heat.mix(k.palette.accent.at(heat), k.palette.text.at(heat), glow * 0.4)
     let label = bold(batatui.fg(k.depth.ink(bl00dtype.heat.mix(accent_color, k.palette.text.at(heat), heat * 0.6))))
     let quiet = k.ink(k.palette.untyped, heat)
@@ -109,7 +109,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
     let box = batatui.rect(whole.x, whole.y, width, height)
     f.buffer.clear(box)
     f.buffer.paint(box, batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(back) })
-    f.render_widget(frame_block(k, 1.0, batatui.fg(k.depth.ink(bl00dtype.heat.mix(edge, accent_color, 0.6 + glow * 0.4)))), box)
+    f.render_widget(frame_block(k, 1.0, k.border(edge, accent_color, 0.6, glow)), box)
     let inside = box.inner(3, 2)
     let is_cracking = sc.is_dead && ms < CRACK_MS && !k.is_calm
     portrait(mut f, k, batatui.rect(inside.x, inside.y, art_width, inside.h), sc.who.portrait, heat, sc.is_dead && !is_cracking)

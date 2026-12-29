@@ -93,7 +93,7 @@ priv fn admit(args: Args) -> u8
         patient = move found
         if was_damaged { std.sys.Stdio.eprintln("Your profile was damaged. It is kept as $d/profile.bak, and a new one was started.") }
     }
-    patient.has_beaten_count = bl00dtype.boss.wins(fights, bl00dtype.clinic.COUNT) > 0
+    patient.credit(fights)
     if args.bosses {
         std.sys.Stdio.write_out(bl00dtype.record.bosses(patient, fights))?
         return 0

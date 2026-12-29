@@ -101,3 +101,14 @@ pub fn find(bosses: [bl00dtype.cast.Character], wanted: str) -> Option<bl00dtype
     }
     .None
 }
+
+/// The boss who can make a vampire.
+const COUNT: str = "systolic"
+
+/// Notes on the profile what these fights have earned towards a rank.
+pub fn bl00dtype.rank.Profile.credit(mut p: bl00dtype.rank.Profile, fights: [Fight]) {
+    p.has_beaten_count = wins(fights, COUNT) > 0
+    let beaten: Vec<str> = []
+    for f in fights { if f.is_win && !beaten.contains(f.slug) { beaten.push(f.slug.clone()) } }
+    p.bosses_beaten = beaten.len()
+}

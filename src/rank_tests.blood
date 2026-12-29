@@ -47,6 +47,27 @@ test "each day in a row pays more, up to seven, once a day" {
     }
     assert p.last_day == 19
 }
+priv fn fight(slug: str, is_win: bool) -> bl00dtype.boss.Fight {
+    bl00dtype.boss.Fight { time: 0, case_number: 1, slug: slug.clone(), mine: 90, spo2: 99, is_win, is_plain: false }
+}
+test "Dracula takes 50000 XP and ten different bosses" {
+    let p = patient(50000)
+    p.rank = VAMPIRE
+    let fights: Vec<bl00dtype.boss.Fight> = []
+    let all = bl00dtype.cast.bosses()
+    for i in 0..9u64 { fights.push(fight(all[i].slug, true)) }
+    // The same boss twice, and a loss, count for nothing.
+    fights.push(fight(all[0].slug, true))
+    fights.push(fight(all[9].slug, false))
+    p.credit(fights)
+    assert p.bosses_beaten == 9 && p.has_beaten_count
+    let _ = p.earn(effort(1, 50, 100), 10)
+    assert p.rank == VAMPIRE && still_needed(p, 10) == ["1 more boss beaten"]
+    fights.push(fight(all[9].slug, true))
+    p.credit(fights)
+    assert p.earn(effort(1, 50, 100), 10).is_promoted
+    assert p.title() == "Dracula" && p.next(10) is .None && p.progress() == (1, 1)
+}
 test "each rank opens exactly at its XP" {
     let steps = ladder()
     for i in 1..steps.len() {
@@ -55,28 +76,32 @@ test "each rank opens exactly at its XP" {
         p.rank = i - 1
         p.best_bpm_95 = 500
         p.best_bpm_97 = 500
+        p.bosses_beaten = 10
         assert !p.earn(effort(10, 50, 100), 10).is_promoted
         assert p.xp == steps[i].xp - 1 && p.rank == i - 1
         assert p.earn(effort(1, 50, 100), 10) == Award { xp: 1, is_promoted: true }
         assert p.rank == i && p.title() == steps[i].name
     }
 }
+priv fn still_needed(p: Profile, clot_wins: u64) -> Vec<str> {
+    if p.next(clot_wins) is .Some(step) { step.1.clone() } else { [] }
+}
 test "XP alone is not enough where a rank asks for more" {
     let p = patient(30000)
     p.best_bpm = 59
     let _ = p.earn(effort(1, 50, 100), 0)
     assert p.rank == DONOR
-    assert p.next(0).1 == ["one run at 60 BPM or more"]
+    assert still_needed(p, 0) == ["one run at 60 BPM or more"]
     // Fast but careless: two ranks up, then stuck at Surgeon.
     let _ = p.earn(effort(10, 130, 94), 0)
     assert p.rank == 5
-    assert p.next(0).1 == ["one run at 90 BPM or more with 95% SpO2"]
+    assert still_needed(p, 0) == ["one run at 90 BPM or more with 95% SpO2"]
     let _ = p.earn(effort(10, 125, 96), 0)
     assert p.rank == LEECH
-    assert p.next(9).1 == ["1 more win against Dr. Clot"]
+    assert still_needed(p, 9) == ["1 more win against Dr. Clot"]
     let _ = p.earn(effort(1, 50, 100), 10)
     assert p.rank == BLOODHOUND
-    assert p.next(10).1 == ["one run at 120 BPM or more with 97% SpO2, or a win over Count Systolic"]
+    assert still_needed(p, 10) == ["one run at 120 BPM or more with 97% SpO2, or a win over Count Systolic"]
     let other = p.clone()
     other.has_beaten_count = true
     let _ = other.earn(effort(1, 50, 100), 10)
@@ -88,10 +113,9 @@ test "vampires are numbered every 25000" {
     let p = patient(49999)
     p.rank = VAMPIRE
     assert p.title() == "Vampire"
-    assert p.next(0).0 == "Vampire II" && p.next(0).1 == ["1 XP"]
+    assert still_needed(p, 0) == ["1 XP", "10 more bosses beaten"]
     assert p.earn(effort(1, 50, 100), 0).is_promoted
     assert p.title() == "Vampire II"
-    assert p.progress() == (0, 25000)
     p.xp = 100000
     assert p.title() == "Vampire IV"
 }

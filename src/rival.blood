@@ -34,6 +34,8 @@ priv struct Style {
     /// So much faster for the first so many letters.
     burst: f64 = 1.0
     burst_for: u64 = 0
+    /// So much faster for the last quarter.
+    rush: f64 = 1.0
 }
 
 priv fn Rival.style(r: Rival) -> Style {
@@ -72,6 +74,8 @@ pub struct Race {
     pub is_replay: bool = false
     /// Time a boss's trick has won them.
     priv gained_ns: u64 = 0
+    /// The other of a pair of typists: when each of their letters lands.
+    priv twin_ns: Vec<u64> = []
     /// For a mimic: how far you were when they last copied you.
     priv copied: u64 = 0
 }
@@ -98,6 +102,16 @@ const MIMIC_NS: u64 = 15000000000
 const MIMIC_BPM_PERCENT: u64 = 110
 /// What each of your mistakes costs you against a boss who punishes them.
 const FREEZE_NS: u64 = 300000000
+/// How often a boss who skips words does it, and how many letters that is.
+const SKIP_NS: u64 = 15000000000
+const SKIP_LETTERS: u64 = 6
+/// How much faster each of your mistakes makes a boss who minds them.
+const ANGER_PERCENT: u64 = 2
+/// A boss who surges holds back for so long, then catches up, over and over.
+const SURGE_NS: u64 = 10000000000
+const CHARGING_NS: u64 = 8000000000
+/// How long the lights take to go down.
+const DARK_NS: u64 = 10000000000
 /// Stopping for longer than this lets a boss who punishes pauses run at double speed.
 const PATIENCE_NS: u64 = 1000000000
 
@@ -111,10 +125,21 @@ pub fn Race.duel(who: bl00dtype.cast.Character, seed: u64, has_quirk: bool) -> R
         .Sentences => style.rest = boss.bpm.to_f64() * 5.0 / 60.0
         .Early => { style.burst = 1.25; style.burst_for = count / 4 }
         .Sprint => { style.burst = 1.2; style.burst_for = boss.bpm }
+        .Rush => style.rush = 1.4
+        .Perfect => { style.wobble = 0.0; style.slips = 0.0 }
+        // One starts fast and the other ends fast.
+        .Twins => { style.from = 1.1; style.to = 0.9 }
         _ => {}
     }
-    let lands_ns = pace(style, seed, BOSS_ERRORS, boss.passage, count, count * 60000000000 / (boss.bpm * 5))
-    Race { rival: .None, target_bpm: boss.bpm, who: move boss, seed, errors: BOSS_ERRORS, lands_ns }
+    let total_ns = count * 60000000000 / (boss.bpm * 5)
+    let lands_ns = pace(style, seed, BOSS_ERRORS, boss.passage, count, total_ns)
+    let twin_ns: Vec<u64> = []
+    if boss.quirk == .Twins {
+        style.from = 0.9
+        style.to = 1.1
+        twin_ns = pace(style, seed + 1, BOSS_ERRORS, boss.passage, count, total_ns)
+    }
+    Race { rival: .None, target_bpm: boss.bpm, who: move boss, seed, errors: BOSS_ERRORS, lands_ns, twin_ns }
 }
 
 /// Lets a boss react to how you are doing. Call it as the race goes on.
@@ -126,6 +151,14 @@ pub fn Race.watch(mut r: Race, run: bl00dtype.session.Run, elapsed_ns: u64) {
             let last: u64 = 0
             for key in run.log { gained += lost(last, key.at_ns); last = key.at_ns }
             r.gained_ns = gained + lost(last, elapsed_ns)
+        }
+        .Provoked => {
+            // Each mistake counts from the moment it was made.
+            let angry_ns: u64 = 0
+            for key in run.log {
+                if key.key != key.expected && key.key != bl00dtype.session.BACKSPACE { angry_ns += elapsed_ns - std.num.min(key.at_ns, elapsed_ns) }
+            }
+            r.gained_ns = angry_ns * ANGER_PERCENT / 100
         }
         // Never quite at the end, so that a very fast typist can still win.
         .Mimic => if elapsed_ns <= MIMIC_NS { r.copied = std.num.min(run.correct(), r.lands_ns.len() - 1) }
@@ -145,7 +178,7 @@ priv fn pace(style: Style, seed: u64, errors: u64, text: str, count: u64, total_
     for i in 0..count {
         let before: u8 = if i == 0 { ' ' } else { text.byte(i - 1) }
         if before == ' ' { word = 1.0 + rng.range_f64(-style.wobble, style.wobble) }
-        let speed = (style.from + (style.to - style.from) * i.to_f64() / count.to_f64()) * if i < style.burst_for { style.burst } else { 1.0 }
+        let speed = (style.from + (style.to - style.from) * i.to_f64() / count.to_f64()) * (if i < style.burst_for { style.burst } else { 1.0 }) * (if i * 4 >= count * 3 { style.rush } else { 1.0 })
         let cost = word / speed
         let here = text.byte(i)
         if here >= '0' && here <= '9' { cost += DIGIT_PAUSE }
@@ -177,12 +210,43 @@ pub fn Race.letters_at(r: Race, elapsed_ns: u64) -> u64 {
         let since = (elapsed_ns - MIMIC_NS) / 1000000 * r.target_bpm * 5 * MIMIC_BPM_PERCENT / 100 / 60000
         return std.num.min(r.copied + since, r.lands_ns.len())
     }
-    let elapsed_ns = elapsed_ns + r.gained_ns
+    if r.who.quirk == .Skips { return std.num.min(landed(r.lands_ns, elapsed_ns) + elapsed_ns / SKIP_NS * SKIP_LETTERS, r.lands_ns.len()) }
+    if r.who.quirk == .Surges { return landed(r.lands_ns, surged(elapsed_ns)) }
+    std.num.max(landed(r.lands_ns, elapsed_ns + r.gained_ns), landed(r.twin_ns, elapsed_ns))
+}
+
+/// Where the slower of two typists is, if there are two.
+pub fn Race.twin_at(r: Race, elapsed_ns: u64) -> Option<u64> {
+    if r.twin_ns.is_empty() { return .None }
+    .Some(std.num.min(landed(r.lands_ns, elapsed_ns), landed(r.twin_ns, elapsed_ns)))
+}
+
+/// What a boss shouts while they work, whoever leads.
+pub fn Race.shout(r: Race, elapsed_ns: u64) -> Option<str> {
+    if r.who.quirk != .Surges { return .None }
+    let at = elapsed_ns % SURGE_NS
+    if at >= CHARGING_NS { .Some("CLEAR!") } else if at + 2000000000 >= CHARGING_NS { .Some("CHARGING...") } else { .None }
+}
+
+/// How far the lights have gone down, 0 to 1.
+pub fn Race.darkness(r: Race, elapsed_ns: u64) -> f64 {
+    if r.who.quirk == .Dims { std.num.min(elapsed_ns.to_f64() / DARK_NS.to_f64(), 1.0) } else { 0.0 }
+}
+
+/// Time as a surging boss lives it: 0.9 of ours, then 1.4 until they have caught up.
+priv fn surged(elapsed_ns: u64) -> u64 {
+    let at = elapsed_ns % SURGE_NS
+    let lived = if at < CHARGING_NS { at / 10 * 9 } else { CHARGING_NS / 10 * 9 + (at - CHARGING_NS) / 10 * 14 }
+    elapsed_ns - at + lived
+}
+
+/// How many letters have landed by then.
+priv fn landed(lands_ns: [u64], elapsed_ns: u64) -> u64 {
     let low: u64 = 0
-    let high = r.lands_ns.len()
+    let high = lands_ns.len()
     while low < high {
         let middle = (low + high) / 2
-        if r.lands_ns[middle] <= elapsed_ns { low = middle + 1 } else { high = middle }
+        if lands_ns[middle] <= elapsed_ns { low = middle + 1 } else { high = middle }
     }
     low
 }

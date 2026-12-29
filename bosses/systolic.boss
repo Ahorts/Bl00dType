@@ -4,6 +4,7 @@
 @quirk none
 @about No tricks. He finds them tiring.
 
+story: Your sample goes up to a gentleman on the top floor. He sends it back with a note: "Adequate. Come up."
 start: Oh good. Another one. Do wipe your feet.
 start: I have been alive for six hundred years, and this is my Tuesday.
 lead: Is this your top speed? How restful.

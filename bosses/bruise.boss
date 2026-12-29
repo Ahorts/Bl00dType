@@ -4,6 +4,7 @@
 @quirk pauses
 @about Speeds up whenever you stop for more than a second.
 
+story: You leave in a hurry and catch your hip on a trolley. The trolley says sorry. The bruise does not.
 start: You walked into me. Remember that. You walked into me.
 start: Take a breather, pal. Go on. See what happens.
 lead: You stopped. I felt that.

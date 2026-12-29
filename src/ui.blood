@@ -44,6 +44,11 @@ pub fn Screen.follow(mut s: Screen, elapsed_ns: u64) {
             if is_behind { s.turns += 1 }
         }
     }
+    // Warnings come first.
+    if race.shout(elapsed_ns) is .Some(word) {
+        s.said = word.clone()
+        s.said_until_ns = elapsed_ns + 1
+    }
     s.race = .Some(move race)
 }
 
@@ -389,7 +394,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
             let f = v.term.frame(screen_area(fd)?)
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
             let (big, letters) = bl00dtype.draw.big_letters(f.buffer.area, screen, v.monitor, v.kit, now)
-            v.present_big(move f, v.kit.edge(v.kit.background(v.monitor, now)), big, letters)?
+            v.present_big(move f, v.kit.rim(v.monitor, now), big, letters)?
         }
         if done_at is .Some(at) {
             if now >= at + DONE_NS {
@@ -449,7 +454,7 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
         v.monitor.advance(now, bpm)
         let f = v.term.frame(screen_area(fd)?)
         bl00dtype.draw.scene(mut f, scene, v.monitor, v.kit, now, (now - opened) / 1000000)
-        v.present(move f, v.kit.edge(v.kit.background(v.monitor, now)))?
+        v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             if event is .Key(key) {
                 if key == "\x03" || key == "\x1b" { return .Leave }
@@ -486,7 +491,7 @@ priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
         v.monitor.advance(now, card.reading.bpm)
         let f = v.term.frame(screen_area(fd)?)
         bl00dtype.draw.checkup(mut f, card, v.monitor, v.kit, now)
-        v.present(move f, v.kit.edge(v.kit.background(v.monitor, now)))?
+        v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             let step = card.handle(event)
             if step != .Stay { return step }

@@ -29,9 +29,11 @@ pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], fight
         let races_won = bl00dtype.rival.wins(races, rival)
         out.push(field(rival.name(), "beaten $races_won ${if races_won == 1 { "time" } else { "times" }}"))
     }
-    let (next, needs) = p.next(clot_wins)
-    out.push("\n  Next: $next. Still needed:\n")
-    for need in needs { out.push("    $need\n") }
+    if p.next(clot_wins) is .Some(step) {
+        let (next, needs) = step
+        out.push("\n  Next: $next. Still needed:\n")
+        for need in needs { out.push("    $need\n") }
+    } else { out.push("\n  There is nobody above you now.\n") }
     out.push("\n${red("  HALL OF SPECIMENS", k)}\n")
     let trophies: u64 = 0
     for b in bl00dtype.cast.bosses() {

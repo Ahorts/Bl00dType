@@ -1,0 +1,43 @@
+@name The Defibrillator
+@short Defibrillator
+@bpm 180
+@quirk surges
+@about Surges at the end of every 10 seconds. It does warn you.
+
+story: You wake up on the floor. Somebody has wheeled in a machine, and it is already warming up.
+start: STAND BACK. I MEAN THIS IN A FRIENDLY WAY.
+start: HELLO. YOUR HEART IS BORING. I CAN HELP.
+lead: NO PULSE DETECTED. OH, IT IS YOURS.
+lead: I AM ONLY AT HALF POWER.
+passed: PLEASE STOP. I AM THE FAST ONE.
+wins: SHOCK DELIVERED. PLEASE RATE YOUR VISIT.
+loses: BATTERY LOW. IT WAS NICE TO MEET YOU.
+
+@passage
+I live in a green box by the lifts, behind a small glass door. Most days people
+hang their coats on me. I do not mind. I listen to the lift music and I keep
+myself charged. Then once or twice a year somebody runs, the door opens, and I
+get to say my word. I practise it at night, quietly, so as not to wake anyone
+who is only resting.
+
+@portrait
+.........w..........
+.........ww.........
+...w...gggggg...w...
+.......gGGGGg.......
+...yyyyyyyyyyyyyy...
+...yyyyyyyyyyyyYY...
+...yykkkkkkkkkkYY...
+GG.yykkmkkkmkkkYY.GG
+GG.yykkmkkkmkkkYY.GG
+GG.yymmkmmmkmmmYY.GG
+GG.yykkkmkkkmkkYY.GG
+GG.yykkkkkkkkkkYY.GG
+rr.yyyyyyyyyyyyYY.rr
+rr.yyyrrykkkkymYY.rr
+.k.yyyrryywwyyrYY.k.
+..kyyyyyyyyyyyyYYk..
+...yyyyyyyyyyyyYY...
+...YYYYYYYYYYYYYY...
+....................
+....................
