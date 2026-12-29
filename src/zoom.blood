@@ -51,6 +51,19 @@ priv fn set_big(mut f: batatui.Frame, x: u64, y: u64, size: u64, symbol: str, st
         }
         return
     }
+    // The heart line: every dot becomes more dots, as close together as before, so that it stays a line.
+    if dots_of(symbol) is .Some(bits) {
+        for dy in 0..size { for dx in 0..size {
+            let part: u8 = 0
+            for side in 0..2u64 { for up in 0..4u64 {
+                // Counted from the bottom left of the whole letter.
+                let (from_x, from_y) = ((dx * 2 + side) / size, ((size - 1 - dy) * 4 + up) / size)
+                if bits & DOTS[from_x][from_y] != 0 { part = part | DOTS[side][up] }
+            } }
+            f.buffer.set(x + dx, y + dy, if part == 0 { " " } else { dots(part) }, style)
+        } }
+        return
+    }
     let is_blank = symbol == " " && style.add & batatui.UNDERLINED == 0
     for dy in 0..size { for dx in 0..size {
         f.buffer.set(x + dx, y + dy, if is_blank { " " } else if dx + dy == 0 { "\x1b]66;s=$size;$symbol\x07" } else { "" }, style)
@@ -93,4 +106,10 @@ pub fn zoomed(small: batatui.Frame, zoom: u64, area: batatui.Rect) -> batatui.Fr
     } }
     f.cursor = if small.cursor is .Some(c) { .Some((left + c.0 * zoom, top + c.1 * zoom)) } else { .None }
     f
+}
+
+/// Which dots a braille letter has, or none for any other letter.
+priv fn dots_of(symbol: str) -> Option<u8> {
+    if symbol.len() != 3 || symbol.byte(0) != 0xE2 || symbol.byte(1) < 0xA0 || symbol.byte(1) > 0xA3 { return .None }
+    .Some((symbol.byte(1) - 0xA0) * 64 + (symbol.byte(2) - 0x80))
 }
