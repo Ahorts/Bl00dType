@@ -1,7 +1,7 @@
 /// Boss fights: who may be fought, who won, and the record of it. No terminal code.
 namespace bl00dtype.boss
 
-/// A boss opens when your best is within this of their speed.
+/// A boss opens when everyone before them is beaten and your best is within this of their speed.
 pub const REACH_BPM: u64 = 10
 
 /// The accuracy a win needs.
@@ -77,15 +77,22 @@ pub fn wins(fights: [Fight], slug: str) -> u64 {
 }
 
 /// The slowest is always open, and so is any boss you have beaten.
-pub fn is_open(boss: bl00dtype.cast.Character, best_bpm: u64, fights: [Fight]) -> bool {
-    boss.bpm <= 50 || best_bpm + REACH_BPM >= boss.bpm || wins(fights, boss.slug) > 0
+pub fn is_open(bosses: [bl00dtype.cast.Character], boss: bl00dtype.cast.Character, best_bpm: u64, fights: [Fight]) -> bool {
+    if boss.bpm <= 50 || wins(fights, boss.slug) > 0 { return true }
+    best_bpm + REACH_BPM >= boss.bpm && blocker(bosses, boss, fights) is .None
+}
+
+/// Who has to be beaten before this boss will see you, however fast you are.
+pub fn blocker(bosses: [bl00dtype.cast.Character], boss: bl00dtype.cast.Character, fights: [Fight]) -> Option<bl00dtype.cast.Character> {
+    for b in bosses { if b.bpm < boss.bpm && wins(fights, b.slug) == 0 { return .Some(b.clone()) } }
+    .None
 }
 
 /// Who to fight next: the slowest open boss still standing, or else the fastest open one.
 pub fn next(bosses: [bl00dtype.cast.Character], best_bpm: u64, fights: [Fight]) -> bl00dtype.cast.Character {
     let last: u64 = 0
     for i in 0..bosses.len() {
-        if !is_open(bosses[i], best_bpm, fights) { continue }
+        if !is_open(bosses, bosses[i], best_bpm, fights) { continue }
         if wins(fights, bosses[i].slug) == 0 { return bosses[i].clone() }
         last = i
     }

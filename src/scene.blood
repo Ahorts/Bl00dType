@@ -58,8 +58,9 @@ priv fn stats(who: bl00dtype.cast.Character) -> Vec<(str, Tone)> {
 }
 
 /// What is known of a boss you cannot fight yet.
-pub fn dossier(who: bl00dtype.cast.Character) -> Scene {
-    let lines: Vec<(str, Tone)> = [("Opens when your best is ${who.bpm - bl00dtype.boss.REACH_BPM} BPM.", .Strong), ("", .Plain)]
+/// `blocker` has to be beaten first.
+pub fn dossier(who: bl00dtype.cast.Character, blocker: Option<bl00dtype.cast.Character>) -> Scene {
+    let lines: Vec<(str, Tone)> = [(if blocker is .Some(first) { "You have to beat ${first.short} first." } else { "Opens when your best is ${who.bpm - bl00dtype.boss.REACH_BPM} BPM." }, .Strong), ("", .Plain)]
     lines.append_move(stats(who))
     Scene { title: "SPECIMEN", who: who.clone(), lines, keys: "Esc back" }
 }

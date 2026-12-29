@@ -52,7 +52,7 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
     for i in 0..bosses.len() {
         let b = bosses[i].clone()
         if bl00dtype.boss.wins(c.fights, b.slug) > 0 { continue }
-        waiting = if bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights) { "${b.short} is waiting" } else { "${b.short} opens at ${b.bpm - bl00dtype.boss.REACH_BPM} BPM" }
+        waiting = if bl00dtype.boss.is_open(bosses, b, c.profile.best_bpm, c.fights) { "${b.short} is waiting" } else { "${b.short} opens at ${b.bpm - bl00dtype.boss.REACH_BPM} BPM" }
         break
     }
     List {
@@ -91,8 +91,8 @@ pub fn bosses(c: bl00dtype.clinic.Clinic) -> List {
     for i in 0..all.len() {
         let b = all[i].clone()
         if b.slug == next.slug { row = i }
-        let is_open = bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights)
-        let note = if bl00dtype.boss.wins(c.fights, b.slug) > 0 { "beaten" } else if is_open { "waiting" } else { "opens at ${b.bpm - bl00dtype.boss.REACH_BPM}" }
+        let is_open = bl00dtype.boss.is_open(all, b, c.profile.best_bpm, c.fights)
+        let note = if bl00dtype.boss.wins(c.fights, b.slug) > 0 { "beaten" } else if is_open { "waiting" } else if bl00dtype.boss.blocker(all, b, c.fights) is .Some(first) { "after ${first.short}" } else { "opens at ${b.bpm - bl00dtype.boss.REACH_BPM}" }
         items.push(Item { label: "${if b.bpm < 100 { " " } else { "" }}${b.bpm}  ${b.short}", note, is_open, who: .Some(b.clone()) })
     }
     List { title: "BOSSES", items, row }

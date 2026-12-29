@@ -172,7 +172,8 @@ priv fn admit(args: Args) -> u8
         }
         if args.rival is .Some(name) {
             let .Some(found) = bl00dtype.boss.find(bl00dtype.cast.bosses(), name) else { return complain("no boss called \"$name\". Try --bosses") }
-            if !bl00dtype.boss.is_open(found, patient.best_bpm, fights) {
+            if !bl00dtype.boss.is_open(bl00dtype.cast.bosses(), found, patient.best_bpm, fights) {
+                if bl00dtype.boss.blocker(bl00dtype.cast.bosses(), found, fights) is .Some(first) { return complain("${found.name} will not see you until you beat ${first.name}") }
                 return complain("${found.name} will see you when your best is ${found.bpm - 10} BPM. It is ${patient.best_bpm}")
             }
             boss = .Some(found.slug.clone())
