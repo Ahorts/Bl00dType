@@ -1,8 +1,9 @@
 namespace bl00dtype.music
 
 priv fn every() -> Vec<Track> {
-    let all = [Track.Ward, Track.Rush].to_vec()
+    let all = [Track.Ward].to_vec()
     for b in bl00dtype.cast.bosses() { all.push(Track.boss(b.slug)) }
+    all.append_move(Track.for_typing())
     for n in 0..race_tunes().len() * 2 { all.push(.Race(n)) }
     all
 }
@@ -13,8 +14,8 @@ test "every boss has their own tune" {
         assert !slugs.contains(t.slug()) && (t is .Race(_) || !melodies.contains(tune_of(t).melody))
         slugs.push(t.slug()); melodies.push(tune_of(t).melody.clone())
     }
-    assert slugs.len() == 30 && slugs[2] == "boss-nick" && slugs[17] == "boss-donor"
-    assert Track.boss("nobody") == .Rush
+    assert slugs.len() == 38 && slugs[1] == "boss-nick" && slugs[16] == "boss-donor"
+    assert Track.boss("nobody") == .Rush(0)
 }
 
 test "every tune fills its bars, and only real notes" {
@@ -61,17 +62,27 @@ test "only whole bars are deep" {
         assert tune.deep.is_empty() || tune.deep.len() == tune.chords.split(" ").len()
     }
 }
-test "every rival has two tunes of their own, and the beds have six" {
+test "a race draws from its own tunes and those for any race, and never the last one again" {
+    assert Track.for_typing().len() == 3 && Track.for_beds().len() == 12
     for r in bl00dtype.rival.ALL {
-        assert Track.rival(r.slug(), 4) != Track.rival(r.slug(), 5) && Track.rival(r.slug(), 4) == Track.rival(r.slug(), 6)
-        assert Track.rival(r.slug(), 4).slug() == "race-${r.slug()}-1"
+        let tunes = Track.for_rival(r.slug())
+        assert tunes.len() == 8 && tunes[0].slug() == "race-${r.slug()}-1" && tunes[1].slug() == "race-${r.slug()}-2"
+        // Nobody else's.
+        for t in tunes { for other in bl00dtype.rival.ALL { assert other == r || !t.slug().contains(other.slug()) } }
     }
-    let heard: Vec<str> = []
-    for n in 0..6u64 { heard.push(Track.beds(n).slug()); assert Track.beds(n).slug() == Track.beds(n + 6).slug() }
-    for i in 0..6u64 { for j in i + 1..6 { assert heard[i] != heard[j] } }
+    for from in [Track.for_typing(), Track.for_beds(), Track.for_rival("ivy")] {
+        for last in from {
+            let heard: Vec<Track> = []
+            for roll in 0..from.len() * 2 { let t = Track.pick(from, .Some(last), roll); assert t != last; if !heard.contains(t) { heard.push(t) } }
+            // All the others can come up.
+            assert heard.len() == from.len() - 1
+        }
+        assert from.contains(Track.pick(from, .None, 12345)) && from.contains(Track.pick(from, .Some(.Ward), 7))
+    }
+    assert Track.pick([Track.Ward].to_vec(), .Some(.Ward), 3) == .Ward
 }
 test "each instrument can be sent home, and without any there is silence" {
-    let everyone = Track.beds(1).render(1, 1.0, Band {})
+    let everyone = Track.Race(7).render(1, 1.0, Band {})
     let names: Vec<str> = []
     for i in 0..INSTRUMENTS.len() {
         let b = Band {}
@@ -84,7 +95,7 @@ test "each instrument can be sent home, and without any there is silence" {
         names.push(INSTRUMENTS[i].clone())
     }
     assert Band.from_names(std.text.join(names, ",")) == Band {} && Band {}.names() == std.text.join(names, ",")
-    let nobody = Track.beds(1).render(1, 1.0, Band.from_names(""))
+    let nobody = Track.Race(7).render(1, 1.0, Band.from_names(""))
     assert nobody.len() == everyone.len()
     for i in HEADER..nobody.len() { assert nobody[i] == 128 }
 }

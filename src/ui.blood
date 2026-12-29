@@ -309,6 +309,8 @@ priv struct View {
     ground: Option<bl00dtype.theme.Ground>
     jukebox: bl00dtype.jukebox.Jukebox
     track: bl00dtype.music.Track = .Ward
+    /// The last tune that was typed to.
+    last: Option<bl00dtype.music.Track> = .None
     /// Whether the margin around the cells follows the heat too.
     tints_margin: bool
     can_scale: bool
@@ -867,9 +869,15 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
     let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), field: visit.field.clone(), name: name.clone(), rank: rank.clone(), lesson: visit.lesson }
     screen.run.limit_ns = visit.limit_ns
     screen.run.hands = hands
+    // Nobody can press a key at a chosen microsecond, so the clock is chance enough.
+    let roll = std.sys.Clock.now() / 1000
     v.track = if visit.race is .Some(race) {
-        if race.rival is .Some(r) { bl00dtype.music.Track.rival(r.slug(), case_number) } else { bl00dtype.music.Track.boss(race.who.slug) }
-    } else if visit.field is .Some(_) { bl00dtype.music.Track.beds(case_number) } else { .Rush }
+        if race.rival is .Some(r) { bl00dtype.music.Track.pick(bl00dtype.music.Track.for_rival(r.slug()), v.last, roll) } else { bl00dtype.music.Track.boss(race.who.slug) }
+    } else if visit.field is .Some(_) { bl00dtype.music.Track.pick(bl00dtype.music.Track.for_beds(), v.last, roll) }
+    // Starting again does not stop the song.
+    else if v.jukebox.playing is .Some(p) && p.0 is .Rush(n) { .Rush(n) }
+    else { bl00dtype.music.Track.pick(bl00dtype.music.Track.for_typing(), v.last, roll) }
+    v.last = .Some(v.track)
     defer { v.track = .Ward }
     let next = std.sys.Clock.now()
     let opened = next
