@@ -1,4 +1,4 @@
-"""Opens the live screen in a real terminal, presses a key, and leaves by Esc and y.
+"""Opens the live screen in a real terminal, goes through the menu, presses a key, and leaves.
 Usage: python tools/smoke.py PROGRAM. On Windows it needs pywinpty."""
 import os, re, sys, tempfile, time
 
@@ -41,13 +41,21 @@ def wait_for(what, done, seconds=20):
         if done(): print("ok:", what); return
     sys.exit(f"never happened: {what}\nThe last of the screen:\n{re.sub(chr(27) + '[^a-zA-Z]*[a-zA-Z]', ' ', seen)[-1500:]}")
 
+wait_for("the story", lambda: "only came in" in seen)
+write("\r")
+wait_for("the menu", lambda: "Take your pulse" in seen)
+write("\r")
 wait_for("the live screen", lambda: "Start typing" in seen)
 write("a")
 wait_for("a key is typed", lambda: "Bradycardia" in seen or "blood pressure" in seen or "Normal" in seen)
 write("\x1b")
-wait_for("Esc asks first", lambda: "medical advice" in seen)
+wait_for("Esc asks first", lambda: "Stop this test?" in seen)
 # The picture must keep moving with no keys down.
 before = len(seen)
 wait_for("the heart beats on its own", lambda: len(seen) > before + 500)
+write("y")
+time.sleep(1)
+write("q")
+wait_for("leaving asks too", lambda: "medical advice" in seen)
 write("y")
 wait_for("it leaves cleanly", lambda: exit_code() == 0)

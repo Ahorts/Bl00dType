@@ -148,7 +148,7 @@ test "a full dose is complete, and leaving asks" {
         s.run.press('b')
         assert drawn(s, 0, kit(.Nerd, .Full, false), 80, 24).buffer.plain().contains("Dose complete")
         s.is_leaving = true
-        assert drawn(s, 0, kit(.Nerd, .Full, false), 80, 24).buffer.plain().contains("y leave    n stay")
+        assert drawn(s, 0, kit(.Nerd, .Full, false), 80, 24).buffer.plain().contains("y stop    n go on")
     }
 }
 test "odd sizes never crash" {
@@ -208,8 +208,8 @@ test "the card shows every result, even on the smallest screen and with a long f
     for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
         for bpm in [0u64, 85, 1234] {
             let shown = card_drawn(card_of(bpm, batatui.repeat("fact ", 200)), kit(.Unicode, .Full, false), w, h).buffer.plain()
-            for part in ["CHECKUP RESULTS · CASE #0142", "Tab options", "SpO2", "88%", "Irregular beats", "Problem keys: R x3, space x2, E x1", "Arrhythmia detected",
-                "Flatlined, then resuscitated", "Chronic inflammation of the letter R", "Dr. B. Lood (not a doctor)", "Enter next", "q quit",
+            for part in ["CHECKUP RESULTS · CASE #0142", "o options", "SpO2", "88%", "Irregular beats", "Problem keys: R x3, space x2, E x1", "Arrhythmia detected",
+                "Flatlined, then resuscitated", "Chronic inflammation of the letter R", "Dr. B. Lood (not a doctor)", "Enter next", "q menu",
                 bl00dtype.verdict.diagnose(bpm).name, bl00dtype.verdict.diagnose(bpm).line, "╔", "╝"] { assert shown.contains(part) }
         }
     }
@@ -226,7 +226,6 @@ test "every built-in fact fits on the card at 80x24" {
 }
 test "the card respects ASCII, NO_COLOR and calm, at any size" {
     let c = card_of(150, "A fact.")
-    c.is_leaving = true
     assert is_ascii(card_drawn(c, kit(.Ascii, .Full, false), 80, 24).buffer.plain())
     for cell in card_drawn(c, kit(.Unicode, .None, false), 80, 24).buffer.cells {
         assert cell.style.fg is .Reset | .Inherit

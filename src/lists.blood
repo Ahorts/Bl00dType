@@ -1,0 +1,96 @@
+/// Lists to choose from and pages to read.
+namespace bl00dtype.draw
+
+/// The frame that menus and pages share: background, pulse and title. Returns the inks for accents,
+/// text and small print, or none if there is no room.
+priv fn draw_ward(mut f: batatui.Frame, k: Kit, m: bl00dtype.monitor.Monitor, title: str, now_ns: u64) -> Option<(batatui.Style, batatui.Style, batatui.Style)> {
+    let area = f.buffer.area
+    let heat = m.heat
+    let glow = if k.is_calm { 0.0 } else { m.glow(now_ns) }
+    let edge = k.rim(m, now_ns)
+    let accent = bold(k.ink(k.palette.accent, heat))
+    f.buffer.paint(area, batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(k.background(m, now_ns)) })
+    if area.w < MIN_COLS || area.h < MIN_ROWS {
+        f.buffer.label(area.row(area.h / 2), "The patient needs more room.", .Center, accent)
+        return .None
+    }
+    for side in [area.row(0), area.row(area.h - 1), area.column(0), area.column(area.w - 1)] {
+        f.buffer.paint(side, batatui.Style { bg: k.depth.ink(edge) })
+    }
+    f.render_widget(frame_block(k, heat, k.border(edge, k.palette.accent.at(heat), 0.5, glow)), area)
+    if !title.is_empty() { let _ = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " $title ", accent) }
+    .Some((accent, k.ink(k.palette.text, heat), k.ink(k.palette.untyped, heat)))
+}
+
+pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) {
+    let .Some(inks) = draw_ward(mut f, k, m, if l.is_home { "" } else { l.title }, now_ns) else { return }
+    let (accent, text, quiet) = inks
+    let area = f.buffer.area
+    let inside = area.inner(3, 1)
+    let foot = inside.row(inside.h - 1)
+    let top: u64 = 1
+    if l.is_home {
+        top = home_title(mut f, k, area, accent)
+        draw_ecg(mut f, k, batatui.rect(0, 0, area.w, area.h), m, k.background(m, now_ns), quiet)
+    }
+    let widest: u64 = 0
+    for item in l.items { widest = std.num.max(widest, item.label.len()) }
+    // The list scrolls to keep the picked line in view.
+    let room = batatui.min(l.items.len(), if l.is_home { area.h - 8 - top } else { foot.y - 1 - top })
+    let first = batatui.min(batatui.sub(l.row, room / 2), l.items.len() - room)
+    let has_faces = l.items[l.row].who.is_some() && area.w >= 78
+    let left = if l.is_home { inside.x + batatui.sub(inside.w, widest + 38) / 2 } else { inside.x }
+    let right = inside.right() - if has_faces { bl00dtype.cast.PIXELS + 2 } else { 0 }
+    for y in 0..room {
+        let i = first + y
+        let item = l.items[i].clone()
+        let is_picked = i == l.row
+        let line = batatui.rect(left, top + y, right - left, 1)
+        let ink = if is_picked { accent } else if item.is_open { text } else { quiet }
+        let _ = f.buffer.write(line, "${if is_picked { "> " } else { "  " }}${item.label}", ink)
+        let _ = f.buffer.write(batatui.rect(left + widest + 5, line.y, batatui.sub(right, left + widest + 5), 1), item.note, quiet)
+    }
+    if has_faces {
+        if l.items[l.row].who is .Some(who) {
+            portrait(mut f, k, batatui.rect(inside.right() - bl00dtype.cast.PIXELS, 3, bl00dtype.cast.PIXELS, ART_ROWS), who.portrait, m.heat, !l.items[l.row].is_open)
+        }
+    }
+    let _ = f.buffer.write(foot, if l.is_home { l.status } else { "Enter choose    Esc back" }, quiet)
+    if l.is_home && l.status.len() + 26 < foot.w { f.buffer.label(foot, "Arrows and Enter", .Right, quiet) }
+    if l.is_leaving { draw_box(mut f, k, m.heat, accent, LEAVING) }
+}
+
+/// The name of the place, large if there is room. Returns the row for what follows.
+priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: batatui.Style) -> u64 {
+    let art = bl00dtype.letters.title(bl00dtype.meta.TITLE) ?? []
+    if art.is_empty() || area.w < art[0].len() + 6 || area.h < 24 {
+        f.buffer.label(area.row(1), bl00dtype.meta.TITLE, .Center, accent)
+        return 3
+    }
+    let ink = if k.glyphs.set == .Ascii { "#" } else { "█" }
+    let x = (area.w - art[0].len()) / 2
+    for y in 0..art.len() { for i in 0..art[y].len() { if art[y].byte(i) == '#' { f.buffer.set(x + i, 2 + y, ink, accent) } } }
+    9
+}
+
+/// Text to read, wrapped to the window. Returns the furthest it can scroll.
+pub fn page(mut f: batatui.Frame, p: bl00dtype.ui.Page, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) -> u64 {
+    let .Some(inks) = draw_ward(mut f, k, m, p.title, now_ns) else { return 0 }
+    let (_, text, quiet) = inks
+    let area = f.buffer.area
+    let width = batatui.min(area.w - 8, 72)
+    let rows: Vec<str> = []
+    for line in p.lines {
+        // Lines that fit keep their own spacing.
+        if batatui.width(line) <= width { rows.push(line.clone()) } else { for row in bl00dtype.line.wrap(line, width).split("\n") { rows.push(row.clone()) } }
+    }
+    let room = area.h - 5
+    let most = batatui.sub(rows.len(), room)
+    let top = batatui.min(p.top, most)
+    let left = (area.w - width) / 2
+    for y in 0..batatui.min(room, rows.len()) { let _ = f.buffer.write(batatui.rect(left, 2 + y, width, 1), rows[top + y], text) }
+    let foot = batatui.rect(left, area.h - 2, width, 1)
+    let _ = f.buffer.write(foot, p.keys, quiet)
+    if most > 0 { f.buffer.label(foot, if top < most { "Down for more" } else { "The end" }, .Right, quiet) }
+    most
+}

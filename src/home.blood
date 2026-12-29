@@ -1,0 +1,119 @@
+/// The menu, the lists it opens, and pages to read.
+namespace bl00dtype.ui
+
+/// One line of a list.
+pub struct Item {
+    pub label: str
+    pub note: str = ""
+    /// Whether it can be chosen.
+    pub is_open: bool = true
+    /// Whose face to show beside the list.
+    pub who: Option<bl00dtype.cast.Character> = .None
+}
+
+pub struct List {
+    pub title: str
+    pub items: Vec<Item>
+    pub row: u64 = 0
+    /// A line at the bottom, such as the patient's rank.
+    pub status: str = ""
+    /// The main menu: the big title, a heartbeat, and a question before leaving.
+    pub is_home: bool = false
+    pub is_leaving: bool = false
+}
+
+pub fn List.handle(mut l: List, event: batatui.Event) -> Step {
+    let key = if event is .Key(k) { k.clone() } else { return .Stay }
+    if key == "\x03" { return .Leave }
+    if l.is_leaving { return answer(mut l.is_leaving, key) }
+    let n = l.items.len()
+    match key {
+        "\r" | "\n" | " " | "\x1b[C" | "l" => { if l.items[l.row].is_open { return .Next } }
+        "\x1b[A" | "k" => l.row = (l.row + n - 1) % n
+        "\x1b[B" | "j" | "\t" => l.row = (l.row + 1) % n
+        "\x1b" | "q" => { if !l.is_home { return .Back }; l.is_leaving = true }
+        _ => {}
+    }
+    .Stay
+}
+
+/// What the main menu leads to, in order.
+@derive(Copy, Eq, Show)
+pub enum Place { Test, Race, Boss, Story, Record, Options, Out }
+
+pub const PLACES: [Place; 7] = [Place.Test, Place.Race, Place.Boss, Place.Story, Place.Record, Place.Options, Place.Out]
+
+/// The main menu for this patient.
+pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
+    let bosses = bl00dtype.cast.bosses()
+    let beaten = c.profile.bosses_beaten
+    let waiting = "All ${bosses.len()} beaten"
+    for i in 0..bosses.len() {
+        let b = bosses[i].clone()
+        if bl00dtype.boss.wins(c.fights, b.slug) > 0 { continue }
+        waiting = if bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights) { "${b.name} is waiting" } else { "${b.name} opens at ${b.bpm - bl00dtype.boss.REACH_BPM} BPM" }
+        break
+    }
+    List {
+        title: bl00dtype.meta.TITLE
+        items: [
+            Item { label: "Take your pulse", note: c.orders.describe() }
+            Item { label: "Race a rival", note: rival.name() }
+            Item { label: "Fight a boss", note: move waiting }
+            Item { label: "The story so far", note: "$beaten of ${bosses.len()} beaten" }
+            Item { label: "Medical record" }
+            Item { label: "Doctor's orders", note: "words, time, numbers, bloody hands" }
+            Item { label: "Discharge yourself" }
+        ]
+        status: "${c.profile.title()}   ${c.profile.xp} XP   best ${c.profile.best_bpm} BPM"
+        is_home: true
+    }
+}
+
+pub fn rivals(last: bl00dtype.rival.Rival) -> List {
+    let items: Vec<Item> = []
+    let row: u64 = 0
+    for r in bl00dtype.rival.ALL {
+        if r == last { row = items.len() }
+        let who = bl00dtype.cast.rival(r.slug())
+        items.push(Item { label: r.name(), note: who.about.clone(), who: .Some(who.clone()) })
+    }
+    List { title: "RIVALS", items, row }
+}
+
+/// Every boss. The next one to beat is picked already.
+pub fn bosses(c: bl00dtype.clinic.Clinic) -> List {
+    let all = bl00dtype.cast.bosses()
+    let next = bl00dtype.boss.next(all, c.profile.best_bpm, c.fights)
+    let items: Vec<Item> = []
+    let row: u64 = 0
+    for i in 0..all.len() {
+        let b = all[i].clone()
+        if b.slug == next.slug { row = i }
+        let is_open = bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights)
+        let note = if bl00dtype.boss.wins(c.fights, b.slug) > 0 { "beaten" } else if is_open { "waiting" } else { "opens at ${b.bpm - bl00dtype.boss.REACH_BPM}" }
+        items.push(Item { label: "${if b.bpm < 100 { " " } else { "" }}${b.bpm}  ${b.name}", note, is_open, who: .Some(b.clone()) })
+    }
+    List { title: "BOSSES", items, row }
+}
+
+/// Something to read.
+pub struct Page {
+    pub title: str
+    pub lines: Vec<str>
+    pub keys: str = "Enter go on"
+    /// The first row on the screen.
+    pub top: u64 = 0
+}
+
+pub fn Page.handle(mut p: Page, event: batatui.Event) -> Step {
+    let key = if event is .Key(k) { k.clone() } else { return .Stay }
+    match key {
+        "\x03" => return .Leave
+        "\r" | "\n" | "\x1b" | "q" => return .Next
+        "\x1b[A" | "k" => p.top = batatui.sub(p.top, 1)
+        "\x1b[B" | "j" | " " => p.top += 1
+        _ => {}
+    }
+    .Stay
+}

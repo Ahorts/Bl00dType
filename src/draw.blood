@@ -122,15 +122,21 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
 
     let band = bl00dtype.verdict.diagnose(bpm)
     let foot = inside.row(area.h - 3)
-    if s.run.log.is_empty() {
-        f.buffer.label(foot, "Start typing. Tab for options.", .Left, quiet)
+    if s.is_restarting {
+        f.buffer.label(foot, "Enter to start again.", .Left, accent)
+    } else if s.run.log.is_empty() {
+        f.buffer.label(foot, "Start typing. Tab, Enter restarts.", .Left, quiet)
     } else {
         let used = f.buffer.write(foot, band.name, label)
         let _ = f.buffer.write(batatui.rect(foot.x + used, foot.y, batatui.sub(foot.w, used + 12), 1), ". ${band.line}", quiet)
     }
-    f.buffer.label(foot, "Esc to leave", .Right, quiet)
+    f.buffer.label(foot, "Esc menu", .Right, quiet)
     if s.run.is_flat { draw_box(mut f, k, heat, accent, ["Flatlined.", "Press any key to resuscitate."]) }
-    if s.is_leaving { draw_box(mut f, k, heat, accent, LEAVING) }
+    if s.run.is_lost {
+        let why = if s.run.hands == .Bloody { "Bloody hands: one wrong letter." } else { "Not sterile: one wrong word." }
+        draw_box(mut f, k, heat, accent, ["The patient did not make it.", why, "Enter again   r same text   Esc menu"])
+    }
+    if s.is_leaving { draw_box(mut f, k, heat, accent, ["Stop this test?", "It will not go on your record.", "y stop    n go on"]) }
 }
 
 const LEAVING: [str; 3] = ["Discharge yourself against", "medical advice?", "y leave    n stay"]
@@ -206,9 +212,8 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     let _ = f.buffer.write(inside.row(inside.h - 1), "+${card.xp} XP", label)
     f.buffer.label(inside.row(inside.h - 1), bl00dtype.meta.DOCTOR, .Right, quiet)
 
-    let keys = if card.has_copied { "Copied.  Enter next  r retry  Tab options  q quit" } else { "Enter next  r retry  s copy  Tab options  q quit" }
+    let keys = if card.has_copied { "Copied.  Enter next  r retry  o options  q menu" } else { "Enter next  r retry  s copy  o options  q menu" }
     f.buffer.label(batatui.rect(area.x, whole.bottom() - 1, area.w, 1), keys, .Center, quiet)
-    if card.is_leaving { draw_box(mut f, k, heat, accent, LEAVING) }
 }
 
 /// A key missed this often in one run is a condition.
@@ -297,7 +302,7 @@ priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, s: bl00dt
 /// The passage in big letters, as codes to send after the frame, and a name for where they are.
 /// Both empty when there are none: at size 1, or while a box covers the passage.
 pub fn big_letters(area: batatui.Rect, s: bl00dtype.ui.Screen, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) -> (str, str) {
-    if k.size == 1 || s.is_leaving || s.run.is_flat || area.w < MIN_COLS || area.h < MIN_ROWS { return ("", "") }
+    if k.size == 1 || s.is_leaving || s.run.is_flat || s.run.is_lost || area.w < MIN_COLS || area.h < MIN_ROWS { return ("", "") }
     let page = page_of(s.run, passage_room(area, 0), k.size)
     if page.lines.is_empty() { return ("", "") }
     let inks = k.inks(s, m.heat, k.background(m, now_ns))
@@ -348,6 +353,7 @@ pub fn menu(mut f: batatui.Frame, menu: bl00dtype.ui.Menu, m: bl00dtype.monitor.
             x += f.buffer.write(batatui.rect(x, line.y, batatui.sub(line.right(), x), 1), label, if i == picked { accent } else { quiet })
         }
     }
+    if menu.row == bl00dtype.ui.HANDS_ROW { f.buffer.label(inside.row(bl00dtype.ui.MENU_ROWS), menu.orders.hands.about(), .Center, text) }
     f.buffer.label(inside.row(bl00dtype.ui.MENU_ROWS + 1), "Arrows change  Enter start  Esc back", .Center, quiet)
 }
 
@@ -356,7 +362,7 @@ priv fn draw_drip(mut f: batatui.Frame, k: Kit, row: batatui.Rect, s: bl00dtype.
     let run = s.run
     // By the clock, the dose is time and the label counts down in whole seconds.
     let (done, total) = if run.limit_ns is .Some(limit) { (s.spent_ns / 1000000, limit / 1000000) } else { (run.typed.len(), run.passage.text.len()) }
-    let progress = if run.is_done() { "Dose complete" } else if run.limit_ns is .Some(_) { "${(total - done + 999) / 1000}s left" } else { "Dose ${done * 100 / total}%" }
+    let progress = if run.is_lost { "Dose spilled" } else if run.is_done() { "Dose complete" } else if run.limit_ns is .Some(_) { "${(total - done + 999) / 1000}s left" } else { "Dose ${done * 100 / total}%" }
     let used = f.buffer.write(row, "${k.glyphs.drip} ", accent)
     f.buffer.label(row, progress, .Right, if run.is_done() { accent } else { quiet })
     draw_bar(mut f, k, batatui.rect(row.x + used, row.y, row.w - used - 14, 1), done, total, accent, quiet)

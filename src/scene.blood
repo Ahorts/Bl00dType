@@ -33,6 +33,11 @@ pub fn rival_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
     }
 }
 
+/// How you came to meet a boss, before the first fight.
+pub fn chapter(who: bl00dtype.cast.Character, number: u64) -> Scene {
+    Scene { title: "CHAPTER $number", who: who.clone(), lines: [(who.story.clone(), .Plain)], keys: "Enter go on    Esc not now" }
+}
+
 /// Before a boss fight.
 pub fn boss_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
     let who = race.who

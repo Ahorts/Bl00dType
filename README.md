@@ -44,7 +44,7 @@ trembles.
     bl00dtype vs ivy --time 60                 race someone else, by the clock
     bl00dtype vs --replay                      the last race again
 
-Or press Tab before you type, or on the results, and choose there. Those choices are remembered.
+Or pick Doctor's orders in the menu. Those choices are remembered.
 Options on the command line are for one sitting, except the three below.
 
 | Option | Choices |
@@ -61,7 +61,7 @@ In other terminals, make everything bigger with the terminal's own zoom, often C
 | Esc | leave (asks first) | leave (asks first) |
 | Backspace | undo a letter | |
 | Ctrl+Backspace, Ctrl+W | undo a word | |
-| Tab | options, before the first key | options |
+| Tab, then Enter | start over with new words | next |
 | Enter, r, s, q | letters, mostly | next, retry, copy the report, quit |
 
 Ctrl+C is the emergency exit.
