@@ -141,3 +141,17 @@ priv fn heading(row: str) -> (str, str) {
     let gap = row.find("\t") ?? row.len()
     (row[2..gap].clone(), row[batatui.min(gap + 1, row.len())..].clone())
 }
+
+/// The admission form.
+pub fn form(mut f: batatui.Frame, form: bl00dtype.ui.Form, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) {
+    let .Some(inks) = draw_ward(mut f, k, m, "ADMISSION FORM", .Rain, batatui.sub(f.buffer.area.h, 1), now_ns) else { return }
+    let (accent, text, quiet) = inks
+    let inside = f.buffer.area.inner(3, 1)
+    let y: u64 = 1
+    for row in bl00dtype.line.wrap("Name, or whatever you answer to. It goes on your chart, your races and, if things go badly, the certificate.", batatui.min(inside.w, 72)).split("\n") { let _ = f.buffer.write(inside.row(y), row, text); y += 1 }
+    let line = inside.row(y + 1)
+    let used = f.buffer.write(line, "Name  ${form.text}", accent)
+    f.buffer.set(line.x + used, line.y, " ", accent.patch(batatui.mods(batatui.REVERSED)))
+    for x in 6..6 + bl00dtype.store.MAX_NAME { if x > used { f.buffer.set(line.x + x, line.y, "_", quiet) } }
+    let _ = f.buffer.write(inside.row(inside.h - 1), "Enter sign it", quiet)
+}

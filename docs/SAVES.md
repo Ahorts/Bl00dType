@@ -15,7 +15,7 @@ Everything a player earns is kept in plain text, so any later version can read i
 | `recent`, `last-race` | passages to skip, and the race `--replay` runs |
 
 They are in `~/.local/share/bl00dtype` (`XDG_DATA_HOME` is respected), or `%LOCALAPPDATA%\bl00dtype` on
-Windows. Settings are `key=value` in `~/.config/bl00dtype/config`.
+Windows. Settings, your name among them, are `key=value` in `~/.config/bl00dtype/config`.
 
 ## Rules for changing them
 

@@ -64,6 +64,24 @@ test "nobody sees flashing without a warning, and settings go round" {
     assert bl00dtype.store.Settings {}.effects is .None
     assert themes(0) == ["auto", "dark", "light", "terminal"] && themes(bl00dtype.rank.DRACULA).len() == 6
     assert after(themes(0), "terminal") == "auto" && after(themes(0), "auto") == "dark" && after(themes(0), "nocturne") == "auto"
-    let l = settings(bl00dtype.store.Settings {}, true, false, "no player found", 0)
-    assert l.items[0].note == "off" && !l.items[4].is_open && !l.items[1].is_open
+    let l = settings(bl00dtype.store.Settings {}, true, false, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "no player found", 0)
+    assert l.items[0].note == "not given" && l.items[1].note == "off" && !l.items[2].is_open && !l.items[3].is_open && !l.items[6].is_open
+}
+
+test "the admission form takes a name, and settles for less" {
+    let f = Form {}
+    assert f.answer() == "Patient Zero"
+    for key in ["A", "m", "=", "a", "x", "\x7f"] { assert f.handle(.Key(key.clone())) == .Stay }
+    assert f.text == "Ama" && f.answer() == "Ama"
+    for _ in 0..40 { let _ = f.handle(.Key("z")) }
+    assert f.text.len() == bl00dtype.store.MAX_NAME
+    assert f.handle(.Key("\r")) == .Next && f.handle(.Key("\x03")) == .Leave
+}
+test "left turns the volume down, and only on its own line" {
+    let s = bl00dtype.store.Settings { volume: 30 }
+    let l = settings(s, false, true, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "on", 3)
+    assert l.items[3].note.contains("30%") && l.items[3].is_open
+    assert l.handle(.Key("\x1b[D")) == .Less && l.handle(.Key("\x1b[C")) == .Next
+    l.row = 1
+    assert l.handle(.Key("\x1b[D")) != .Less
 }

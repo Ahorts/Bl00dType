@@ -140,7 +140,7 @@ priv fn admit(args: Args) -> u8
             glyphs: glyphs.glyphs()
             is_calm: true
         }
-        if args.profile { std.sys.Stdio.write_out(bl00dtype.record.profile(patient, races, fights, history.len(), kit))? }
+        if args.profile { std.sys.Stdio.write_out(bl00dtype.record.profile(settings.name, patient, races, fights, history.len(), kit))? }
         if args.league { std.sys.Stdio.write_out(bl00dtype.record.league(finishes, kit))? }
         if args.bloodwork { std.sys.Stdio.write_out(bl00dtype.record.bloodwork(bloodwork, kit))? }
         if args.history { std.sys.Stdio.write_out(bl00dtype.record.history(history, kit))? }
@@ -222,7 +222,7 @@ priv fn admit(args: Args) -> u8
     }
     if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) || args.size is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     let clinic = bl00dtype.clinic.Clinic {
-        packs, orders, rival, is_fighting, is_ward, finishes: move finishes, boss: move boss, no_quirks: args.no_quirks, fights: move fights, lessons: move lessons, bloodwork: move bloodwork, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
+        name: settings.name.clone(), packs, orders, rival, is_fighting, is_ward, finishes: move finishes, boss: move boss, no_quirks: args.no_quirks, fights: move fights, lessons: move lessons, bloodwork: move bloodwork, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
         if args.mode is .Some(_) { return complain("a race needs the live screen") }
