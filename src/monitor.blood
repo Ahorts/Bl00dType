@@ -4,14 +4,21 @@ namespace bl00dtype.monitor
 const FRAME_NS: u64 = 33000000
 /// Someone still finding the keys has a pulse too: the heart never beats slower than this.
 const RESTING_BPM: u64 = 40
-/// Heights on the ECG run from 0 to 3, and it rests on this one.
-pub const BASELINE: u8 = 1
+/// Heights on the ECG run from 0 to 15, and it rests on this one.
+pub const BASELINE: u8 = 4
+/// Three red flashes a second can trigger seizures, so full-screen flashes are at least this far
+/// apart, with room for a beat to land a frame early.
+const FLASH_GAP_NS: u64 = 360000000
+/// How tall each beat is next to its neighbours, repeating. No two hearts beat like a ruler.
+const VARIATION: [f64; 11] = [1.0, 0.7, 0.9, 0.5, 0.95, 0.62, 1.0, 0.78, 0.45, 0.88, 0.66]
 
 pub struct Monitor {
     /// Eases towards the real heat.
     pub heat: f64 = 0.0
     pub beats: u64 = 0
-    /// ECG heights, one a column, newest last. A byte a frame, so it is never trimmed.
+    /// The speed right now, which the heart follows. None: the same as the whole run's.
+    pub pace: Option<u64> = .None
+    /// ECG heights, one a frame, newest last. A byte a frame, so it is never trimmed.
     pub lead: Vec<u8> = []
     /// Extra heat on top of the speed, such as the worry of being behind.
     pub fever: f64 = 0.0
@@ -21,6 +28,9 @@ pub struct Monitor {
     priv beat_at: u64
     /// Whether the last beat may flash the whole screen.
     priv flashes: bool = false
+    priv flashed_at: u64 = 0
+    /// How strong the last beat was, 0 to 1.
+    priv strength: f64 = 0.0
     /// Columns since the last beat.
     priv trace: u64 = 0
 }
@@ -31,7 +41,8 @@ pub fn Monitor.new(now_ns: u64) -> Monitor {
 
 /// Brings the monitor up to `now_ns`, one column of ECG a frame.
 pub fn Monitor.advance(mut m: Monitor, now_ns: u64, bpm: u64) {
-    let pulse_bpm = std.num.max(bpm, RESTING_BPM)
+    let pace = m.pace ?? bpm
+    let pulse_bpm = std.num.max(pace, RESTING_BPM)
     let pulse_ns = (bl00dtype.heat.pulse_ms(pulse_bpm) ?? 1000) * 1000000
     // After a long stall, such as a suspended laptop, skip ahead instead of replaying it.
     if now_ns > m.frame_at + 60 * FRAME_NS { m.frame_at = now_ns - FRAME_NS; m.beat_at = m.frame_at }
@@ -45,16 +56,19 @@ pub fn Monitor.advance(mut m: Monitor, now_ns: u64, bpm: u64) {
             m.beat_at = std.num.max(m.beat_at + pulse_ns, m.frame_at - FRAME_NS)
             m.beats += 1
             m.trace = 0
-            m.flashes = bl00dtype.heat.flash_ms(pulse_bpm) == bl00dtype.heat.pulse_ms(pulse_bpm) || m.beats % 2 == 0
+            m.flashes = m.beat_at >= m.flashed_at + FLASH_GAP_NS
+            if m.flashes { m.flashed_at = m.beat_at }
+            m.strength = (0.2 + 0.8 * bl00dtype.heat.of_bpm(pace)) * VARIATION[m.beats % VARIATION.len()]
         }
-        m.lead.push(wave(m.trace))
+        m.lead.push(wave(m.trace, m.strength))
     }
 }
 
-/// The heartbeat's shape, by column: spike, dip, rest, a small second bump. It is shorter than
-/// the fastest pulse.
-pub fn wave(column: u64) -> u8 {
-    match column { 0 => 3, 1 => 0, 4 => 2, _ => BASELINE }
+/// The heartbeat's shape, by frame: a nick, the spike, a dip, then a low second bump. A strong beat is
+/// taller and dips deeper. It is shorter than the fastest pulse.
+pub fn wave(column: u64, strength: f64) -> u8 {
+    let rise: f64 = match column { 0 => -1.0, 1 => 2.0 + 9.0 * strength, 2 => -4.0 * strength, 5 | 7 => 1.0, 6 => 1.0 + 2.0 * strength, _ => 0.0 }
+    (BASELINE.to_f64() + rise + 0.5).to_u8()
 }
 
 /// How brightly the last beat still glows, 0 to 1.

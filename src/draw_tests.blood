@@ -165,14 +165,16 @@ test "odd sizes never crash" {
     }
 }
 test "the ECG trace joins up" {
-    assert trace_mark(1, 1, 1, false) == "─"
-    assert trace_mark(1, 1, 2, false) == ""
-    assert trace_mark(1, 3, 1, false) == "╯"
-    assert trace_mark(1, 3, 2, false) == "│"
-    assert trace_mark(1, 3, 3, false) == "╭"
-    assert trace_mark(3, 0, 3, false) == "╮"
-    assert trace_mark(3, 0, 0, false) == "╰"
-    assert trace_mark(0, 1, 1, true) == "/"
+    assert trace_mark(1, 1, 1) == "-"
+    assert trace_mark(1, 1, 2) == ""
+    assert trace_mark(0, 2, 1) == "|"
+    assert trace_mark(0, 1, 1) == "/"
+    assert trace_mark(3, 0, 0) == "\\"
+    // Level, a full rise and a full fall.
+    assert trace_dots([4, 4, 4], 1) == "⣀"
+    assert trace_dots([4, 4, 4], 0) == ""
+    assert trace_dots([0, 15, 0], 2) == "⣿"
+    assert trace_dots([0, 15, 15], 3) == "⡏"
 }
 test "blood runs further down the splash with time" {
     let k = kit(.Unicode, .Full, false)
@@ -387,9 +389,9 @@ test "a vampire flatlines for a second, then beats slowly" {
     assert !promoted(v, v - 1, k, 80, 24, FILL_MS + 900).buffer.plain().contains("night shift")
     assert promoted(v, v - 1, k, 80, 24, FILL_MS + 1000).buffer.plain().contains("You have joined the night shift.")
     let lead = promotion_lead(FILL_MS + 1000 + 3200, true)
-    assert lead.filter({ h => h == 3 }).len() == 3
+    assert lead.filter({ h => h == 15 }).len() == 3
     for h in lead[0..(FILL_MS + 900) / COLUMN_MS] { assert h == bl00dtype.monitor.BASELINE }
-    assert promotion_lead(9000, false).filter({ h => h == 3 }).len() == 1
+    assert promotion_lead(9000, false).filter({ h => h == 15 }).len() == 1
 }
 test "calm promotions do not flash" {
     let red = promoted(3, 2, kit(.Unicode, .Full, true), 80, 24, FILL_MS).buffer.cells[0].style.bg

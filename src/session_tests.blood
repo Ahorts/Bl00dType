@@ -188,3 +188,19 @@ test "a test by the clock ends on time and takes no more keys" {
         assert r.elapsed_ns() == 15 * SEC
     }
 }
+test "the pace is the last three seconds, right keys only" {
+    provide { std.sys.Clock.Test } {
+        let r = run_of(batatui.repeat("a", 200))
+        assert r.pace(0) == 0
+        r.press('a')
+        assert r.pace(r.elapsed_ns()) == 12
+        // Ten keys a second is 120 BPM.
+        for _ in 0..40u64 { std.sys.Clock.Test.advance(std.time.Duration { ns: 100000000 }); r.press('a') }
+        let fast = r.pace(r.elapsed_ns())
+        assert fast >= 120 && fast <= 124
+        for _ in 0..30u64 { std.sys.Clock.Test.advance(std.time.Duration { ns: 100000000 }); r.press('x') }
+        assert r.pace(r.elapsed_ns()) <= 4
+        std.sys.Clock.Test.advance(std.time.seconds(4))
+        assert r.pace(r.elapsed_ns()) == 0
+    }
+}

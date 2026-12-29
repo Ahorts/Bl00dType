@@ -11,9 +11,6 @@ pub struct Ramp { pub stops: [Rgb; 4] }
 /// The CRISIS banner and full-screen pulse show above this.
 const CRISIS: f64 = 0.75
 const FASTEST_PULSE_MS: u64 = 300
-/// Three red flashes a second can trigger seizures, so the whole screen flashes slower than that,
-/// with room for a beat to land a frame early.
-const FASTEST_FLASH_MS: u64 = 360
 
 pub fn of_bpm(bpm: u64) -> f64 { std.num.clamp((bpm.to_f64() - 30.0) / 120.0, 0.0, 1.0) }
 
@@ -26,11 +23,6 @@ pub fn ease(shown: f64, real: f64) -> f64 { shown + (real - shown) * 0.15 }
 pub fn pulse_ms(bpm: u64) -> Option<u64> {
     if bpm == 0 { return .None }
     .Some(std.num.max(FASTEST_PULSE_MS, 60000 / bpm))
-}
-
-/// Time between full-screen flashes: every beat, or every second beat when beats come too fast.
-pub fn flash_ms(bpm: u64) -> Option<u64> {
-    if pulse_ms(bpm) is .Some(ms) { .Some(if ms < FASTEST_FLASH_MS { ms * 2 } else { ms }) } else { .None }
 }
 
 /// `a` at 0, `b` at 1.
