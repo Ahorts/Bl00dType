@@ -1,0 +1,81 @@
+/// Line mode: read one whole line, time it, print the verdict. Needs no special terminal.
+namespace bl00dtype.line
+
+const WIDTH: u64 = 76
+
+/// Shows a passage, times one typed line and prints the checkup. None if nothing was typed.
+pub fn run(passage: bl00dtype.packs.Passage, case_number: u64, escalated: bool) -> Option<bl00dtype.session.Reading>
+    needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let title = "${bl00dtype.meta.TITLE} -- ${case_label(case_number)} - ${std.text.ascii_upper_str(passage.pack_name)}"
+    say("$title\n")?
+    if escalated { say("Escalating treatment.\n")? }
+    say("\nYou will type the passage as one line, then press Enter.\nThe clock starts when it appears. Press Enter when you are ready.\n")?
+    let input = std.bytes.Bytes.new()
+    let .Some(_) = read_line(mut input)? else { return .None }
+    say("\n${wrap(passage.text)}\n\n> ")?
+    let watch = bl00dtype.metrics.Stopwatch.new()
+    watch.start()
+    let .Some(typed) = read_line(mut input)? else { return .None }
+    watch.pause()
+    if typed.is_empty() { return .None }
+    let tally = bl00dtype.session.score_line(passage.text, typed)
+    let reading = bl00dtype.session.Reading {
+        case_number
+        time: std.sys.Clock.wall().ns / 1000000000
+        passage: passage.id.clone()
+        difficulty: passage.difficulty
+        bpm: bl00dtype.metrics.bpm(tally.correct, watch.elapsed_ns())
+        spo2: bl00dtype.metrics.spo2(tally.correct + tally.mistakes, tally.mistakes)
+        mistakes: tally.mistakes
+    }
+    say(checkup(reading))?
+    if !passage.facts.is_empty() { say("\n${wrap(passage.facts[case_number % passage.facts.len()])}\n")? }
+    .Some(reading)
+}
+
+/// "CASE #0142".
+pub fn case_label(case_number: u64) -> str {
+    let digits = "$case_number"
+    "CASE #${batatui.repeat("0", batatui.sub(4, digits.len()))}$digits"
+}
+
+pub fn checkup(r: bl00dtype.session.Reading) -> str {
+    let band = bl00dtype.verdict.diagnose(r.bpm)
+    let out = "\nCHECKUP RESULTS\n  BPM              ${r.bpm}\n  SpO2             ${r.spo2}%\n  Irregular beats  ${r.mistakes}\n"
+    out.push("  Diagnosis        ${band.name}\n")
+    if bl00dtype.verdict.has_arrhythmia(r.spo2) { out.push("  Arrhythmia detected\n") }
+    out.push("\n${band.line}\n")
+    out
+}
+
+/// Breaks text at spaces to fit the screen.
+pub fn wrap(text: str) -> str {
+    let out = ""
+    let used: u64 = 0
+    for word in text.split(" ") {
+        if used > 0 && used + 1 + word.len() > WIDTH { out.push("\n"); used = 0 }
+        if used > 0 { out.push(" "); used += 1 }
+        out.push(word)
+        used += word.len()
+    }
+    out
+}
+
+priv fn say(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(text)? }
+
+/// The next line without its ending, or none at the end of input. `pending` keeps what was read
+/// past the line. A line that is not text reads as empty.
+priv fn read_line(mut pending: std.bytes.Bytes) -> Option<str> needs { std.sys.Stdio } fails { std.sys.IoError } {
+    loop {
+        for i in 0..pending.len() {
+            if pending.view_of()[i] == 10 {
+                let line = std.text.from_utf8_slice(pending.view_of()[0..i]) ?? ""
+                let rest = pending.view_of()[i + 1..].to_vec()
+                pending.clear()
+                pending.push_bytes(rest)
+                return .Some(line.trim().clone())
+            }
+        }
+        if std.sys.Stdio.read_in(mut pending)? == 0 { return .None }
+    }
+}

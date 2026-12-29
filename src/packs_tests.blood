@@ -1,0 +1,78 @@
+namespace bl00dtype.packs
+
+const SAMPLE: str = "@pack Test Ward\n@difficulty 2\n# a comment\n\nFirst line\nwraps here.\n> One fact.\n> Two facts.\n\nSecond passage.\r\n"
+
+priv fn problem(source: str) -> str {
+    match try parse("x", source) { .Ok(_) => "", .Err(e) => "${e.line}: ${e.problem}" }
+}
+
+test "a pack parses into joined passages with their facts" {
+    let pack = parse("test-ward", SAMPLE)?
+    assert pack.name == "Test Ward"
+    assert pack.difficulty == 2
+    assert pack.passages.len() == 2
+    assert pack.passages[0].text == "First line wraps here."
+    assert pack.passages[0].facts.len() == 2
+    assert pack.passages[0].facts[1] == "Two facts."
+    assert pack.passages[1].text == "Second passage."
+    assert pack.passages[1].id == "test-ward/2"
+    assert pack.passages[1].facts.is_empty()
+}
+test "broken packs say which line is wrong" {
+    assert problem("") == "1: no passages"
+    assert problem("Hello") == "1: @pack and @difficulty must come before the first passage"
+    assert problem("@pack A\n@difficulty 4") == "2: difficulty must be 1, 2 or 3"
+    assert problem("@pack A\n@difficulty x") == "2: difficulty must be 1, 2 or 3"
+    assert problem("@pack A\n@difficulty 1\n> lost") == "3: a fact needs a passage above it"
+    assert problem("@pack A\n@colour red") == "2: unknown setting"
+    assert problem("@pack A\n@difficulty 1\ncaf\u{e9}") == "3: only plain keyboard characters can be typed"
+}
+test "built-in passages are 20 to 60 words with a fact each" {
+    let packs = built_in()?
+    assert packs.len() == 8
+    for pack in packs {
+        for passage in pack.passages {
+            let words = passage.text.split(" ").len()
+            assert words >= 20 && words <= 60
+            assert !passage.text.contains("  ")
+            assert !passage.facts.is_empty()
+        }
+    }
+}
+test "the embedded packs match packs/*.pack" {
+    provide { std.sys.Host } {
+        for source in built_in_sources() {
+            assert std.sys.Fs.read_text("packs/${source.0}.pack")? == source.1
+        }
+        let files: u64 = 0
+        for entry in std.sys.Fs.list("packs")? { if entry.name.ends_with(".pack") { files += 1 } }
+        assert files == built_in_sources().len()
+    }
+}
+test "packs are found by short or full name" {
+    let packs = built_in()?
+    assert find(packs, "night-shift") == Option.Some("night-shift")
+    assert find(packs, "NIGHT SHIFT") == Option.Some("night-shift")
+    assert find(packs, "nope") is .None
+}
+test "choosing skips recent passages and honours the filters" (seed: u64) {
+    let rng = std.rand.Rng { state: seed }
+    let packs = built_in()?
+    let recent: Vec<str> = ["triage/1", "vitals/1", "discharge/2", "blood-bank/1", "triage/2"]
+    for _ in 0..50 {
+        let .Some(any) = choose(packs, .None, .None, recent, mut rng) else { fail std.NotFound {} }
+        assert !recent.contains(any.id)
+        let .Some(hard) = choose(packs, .None, .Some(3), recent, mut rng) else { fail std.NotFound {} }
+        assert hard.id == "vitals/2"
+    }
+}
+test "a small pack gives back its oldest passage first" {
+    let rng = std.rand.Rng { state: 1 }
+    let packs = built_in()?
+    let recent: Vec<str> = ["triage/1", "triage/2"]
+    for _ in 0..20 {
+        let .Some(p) = choose(packs, .Some("triage"), .None, recent, mut rng) else { fail std.NotFound {} }
+        assert p.id == "triage/1"
+    }
+    assert choose(packs, .Some("triage"), .Some(3), recent, mut rng) is .None
+}

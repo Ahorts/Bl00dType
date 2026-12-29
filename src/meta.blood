@@ -1,0 +1,7 @@
+/// The program's names. Use these everywhere; only package.blood repeats them.
+namespace bl00dtype.meta
+
+pub const COMMAND: str = "bl00dtype"
+pub const VERSION: str = "0.1.0"
+/// The title on screens and headers.
+pub const TITLE: str = "BL00DTYPE"

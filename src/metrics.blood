@@ -31,6 +31,8 @@ pub struct Stopwatch {
     priv since: Option<u64> = .None
 }
 
+pub fn Stopwatch.new() -> Stopwatch { Stopwatch {} }
+
 pub fn Stopwatch.is_running(w: Stopwatch) -> bool { w.since.is_some() }
 
 /// Starts or resumes. Does nothing while running.

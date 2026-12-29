@@ -1,0 +1,54 @@
+namespace bl00dtype.line
+
+priv fn passage() -> bl00dtype.packs.Passage {
+    bl00dtype.packs.Passage { id: "t/1", pack_name: "Test Ward", difficulty: 2, text: "Check the pulse.", facts: ["A fact."] }
+}
+
+test "a typed line becomes a reading and a checkup" {
+    provide { std.sys.Stdio.Capture, std.sys.Clock.Test } {
+        std.sys.Clock.Test.set_step(std.time.seconds(4))
+        std.sys.Stdio.Capture.feed_text("\nCheck the pulse.\n")
+        let .Some(r) = run(passage(), 142, false)? else { fail std.NotFound {} }
+        assert r.case_number == 142
+        assert r.passage == "t/1"
+        assert r.bpm == 48
+        assert r.spo2 == 100
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("BL00DTYPE -- CASE #0142 - TEST WARD")
+        assert out.contains("Healthy. Boring, but healthy.")
+        assert out.contains("A fact.")
+        assert !out.contains("Escalating")
+        assert !out.contains("Arrhythmia")
+    }
+}
+test "an escalated passage says so" {
+    provide { std.sys.Stdio.Capture, std.sys.Clock.Fixed } {
+        let _ = run(passage(), 1, true)?
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Escalating treatment")
+    }
+}
+test "nothing typed, or input that ends early, is no reading" {
+    for input in ["", "\n", "\n\n", "\nhalf a li"] {
+        provide { std.sys.Stdio.Capture, std.sys.Clock.Fixed } {
+            std.sys.Stdio.Capture.feed_text(input)
+            assert run(passage(), 1, false)? is .None
+        }
+    }
+}
+test "case numbers pad to four digits" {
+    assert case_label(7) == "CASE #0007"
+    assert case_label(12345) == "CASE #12345"
+}
+test "low accuracy adds the arrhythmia note" {
+    let r = bl00dtype.session.Reading { case_number: 1, time: 0, passage: "t/1", difficulty: 1, bpm: 150, spo2: 89, mistakes: 20 }
+    assert checkup(r).contains("Arrhythmia detected")
+    assert checkup(r).contains("Call an ambulance. For the keyboard.")
+}
+test "every built-in passage wraps to fit 80 columns" {
+    for pack in bl00dtype.packs.built_in()? {
+        for p in pack.passages {
+            for row in wrap(p.text).split("\n") { assert row.len() <= WIDTH }
+            assert wrap(p.text).replace("\n", " ") == p.text
+        }
+    }
+}
