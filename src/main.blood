@@ -44,7 +44,9 @@ struct Args {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.os.Libc } {
+    provide { std.sys.Host, std.os.Libc, bl00dtype.console.Console } {
+        let before = bl00dtype.console.prepare()
+        defer { bl00dtype.console.restore(before) }
         cli.run_as<Args>(bl00dtype.meta.COMMAND, bl00dtype.meta.VERSION) { args =>
             try { admit(args)? } catch {
                 std.sys.IoError { path, .. } => complain("cannot read or write $path")
@@ -60,7 +62,7 @@ priv fn complain(problem: str) -> u8 needs { std.sys.Stdio } {
 }
 
 priv fn admit(args: Args) -> u8
-    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Tty, std.sys.Clock, std.sys.Random, std.sys.Process, std.os.Libc }
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Tty, std.sys.Clock, std.sys.Random, std.sys.Process, std.os.Libc, bl00dtype.console.Console }
     fails { std.sys.IoError, bl00dtype.packs.BadPack } {
     let packs = bl00dtype.packs.built_in()?
     let dir = bl00dtype.store.data_dir()

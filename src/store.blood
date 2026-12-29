@@ -8,6 +8,10 @@ pub fn data_dir() -> Option<str> needs { std.sys.Env } { folder("XDG_DATA_HOME",
 
 /// The program's folder inside an XDG base folder, or inside `usual` in the home folder.
 priv fn folder(variable: str, usual: str) -> Option<str> needs { std.sys.Env } {
+    if bl00dtype.console.is_windows() {
+        if std.sys.Env.var("LOCALAPPDATA") is .Some(base) { return .Some("$base/${bl00dtype.meta.COMMAND}") }
+        return .None
+    }
     if std.sys.Env.var(variable) is .Some(base) {
         // The XDG rules say to ignore a relative path.
         if base.starts_with("/") { return .Some("$base/${bl00dtype.meta.COMMAND}") }

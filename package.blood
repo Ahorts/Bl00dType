@@ -3,6 +3,11 @@ Package {
     version: "0.1.0"
     src: "src"
     entry: "bl00dtype.main"
-    ffi: Ffi {}
+    ffi: Ffi {
+        symbols: [
+            "GetStdHandle", "GetConsoleMode", "SetConsoleMode", "GetConsoleOutputCP", "SetConsoleOutputCP"
+            "WaitForSingleObject", "PeekConsoleInputW", "ReadConsoleInputW"
+        ]
+    }
     deps: [Dep { name: "batatui", allow_ffi: true }]
 }

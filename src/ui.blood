@@ -198,7 +198,7 @@ priv struct View {
 
 /// Opens the live screen and sees the patient until they leave. Returns the reports they copied.
 pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Visit, move options: Options) -> Vec<str>
-    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let copied: Vec<str> = []
     let fd = std.os.from_raw(0)
     defer { let _ = std.os.into_raw(move fd) }
@@ -270,7 +270,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
 
 /// The title, for a second or until a key.
 priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let opened = std.sys.Clock.now()
     loop {
         let shown = std.sys.Clock.now() - opened
@@ -286,7 +286,7 @@ priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
 
 /// The options menu. Next means start with the new choices, which are remembered.
 priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let menu = Menu { orders: clinic.orders, rival: clinic.rival, size: options.settings.size, can_scale: v.can_scale }
     loop {
         v.monitor.is_flat = false
@@ -316,7 +316,7 @@ priv enum Ending { Done(Card), Left, Asked }
 
 /// One passage, typed on the live screen.
 priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str) -> Ending
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
     let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), rank: rank.clone() }
@@ -370,7 +370,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
 
 /// A new rank, until a key.
 priv fn show_promotion(fd: std.os.Fd, mut v: View, p: bl00dtype.rank.Profile, before: u64) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let opened = std.sys.Clock.now()
     loop {
         let ms = if v.kit.is_calm { bl00dtype.draw.PROMOTED_MS } else { (std.sys.Clock.now() - opened) / 1000000 }
@@ -389,7 +389,7 @@ priv fn show_promotion(fd: std.os.Fd, mut v: View, p: bl00dtype.rank.Profile, be
 
 /// The results, until a key asks for something.
 priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     loop {
         let now = std.sys.Clock.now()
         v.monitor.advance(now, card.reading.bpm)
@@ -458,13 +458,13 @@ priv struct Answers {
 /// Asks for the text and background colours, and whether a double-size space moves the cursor two
 /// columns. The last question is one every terminal answers, so there is no wait on those that
 /// skip the others.
-priv fn ask_terminal() -> Answers needs { std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+priv fn ask_terminal() -> Answers needs { std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[H\x1b]66;s=2; \x07\x1b[6n\x1b[c")?
     let reply = std.bytes.Bytes.new()
     let until = std.sys.Clock.now() + 300000000
     loop {
         let left = batatui.sub(until, std.sys.Clock.now()) / 1000000
-        if left == 0 || std.os.term_poll(0, std.os.POLLIN, left.to_i32()) <= 0 { return Answers {} }
+        if left == 0 || bl00dtype.console.wait_for_input(left.to_i32()) <= 0 { return Answers {} }
         if std.sys.Stdio.read_in(mut reply)? == 0 { return Answers {} }
         let text = reply.to_str() ?? ""
         if text.contains("\x03") { return Answers { wants_out: true } }
@@ -476,8 +476,8 @@ priv fn ask_terminal() -> Answers needs { std.sys.Stdio, std.os.Libc, std.sys.Cl
 
 /// Waits up to `wait_ms` for input and decodes it. An empty list means the wait ran out.
 /// End of input reads as Ctrl-C, so a closed terminal ends the program.
-priv fn read_events(wait_ms: i32) -> Vec<batatui.Event> needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
-    let ready = std.os.term_poll(0, std.os.POLLIN, wait_ms)
+priv fn read_events(wait_ms: i32) -> Vec<batatui.Event> needs { std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    let ready = bl00dtype.console.wait_for_input(wait_ms)
     if ready == 0 || ready == -std.os.EINTR { return [] }
     if ready < 0 { return [.Key("\x03")] }
     let bytes = std.bytes.Bytes.new()
@@ -487,7 +487,7 @@ priv fn read_events(wait_ms: i32) -> Vec<batatui.Event> needs { std.sys.Stdio, s
         let text = bytes.to_str() ?? ""
         let partial = text.is_empty() || text.ends_with("\x1b") || text.ends_with("\x1b[") || text.ends_with("\x1bO")
             || (text.contains("\x1b[200~") && !text.contains("\x1b[201~"))
-        if !partial || std.os.term_poll(0, std.os.POLLIN, 25) <= 0 {
+        if !partial || bl00dtype.console.wait_for_input(25) <= 0 {
             // A late answer from a slow terminal is not typing.
             if text.contains("\x1b]") || text.contains("\x1b[?") { return [] }
             return batatui.decode_events(text)
