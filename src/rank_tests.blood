@@ -100,3 +100,11 @@ test "progress runs from this rank to the next" {
     p.xp = 9000
     assert p.progress() == (200, 200)
 }
+test "a promotion lists what it brings" {
+    let p = patient(2000)
+    p.rank = 4
+    assert p.gains(3) == ["People roll up their sleeves for you."]
+    assert p.gains(0).len() == 3
+    p.rank = VAMPIRE
+    assert p.gains(VAMPIRE) == ["Another century on the night shift."]
+}

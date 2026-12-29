@@ -131,6 +131,13 @@ pub fn Profile.progress(p: Profile) -> (u64, u64) {
     (std.num.min(p.xp - std.num.min(from, p.xp), total), total)
 }
 
+/// What each rank gained since `before` brings, at most the last three.
+pub fn Profile.gains(p: Profile, before: u64) -> Vec<str> {
+    if p.rank == before { return ["Another century on the night shift."] }
+    let steps = ladder()
+    [steps[i].unlocks.clone() for i in std.num.max(before + 1, batatui.sub(p.rank, 2))..p.rank + 1]
+}
+
 /// Which vampire: 1, 2 and so on.
 priv fn Profile.level(p: Profile) -> u64 { std.num.max(p.xp / VAMPIRE_XP, 1) }
 

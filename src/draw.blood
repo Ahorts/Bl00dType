@@ -79,7 +79,11 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     let border = batatui.fg(k.depth.ink(bl00dtype.heat.mix(edge, accent_color, 0.5 + glow * 0.5)))
     f.render_widget(frame_block(k, heat, border), area)
     let rule = batatui.repeat(k.glyphs.rule, 2)
-    let _ = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " ${bl00dtype.meta.TITLE} $rule ${bl00dtype.line.case_label(s.case_number)} ${k.glyphs.dot} ${std.text.ascii_upper_str(s.run.passage.pack_name)} ", label)
+    let used = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " ${bl00dtype.meta.TITLE} $rule ${bl00dtype.line.case_label(s.case_number)} ${k.glyphs.dot} ${std.text.ascii_upper_str(s.run.passage.pack_name)} ", label)
+    // The rank goes in the other corner, if there is room.
+    if !s.rank.is_empty() && used + s.rank.len() + 8 <= area.w {
+        f.buffer.label(batatui.rect(2, 0, area.w - 4, 1), " ${std.text.ascii_upper_str(s.rank)} ", .Right, label)
+    }
 
     let inside = area.inner(3, 1)
     let spo2 = bl00dtype.metrics.spo2(s.run.presses, s.run.mistakes)
@@ -174,6 +178,7 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
         f.buffer.label(table.row(y), cells[y].1, .Right, label)
     }
     for y in 0..lines.len() { let _ = f.buffer.write(inside.row(y + 5), lines[y].content, lines[y].style) }
+    let _ = f.buffer.write(inside.row(inside.h - 1), "+${card.xp} XP", label)
     f.buffer.label(inside.row(inside.h - 1), bl00dtype.meta.DOCTOR, .Right, quiet)
 
     let keys = if card.has_copied { "Copied.  Enter next  r retry  Tab options  q quit" } else { "Enter next  r retry  s copy  Tab options  q quit" }
@@ -441,6 +446,65 @@ pub fn splash(mut f: batatui.Frame, k: Kit, ms: u64) {
         }
     }
     f.buffer.label(batatui.rect(area.x, art.y + 10, area.w, 1), bl00dtype.meta.TAGLINE, .Center, quiet)
+}
+
+/// How long the red takes to fill the screen, and when all of a promotion has been seen.
+pub const FILL_MS: u64 = 700
+pub const PROMOTED_MS: u64 = 2400
+const COLUMN_MS: u64 = 33
+
+/// The ECG during a promotion: level until the screen is full, then one beat. A new vampire's stays
+/// level for a second more, and then beats slowly for good.
+priv fn promotion_lead(ms: u64, is_vampire: bool) -> Vec<u8> {
+    let first = if is_vampire { FILL_MS + 1000 } else { FILL_MS }
+    let lead: Vec<u8> = []
+    for column in 0..ms / COLUMN_MS + 1 {
+        let at = column * COLUMN_MS
+        if at < first { lead.push(bl00dtype.monitor.BASELINE); continue }
+        let since = if is_vampire { (at - first) % 1500 } else { at - first }
+        lead.push(bl00dtype.monitor.wave(since / COLUMN_MS))
+    }
+    lead
+}
+
+/// A promotion: red fills the screen from the bottom, then the new rank and what it brings.
+pub fn promotion(mut f: batatui.Frame, p: bl00dtype.rank.Profile, before: u64, k: Kit, ms: u64) {
+    let area = f.buffer.area
+    let title = p.title()
+    let is_vampire = p.rank == bl00dtype.rank.VAMPIRE && before < p.rank
+    let filled = batatui.min(ms * area.h / FILL_MS, area.h)
+    let beat = FILL_MS + if is_vampire { 1000 } else { 0 }
+    let glow = if k.is_calm || ms < beat { 0.0 } else { bl00dtype.heat.glow(ms - beat) }
+    let red = bl00dtype.heat.mix(k.palette.background.at(1.0), k.palette.accent.at(1.0), FLASH * glow)
+    f.buffer.paint(area, batatui.Style { fg: k.depth.ink(k.palette.text.at(1.0)), bg: k.depth.ink(k.palette.background.at(0.0)) })
+    f.buffer.paint(batatui.rect(area.x, area.bottom() - filled, area.w, filled), batatui.Style { bg: k.depth.ink(red) })
+    if ms < FILL_MS { return }
+    let accent = bold(k.ink(k.palette.text, 1.0))
+    let quiet = k.ink(k.palette.untyped, 1.0)
+    let small: Vec<str> = [std.text.ascii_upper_str(title)]
+    let art = bl00dtype.letters.banner(title) ?? small.clone()
+    let widest: u64 = 0
+    for row in art { widest = std.num.max(widest, row.len()) }
+    let gains = p.gains(before)
+    // The ECG, and a line for vampires above it.
+    let strip = if area.h < 14 { 0u64 } else if is_vampire { 8 } else { 7 }
+    if widest + 4 > area.w || art.len() + gains.len() + 3 + strip > area.h { art = move small }
+    let top = batatui.sub(area.h - strip, art.len() + gains.len() + 3) / 2
+    f.buffer.label(area.row(top), "PROMOTED", .Center, accent)
+    let ink = if k.glyphs.set == .Ascii { "#" } else { "█" }
+    for y in 0..art.len() {
+        if art.len() == 1 { f.buffer.label(area.row(top + 2), art[0], .Center, accent); break }
+        let x = area.x + (area.w - art[y].len()) / 2
+        for i in 0..art[y].len() { if art[y].byte(i) == '#' { f.buffer.set(x + i, top + 2 + y, ink, accent) } }
+    }
+    for y in 0..gains.len() { f.buffer.label(area.row(top + art.len() + 3 + y), gains[y], .Center, quiet) }
+    if strip == 0 { return }
+    if is_vampire && ms >= beat { f.buffer.label(area.row(area.h - 8), "You have joined the night shift.", .Center, accent) }
+    let m = bl00dtype.monitor.Monitor.new(0)
+    m.heat = 1.0
+    m.lead = promotion_lead(ms, is_vampire)
+    draw_ecg(mut f, k, area, m, red, quiet)
+    f.buffer.label(area.row(area.h - 1), "Press any key.", .Center, quiet)
 }
 
 /// Splits text into rows of at most `width`, as start and end positions. A row keeps the space

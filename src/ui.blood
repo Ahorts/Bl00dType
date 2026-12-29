@@ -15,6 +15,8 @@ pub struct Screen {
     /// Time typed so far, as of this frame.
     pub spent_ns: u64 = 0
     pub race: Option<bl00dtype.rival.Race> = .None
+    /// The patient's rank, for the header. Empty before the first promotion.
+    pub rank: str = ""
 }
 
 /// Letters the rival has typed, and how many you lead by, or are behind if negative. Only your
@@ -74,6 +76,8 @@ pub struct Card {
     pub problem_keys: Vec<(u8, u64)>
     /// How the race went, in words, and whether you won it.
     pub race: Option<(str, bool)> = .None
+    /// XP earned.
+    pub xp: u64 = 0
     pub is_leaving: bool = false
     pub has_copied: bool = false
 }
@@ -223,7 +227,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
     if show_splash(fd, mut view)? == .Leave { return copied }
     let visit = move first
     loop {
-        let card = match see(fd, mut view, visit)? {
+        let card = match see(fd, mut view, visit, if clinic.profile.rank == 0 { "" } else { clinic.profile.title() })? {
             .Done(c) => c.clone()
             .Left => return copied
             .Asked => {
@@ -236,6 +240,12 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
             }
         }
         clinic.file(card.reading, visit)?
+        let before = clinic.profile.rank
+        let award = clinic.reward(card.reading, visit)?
+        card.xp = award.xp
+        if award.is_promoted {
+            if show_promotion(fd, mut view, clinic.profile, before)? == .Leave { return copied }
+        }
         loop {
             match show_card(fd, mut view, mut card)? {
                 .Copy => {
@@ -304,11 +314,11 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
 priv enum Ending { Done(Card), Left, Asked }
 
 /// One passage, typed on the live screen.
-priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit) -> Ending
+priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str) -> Ending
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
-    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone() }
+    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), rank: rank.clone() }
     screen.run.limit_ns = visit.limit_ns
     let next = std.sys.Clock.now()
     let done_at: Option<u64> = .None
@@ -352,6 +362,25 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit) -> Ending
             next = 0
         }
         if done_at is .None && screen.run.is_done() { done_at = .Some(std.sys.Clock.now()) }
+    }
+}
+
+/// A new rank, until a key.
+priv fn show_promotion(fd: std.os.Fd, mut v: View, p: bl00dtype.rank.Profile, before: u64) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    let opened = std.sys.Clock.now()
+    loop {
+        let ms = if v.kit.is_calm { bl00dtype.draw.PROMOTED_MS } else { (std.sys.Clock.now() - opened) / 1000000 }
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.promotion(mut f, p, before, v.kit, ms)
+        v.present(move f, v.kit.palette.background.at(if ms >= bl00dtype.draw.FILL_MS { 1.0 } else { 0.0 }))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            if event is .Key(key) {
+                if key == "\x03" { return .Leave }
+                // Someone still typing should not miss it.
+                if ms >= bl00dtype.draw.PROMOTED_MS || key == "\r" || key == "\x1b" { return .Next }
+            }
+        }
     }
 }
 

@@ -344,3 +344,68 @@ test "every rival fits the smallest screen, and the card tells how it went" {
         }
     }
 }
+
+priv fn promoted(rank: u64, before: u64, k: Kit, w: u64, h: u64, ms: u64) -> batatui.Frame {
+    let f = frame(w, h)
+    promotion(mut f, bl00dtype.rank.Profile { xp: 30000, rank }, before, k, ms)
+    f
+}
+test "red fills the screen from the bottom, then the rank shows" {
+    let k = kit(.Unicode, .Full, false)
+    let half = promoted(3, 2, k, 80, 24, FILL_MS / 2).buffer
+    assert half.cells[half.index(0, 0)].style.bg == full_color(k.palette.background.at(0.0))
+    assert half.cells[half.index(0, 23)].style.bg == full_color(k.palette.background.at(1.0))
+    assert !half.plain().contains("PROMOTED")
+    let full = promoted(3, 2, k, 80, 24, PROMOTED_MS).buffer.plain()
+    for part in ["PROMOTED", "█", "Your donor card.", "Press any key."] { assert full.contains(part) }
+    assert !full.contains("night shift")
+}
+test "every rank fits every size, in ASCII too" {
+    for rank in 1..bl00dtype.rank.VAMPIRE + 1 {
+        for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (300, 90), (0, 0), (1, 1), (20, 5)] {
+            for ms in [0u64, 350, 700, 5000] {
+                let shown = promoted(rank, 0, kit(.Ascii, .None, false), w, h, ms).buffer.plain()
+                assert is_ascii(shown)
+                if ms >= 700 && w >= MIN_COLS && h >= MIN_ROWS {
+                    assert shown.contains("PROMOTED")
+                    assert shown.contains(bl00dtype.rank.ladder()[rank].unlocks)
+                }
+            }
+        }
+    }
+}
+test "every rank is in block letters at 80x24" {
+    for rank in 1..bl00dtype.rank.VAMPIRE + 1 {
+        for before in [0u64, rank - 1] {
+            assert promoted(rank, before, kit(.Unicode, .Full, false), 80, 24, 5000).buffer.plain().contains("██")
+        }
+    }
+}
+test "a vampire flatlines for a second, then beats slowly" {
+    let v = bl00dtype.rank.VAMPIRE
+    let k = kit(.Unicode, .Full, false)
+    assert !promoted(v, v - 1, k, 80, 24, FILL_MS + 900).buffer.plain().contains("night shift")
+    assert promoted(v, v - 1, k, 80, 24, FILL_MS + 1000).buffer.plain().contains("You have joined the night shift.")
+    let lead = promotion_lead(FILL_MS + 1000 + 3200, true)
+    assert lead.filter({ h => h == 3 }).len() == 3
+    for h in lead[0..(FILL_MS + 900) / COLUMN_MS] { assert h == bl00dtype.monitor.BASELINE }
+    assert promotion_lead(9000, false).filter({ h => h == 3 }).len() == 1
+}
+test "calm promotions do not flash" {
+    let red = promoted(3, 2, kit(.Unicode, .Full, true), 80, 24, FILL_MS).buffer.cells[0].style.bg
+    assert red == full_color(bl00dtype.theme.dark().background.at(1.0))
+    assert promoted(3, 2, kit(.Unicode, .Full, false), 80, 24, FILL_MS).buffer.cells[0].style.bg != red
+}
+test "the header shows the rank where it fits, and the card the XP" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("abc")
+        s.rank = "Haematologist"
+        assert drawn(s, 0, kit(.Unicode, .Full, false), 80, 24).buffer.plain().contains(" HAEMATOLOGIST ")
+        let tight = drawn(s, 0, kit(.Unicode, .Full, false), MIN_COLS, MIN_ROWS).buffer.plain()
+        assert tight.contains("CASE #0142 · TEST WARD") && !tight.contains("HAEM")
+        let c = card_of(150, "A fact.")
+        c.xp = 1234
+        let card = card_drawn(c, kit(.Unicode, .Full, false), MIN_COLS, MIN_ROWS).buffer.plain()
+        assert card.contains("+1234 XP") && card.contains("Dr. B. Lood")
+    }
+}
