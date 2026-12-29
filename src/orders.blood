@@ -4,6 +4,31 @@ namespace bl00dtype.orders
 @derive(Copy, Eq, Show)
 pub enum Kind { Passages, Words, Time }
 
+/// What a mistake costs.
+@derive(Copy, Eq, Show)
+pub enum Hands {
+    /// Nothing but accuracy.
+    Steady
+    /// A word sent off with a mistake in it ends the test.
+    Sterile
+    /// Any wrong letter ends the test.
+    Bloody
+}
+
+pub fn Hands.name(h: Hands) -> str { match h { .Steady => "steady", .Sterile => "sterile", .Bloody => "bloody" } }
+
+pub fn Hands.from_name(name: str) -> Option<Hands> {
+    match name { "steady" => .Some(.Steady), "sterile" => .Some(.Sterile), "bloody" => .Some(.Bloody), _ => .None }
+}
+
+pub fn Hands.about(h: Hands) -> str {
+    match h {
+        .Steady => "Mistakes only cost you SpO2."
+        .Sterile => "One wrong word and it is over."
+        .Bloody => "One wrong letter and it is over."
+    }
+}
+
 @derive(Copy, Eq, Show)
 pub struct Orders {
     pub kind: Kind = .Passages
@@ -12,6 +37,7 @@ pub struct Orders {
     /// Only for random words: passages come with their own.
     pub punctuation: bool = false
     pub numbers: bool = false
+    pub hands: Hands = .Steady
 }
 
 pub const MAX_WORDS: u64 = 500
@@ -28,6 +54,12 @@ pub fn Kind.from_name(name: str) -> Option<Kind> {
 /// Everyday words, and a few from the ward.
 const COMMON: str = "the be of and a to in he have it that for they with as not on she at by this we you do but from or which one would all will there say who make when can more if no man out other so what time up go about than into could state only new year some take come these know see use get like then first any work now may such give over think most even find day also after way many must look before great back through long where much should well people down own just because good each those feel seem how high too place little world very still hand old life tell write become here show house both between need mean call under last right move thing school never same another begin while number part turn real leave might want point form off child few small since against ask late home interest large person end open public follow during present without again hold around possible head word problem however lead system set order eye plan run keep face fact group play stand early course change help line"
 const WARD: str = "blood pulse nurse ward vein heart doctor bandage needle plasma ache bruise clinic cough drip fever gauze iron kidney lungs plaster pill scrubs sneeze stitch syringe tonic vital wound biscuit kettle slippers"
+
+/// In a few words, for the menu.
+pub fn Orders.describe(o: Orders) -> str {
+    let what = match o.kind { .Passages => "passages", .Words => "${o.words} words", .Time => "${o.seconds} seconds" }
+    if o.hands == .Steady { what } else { "$what, ${o.hands.name()} hands" }
+}
 
 /// Random words as a passage to type.
 pub fn Orders.prescribe(o: Orders, mut rng: std.rand.Rng) -> bl00dtype.packs.Passage {

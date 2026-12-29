@@ -57,6 +57,9 @@ pub struct Run {
     /// For a test by the clock: when it ends. The run is over once `check` or a key finds it has.
     pub limit_ns: Option<u64> = .None
     pub is_over: bool = false
+    /// What a mistake costs, and whether one has ended the run.
+    pub hands: bl00dtype.orders.Hands = .Steady
+    pub is_lost: bool = false
     /// No key for too long: the clock is stopped until the next one.
     pub is_flat: bool = false
     /// It happened at least once in this run.
@@ -69,7 +72,7 @@ pub fn Run.new(move passage: bl00dtype.packs.Passage) -> Run {
     Run { passage, watch: bl00dtype.metrics.Stopwatch.new() }
 }
 
-pub fn Run.is_done(r: Run) -> bool { r.is_over || r.typed.len() >= r.passage.text.len() }
+pub fn Run.is_done(r: Run) -> bool { r.is_over || r.is_lost || r.typed.len() >= r.passage.text.len() }
 
 /// Whether the character at `i`, already typed, is right.
 pub fn Run.is_right(r: Run, i: u64) -> bool { r.typed[i] == r.passage.text.byte(i) }
@@ -92,6 +95,12 @@ pub fn Run.press(mut r: Run, key: u8) needs { std.sys.Clock } {
     r.presses += 1
     if key != expected { r.mistakes += 1 }
     r.typed.push(key)
+    r.is_lost = match r.hands {
+        .Steady => false
+        // The space, or the last letter, sends the word off.
+        .Sterile => (key == ' ' || r.is_done()) && r.correct() < r.typed.len()
+        .Bloody => key != expected
+    }
     if r.is_done() { r.watch.pause() }
 }
 
