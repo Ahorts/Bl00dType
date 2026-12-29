@@ -14,6 +14,20 @@ pub fn title(text: str) -> Option<Vec<str>> {
             "T" => ["######", "  ##  ", "  ##  ", "  ##  ", "  ##  "]
             "Y" => ["##  ##", "##  ##", " #### ", "  ##  ", "  ##  "]
             "0" => [" #### ", "##  ##", "##  ##", "##  ##", " #### "]
+            "A" => [" #### ", "##  ##", "######", "##  ##", "##  ##"]
+            "C" => [" #####", "##    ", "##    ", "##    ", " #####"]
+            "G" => [" #####", "##    ", "## ###", "##  ##", " #####"]
+            "H" => ["##  ##", "##  ##", "######", "##  ##", "##  ##"]
+            "I" => ["######", "  ##  ", "  ##  ", "  ##  ", "######"]
+            "M" => ["##  ##", "######", "######", "##  ##", "##  ##"]
+            "N" => ["##  ##", "### ##", "######", "## ###", "##  ##"]
+            "O" => [" #### ", "##  ##", "##  ##", "##  ##", " #### "]
+            "R" => ["##### ", "##  ##", "##### ", "## ## ", "##  ##"]
+            "S" => [" #####", "##    ", " #### ", "    ##", "##### "]
+            "U" => ["##  ##", "##  ##", "##  ##", "##  ##", " #### "]
+            "V" => ["##  ##", "##  ##", "##  ##", " #### ", "  ##  "]
+            "X" => ["##  ##", " #### ", "  ##  ", " #### ", "##  ##"]
+            "-" => ["      ", "      ", " #### ", "      ", "      "]
             _ => return .None
         }
         for y in 0..5u64 {
@@ -22,6 +36,20 @@ pub fn title(text: str) -> Option<Vec<str>> {
         }
     }
     .Some(rows)
+}
+
+/// A name in block letters, a word to a line. Words over ten letters are split before the last six,
+/// so that two lines of a long name still fit 80 columns.
+pub fn banner(name: str) -> Option<Vec<str>> {
+    let out: Vec<str> = []
+    for word in std.text.ascii_upper_str(name).split(" ") {
+        let parts: Vec<str> = if word.len() > 10 { ["${word[0..word.len() - 6]}-", word[word.len() - 6..].clone()] } else { [word.clone()] }
+        for part in parts {
+            if !out.is_empty() { out.push("") }
+            out.append_move(title(part) ?? return .None)
+        }
+    }
+    .Some(out)
 }
 
 /// Three rows of digits, three columns each with a gap between.
