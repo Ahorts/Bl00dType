@@ -63,3 +63,18 @@ test "a long stall does not replay every missed beat" {
     m.advance(3600000 * MS, 60)
     assert m.beats < 2
 }
+
+test "a flatline has no beats and a level trace, and the heart starts again" {
+    let m = Monitor.new(0)
+    let now = play(mut m, 0, 5, 120)
+    let beats = m.beats
+    m.is_flat = true
+    now = play(mut m, now, 10, 0)
+    assert m.beats == beats
+    assert m.lead[m.lead.len() - 100..].all { h => h == BASELINE }
+    assert m.glow(now * MS) == 0.0
+    assert m.heat < 0.01
+    m.is_flat = false
+    let _ = play(mut m, now, 5, 120)
+    assert m.beats >= beats + 9 && m.beats <= beats + 12
+}

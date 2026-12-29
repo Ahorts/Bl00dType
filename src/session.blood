@@ -41,6 +41,9 @@ pub struct Keystroke {
 
 pub const BACKSPACE: u8 = 8
 
+/// This long without a key and the patient flatlines.
+const FLATLINE_NS: u64 = 8000000000
+
 /// A passage being typed, one key at a time.
 pub struct Run {
     pub passage: bl00dtype.packs.Passage
@@ -51,6 +54,12 @@ pub struct Run {
     pub presses: u64 = 0
     pub mistakes: u64 = 0
     pub watch: bl00dtype.metrics.Stopwatch
+    /// No key for too long: the clock is stopped until the next one.
+    pub is_flat: bool = false
+    /// It happened at least once in this run.
+    pub has_flatlined: bool = false
+    /// The run's own time at the last sign of life.
+    priv alive_ns: u64 = 0
 }
 
 pub fn Run.new(move passage: bl00dtype.packs.Passage) -> Run {
@@ -73,6 +82,7 @@ pub fn Run.correct(r: Run) -> u64 {
 pub fn Run.press(mut r: Run, key: u8) needs { std.sys.Clock } {
     if r.is_done() { return }
     r.watch.start()
+    r.alive_ns = r.watch.elapsed_ns()
     let expected = r.passage.text.byte(r.typed.len())
     r.log.push(Keystroke { at_ns: r.watch.elapsed_ns(), expected, key })
     r.presses += 1
@@ -84,6 +94,7 @@ pub fn Run.press(mut r: Run, key: u8) needs { std.sys.Clock } {
 pub fn Run.erase(mut r: Run) needs { std.sys.Clock } {
     if r.is_done() || r.typed.is_empty() { return }
     let _ = r.typed.pop() ?? 0
+    r.alive_ns = r.watch.elapsed_ns()
     r.log.push(Keystroke { at_ns: r.watch.elapsed_ns(), expected: r.passage.text.byte(r.typed.len()), key: BACKSPACE })
 }
 
@@ -92,7 +103,41 @@ pub fn Run.pause(mut r: Run) needs { std.sys.Clock } { r.watch.pause() }
 
 /// Restarts the clock, unless the first key is still to come.
 pub fn Run.resume(mut r: Run) needs { std.sys.Clock } {
-    if !r.log.is_empty() && !r.is_done() { r.watch.start() }
+    if !r.log.is_empty() && !r.is_done() && !r.is_flat { r.watch.start() }
+}
+
+/// Stops the clock if nothing has been typed for too long.
+pub fn Run.check_pulse(mut r: Run) needs { std.sys.Clock } {
+    if r.log.is_empty() || r.is_done() || r.is_flat || r.watch.elapsed_ns() - r.alive_ns < FLATLINE_NS { return }
+    r.watch.pause()
+    r.is_flat = true
+    r.has_flatlined = true
+}
+
+/// Restarts a flatlined run.
+pub fn Run.resuscitate(mut r: Run) needs { std.sys.Clock } {
+    r.is_flat = false
+    r.alive_ns = r.watch.elapsed_ns()
+    r.resume()
+}
+
+/// The keys missed most, worst first, with how often. A letter counts the same in either case.
+pub fn problem_keys(log: [Keystroke]) -> Vec<(u8, u64)> {
+    let missed: Vec<u64> = [0u64 for _ in 0..128u64]
+    for k in log {
+        if k.key == BACKSPACE || k.key == k.expected { continue }
+        let wanted = if k.expected >= 'a' && k.expected <= 'z' { k.expected - 32 } else { k.expected }
+        missed[wanted.to_u64()] += 1
+    }
+    let worst: Vec<(u8, u64)> = []
+    for _ in 0..3 {
+        let top: u64 = 0
+        for i in 0..missed.len() { if missed[i] > missed[top] { top = i } }
+        if missed[top] == 0 { break }
+        worst.push((top.to_u8(), missed[top]))
+        missed[top] = 0
+    }
+    worst
 }
 
 /// A finished run, as kept in the history file.
@@ -106,6 +151,7 @@ pub struct Reading {
     pub bpm: u64
     pub spo2: u64
     pub mistakes: u64
+    pub flatlined: bool = false
 }
 
 /// Takes the reading at the end of a run. `presses` counts every character, right or wrong.
@@ -123,13 +169,13 @@ pub fn Reading.take(case_number: u64, passage: bl00dtype.packs.Passage, correct:
 }
 
 pub fn Reading.to_row(r: Reading) -> str {
-    "${r.case_number}\t${r.time}\t${r.passage}\t${r.difficulty}\t${r.bpm}\t${r.spo2}\t${r.mistakes}"
+    "${r.case_number}\t${r.time}\t${r.passage}\t${r.difficulty}\t${r.bpm}\t${r.spo2}\t${r.mistakes}\t${if r.flatlined { "1" } else { "0" }}"
 }
 
-/// Reads one history row, or none if it is damaged.
+/// Reads one history row, or none if it is damaged. Rows from before flatlines have one cell less.
 pub fn Reading.from_row(row: str) -> Option<Reading> {
     let cells = row.split("\t")
-    if cells.len() != 7 { return .None }
+    if cells.len() != 7 && cells.len() != 8 { return .None }
     let reading = try {
         Reading {
             case_number: std.num.parse_u64(cells[0])?
@@ -139,6 +185,7 @@ pub fn Reading.from_row(row: str) -> Option<Reading> {
             bpm: std.num.parse_u64(cells[4])?
             spo2: std.num.parse_u64(cells[5])?
             mistakes: std.num.parse_u64(cells[6])?
+            flatlined: cells.len() == 8 && cells[7] == "1"
         }
     } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
     .Some(reading)
