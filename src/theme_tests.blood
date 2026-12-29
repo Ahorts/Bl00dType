@@ -1,7 +1,7 @@
 namespace bl00dtype.theme
 
 test "text stays readable at every heat in both looks" {
-    for p in [dark(), light()] {
+    for p in [dark(), light(), blood_moon(), nocturne()] {
         for step in 0..=20u64 {
             let heat = step.to_f64() / 20.0
             let back = p.background.at(heat)

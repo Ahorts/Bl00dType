@@ -122,7 +122,7 @@ test "calm mode keeps the screen still through a crisis" {
     }
 }
 test "text stays readable while the screen flashes" {
-    for p in [bl00dtype.theme.dark(), bl00dtype.theme.light()] {
+    for p in [bl00dtype.theme.dark(), bl00dtype.theme.light(), bl00dtype.theme.blood_moon(), bl00dtype.theme.nocturne()] {
         let back = bl00dtype.heat.mix(p.background.at(1.0), p.accent.at(1.0), FLASH)
         let label = bl00dtype.heat.mix(p.accent.at(1.0), p.text.at(1.0), 0.6)
         assert bl00dtype.theme.contrast(label, back) >= 4.0
