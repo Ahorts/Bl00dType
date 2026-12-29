@@ -1,0 +1,90 @@
+/// The few things a Windows console needs that the standard library does not do. Elsewhere this only
+/// waits for keys.
+namespace bl00dtype.console
+
+@derive(Copy)
+@repr(transparent)
+priv struct Handle { priv raw: u64 }
+
+@derive(Copy)
+@repr(C)
+pub struct Records { pub items: [std.sys.WinInputRecord; 32] }
+
+pub extern service Console {
+    @target(os: "windows")
+    fn get_std_handle(which: i32) -> Option<Handle> = "GetStdHandle";
+    @target(os: "windows")
+    fn get_mode(handle: Handle, mut mode: u32) -> i32 = "GetConsoleMode";
+    @target(os: "windows")
+    fn set_mode(handle: Handle, mode: u32) -> i32 = "SetConsoleMode";
+    @target(os: "windows")
+    fn get_output_page() -> u32 = "GetConsoleOutputCP";
+    @target(os: "windows")
+    fn set_output_page(page: u32) -> i32 = "SetConsoleOutputCP";
+    @target(os: "windows")
+    fn wait(handle: Handle, ms: u32) -> u32 = "WaitForSingleObject";
+    @target(os: "windows")
+    fn peek(handle: Handle, mut records: Records, size: u32, mut count: u32) -> i32 = "PeekConsoleInputW";
+    @target(os: "windows")
+    fn read(handle: Handle, mut records: Records, size: u32, mut count: u32) -> i32 = "ReadConsoleInputW";
+}
+
+const INPUT: i32 = -10
+const OUTPUT: i32 = -11
+const UTF8: u32 = 65001
+/// Understand the escape codes that every other terminal does.
+const ESCAPE_CODES: u32 = 4
+
+/// What `prepare` changed.
+@derive(Copy)
+pub struct Before { priv mode: u32 = 0, priv page: u32 = 0 }
+
+pub fn is_windows() -> bool { std.os.target_os() == 2u8 }
+
+/// Makes a Windows console take UTF-8 and escape codes. Does nothing elsewhere.
+pub fn prepare() -> Before needs { Console } {
+    let before = Before {}
+    if std.os.target_os() == 2u8 {
+        before.page = Console.get_output_page()
+        let _ = Console.set_output_page(UTF8)
+        if Console.get_std_handle(OUTPUT) is .Some(out) {
+            if Console.get_mode(out, mut before.mode) != 0 { let _ = Console.set_mode(out, before.mode | ESCAPE_CODES) }
+        }
+    }
+    before
+}
+
+pub fn restore(before: Before) needs { Console } {
+    if std.os.target_os() == 2u8 {
+        if before.page != 0 { let _ = Console.set_output_page(before.page) }
+        if before.mode != 0 {
+            if Console.get_std_handle(OUTPUT) is .Some(out) { let _ = Console.set_mode(out, before.mode) }
+        }
+    }
+}
+
+/// Waits up to `wait_ms` for something to read. 0 means nothing came, below 0 is an error.
+pub fn wait_for_input(wait_ms: i32) -> i32 needs { std.os.Libc, Console, std.sys.Clock } {
+    if std.os.target_os() == 2u8 {
+        let .Some(input) = Console.get_std_handle(INPUT) else { return -1 }
+        let until = std.sys.Clock.now() + std.num.max(wait_ms, 0).to_u64() * 1000000
+        loop {
+            let left = batatui.sub(until, std.sys.Clock.now()) / 1000000
+            let state = Console.wait(input, left.to_u32())
+            if state == 258 { return 0 }
+            if state != 0 { return -1 }
+            // Letting go of a key, or moving the mouse, wakes us too, but there is nothing to read then.
+            let records = Records { items: [std.sys.WinInputRecord { event_type: 0, pad: 0, d0: 0, d1: 0, d2: 0, d3: 0 }; 32] }
+            let count: u32 = 0
+            if Console.peek(input, mut records, 32, mut count) == 0 { return -1 }
+            let skip: u32 = 0
+            while skip < count && !is_character(records.items[skip.to_u64()]) { skip += 1 }
+            if skip < count && skip == 0 { return 1 }
+            if skip > 0 { let _ = Console.read(input, mut records, skip, mut count) }
+        }
+    }
+    std.os.term_poll(0, std.os.POLLIN, wait_ms)
+}
+
+/// Whether an event is a key going down that types something.
+priv fn is_character(r: std.sys.WinInputRecord) -> bool { r.event_type == 1 && r.d0 != 0 && r.d2 >> 16 != 0 }

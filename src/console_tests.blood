@@ -1,0 +1,10 @@
+namespace bl00dtype.console
+
+test "only keys that type something count as input" {
+    let key = std.sys.WinInputRecord { event_type: 1, pad: 0, d0: 1, d1: 1, d2: 0x61 << 16, d3: 0 }
+    assert is_character(key)
+    // Let go, a bare Shift, and a mouse move.
+    for (kind, down, unit) in [(1u16, 0u32, 0x61u32), (1, 1, 0), (2, 1, 0x61)] {
+        assert !is_character(std.sys.WinInputRecord { event_type: kind, pad: 0, d0: down, d1: 1, d2: unit << 16, d3: 0 })
+    }
+}

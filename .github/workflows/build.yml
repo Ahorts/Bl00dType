@@ -1,0 +1,119 @@
+name: build
+
+# macOS and Windows minutes cost several times more than Linux ones, so ordinary changes only build on
+# Linux. Tags and manual runs build for everyone.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  BLOOD_VERSION: "0.0.26"
+
+jobs:
+  systems:
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+    steps:
+      - id: pick
+        env:
+          EVERYONE: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
+        run: |
+          linux='{"name":"linux-x86_64","os":"ubuntu-24.04","cpu":"generic"}'
+          rest='{"name":"linux-arm64","os":"ubuntu-24.04-arm","cpu":"generic"},{"name":"macos-arm64","os":"macos-15","cpu":"generic"},{"name":"windows-x86_64","os":"windows-2025","cpu":"x86-64"}'
+          if [ "$EVERYONE" = true ]; then echo "list=[$linux,$rest]"; else echo "list=[$linux]"; fi >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: systems
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJson(needs.systems.outputs.list) }}
+    name: ${{ matrix.system.name }}
+    runs-on: ${{ matrix.system.os }}
+    timeout-minutes: 30
+    env:
+      # Any computer of the kind should run it, not only ones like the builder.
+      BLOOD_CPU: ${{ matrix.system.cpu }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+
+      - name: Install Blood
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Install Blood
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" -OutFile "$env:RUNNER_TEMP/install.ps1"
+          & "$env:RUNNER_TEMP/install.ps1" -Version $env:BLOOD_VERSION
+          "$env:LOCALAPPDATA\Programs\Blood\bin" >> $env:GITHUB_PATH
+
+      - run: blood check
+      - run: blood test
+      - run: blood build -o "bl00dtype${{ runner.os == 'Windows' && '.exe' || '' }}"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Try it
+        run: |
+          program="./bl00dtype${{ runner.os == 'Windows' && '.exe' || '' }}"
+          "$program" --packs
+          if [ "$RUNNER_OS" = Windows ]; then python -m pip install --quiet pywinpty; fi
+          python tools/smoke.py "$program"
+
+      - name: Pack it
+        run: |
+          mkdir -p out/bl00dtype
+          cp bl00dtype* README.md out/bl00dtype/
+          cp vendor/batatui/LICENSE out/bl00dtype/BATATUI-LICENSE
+          cd out
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "bl00dtype-${{ matrix.system.name }}.zip" bl00dtype > /dev/null
+          else
+            tar czf "bl00dtype-${{ matrix.system.name }}.tar.gz" bl00dtype
+          fi
+          rm -r bl00dtype
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bl00dtype-${{ matrix.system.name }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match the program
+        run: grep -q "VERSION.*\"${GITHUB_REF_NAME#v}\"" src/meta.blood
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --generate-notes

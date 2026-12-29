@@ -192,6 +192,8 @@ pub enum Depth { Full, Indexed, None }
 
 pub fn depth() -> Depth needs { std.sys.Env } {
     if !env("NO_COLOR").is_empty() { return .None }
+    // Every Windows console since 2017 has all the colours, and none says so.
+    if bl00dtype.console.is_windows() { return .Full }
     let color = env("COLORTERM")
     if color == "truecolor" || color == "24bit" || env("TERM").contains("kitty") { .Full } else { .Indexed }
 }
@@ -243,6 +245,7 @@ pub fn detect_glyphs(has_nerd_font: () -> bool) -> GlyphSet needs { std.sys.Env 
     let term = env("TERM")
     let program = std.text.ascii_lower_str(env("TERM_PROGRAM"))
     if term.contains("kitty") || term.contains("ghostty") || program == "ghostty" || program == "wezterm" { return .Nerd }
+    if bl00dtype.console.is_windows() { return .Unicode }
     let locale = env("LC_ALL")
     if locale.is_empty() { locale = env("LC_CTYPE") }
     if locale.is_empty() { locale = env("LANG") }
