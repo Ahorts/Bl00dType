@@ -23,6 +23,7 @@ pub struct Kit {
     pub has_pictures: bool = false
     /// Cells per letter, each way, in the passage. More than 1 needs `big_letters`.
     pub size: u64 = 1
+    pub cursor: bl00dtype.theme.Cursor = .Letter
 }
 
 pub fn Kit.ink(k: Kit, ramp: bl00dtype.heat.Ramp, heat: f64) -> batatui.Style { batatui.fg(k.depth.ink(ramp.at(heat))) }
@@ -127,7 +128,15 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
             draw_keyboard(mut f, k, batatui.rect((area.w - KEYBOARD_COLS) / 2, room.bottom() + 1, KEYBOARD_COLS, KEYBOARD_ROWS), n, wanted, accent, k.ink(k.palette.text, heat), quiet)
         }
     }
-    if letter_size(k, room) == 1 { draw_passage(mut f, k, room, s, heat, back) }
+    let size = letter_size(k, room)
+    if size == 1 { draw_passage(mut f, k, room, s, heat, back) }
+    // The thin line is the terminal's own cursor, as nothing else fits between two letters.
+    if k.cursor == .Caret && wanted.is_some() && !(s.is_leaving || s.run.is_flat || s.run.is_lost) {
+        // Big letters do not tremble.
+        let page = page_of(s.run, if size == 1 { room } else { passage_room(area, 0, s) }, size)
+        let i = s.run.typed.len()
+        for y in 0..page.lines.len() { let (from, to) = page.lines[y]; if i >= from && i < to { f.cursor = .Some((page.at.x + (i - from) * size, page.at.y + y * size)) } }
+    }
     if s.field is .Some(field) { draw_corridor(mut f, k, inside, s, field, bpm, accent, label, quiet, heat) }
     else if s.race is .Some(race) { draw_race(mut f, k, inside, s, race, bpm, accent, label, quiet, heat) } else { draw_drip(mut f, k, inside.row(area.h - 9), s, accent, quiet) }
     draw_ecg(mut f, k, area, m, back, border)
@@ -314,6 +323,9 @@ const DARKEST: f64 = 0.8
 priv struct Inks {
     untyped: batatui.Style
     cursor: batatui.Style
+    /// The word you are in, up to but not including its end, when all of it is marked.
+    word: Option<(u64, u64)>
+    marked: batatui.Style
     good: batatui.Style
     mistake: batatui.Style
     /// The letter the rival is on, marked with a line under it, whatever else it is.
@@ -323,12 +335,24 @@ priv struct Inks {
     chase: batatui.Style
 }
 
+/// The word that letter `at` is in. A space belongs to the word before it.
+priv fn word_at(text: str, at: u64) -> (u64, u64) {
+    let from = batatui.min(at, text.len())
+    while from > 0 && text.byte(from - 1) != ' ' { from -= 1 }
+    let to = at
+    while to < text.len() && text.byte(to) != ' ' { to += 1 }
+    (from, std.num.max(to, batatui.min(at + 1, text.len())))
+}
+
 priv fn Kit.inks(k: Kit, s: bl00dtype.ui.Screen, heat: f64, back: bl00dtype.heat.Rgb) -> Inks {
     let on = batatui.Style { bg: k.depth.ink(back) }
     let darkness = if s.race is .Some(race) { race.darkness(s.spent_ns) * DARKEST } else { 0.0 }
     Inks {
         untyped: batatui.fg(k.depth.ink(bl00dtype.heat.mix(k.palette.untyped.at(heat), back, darkness))).patch(on)
-        cursor: k.ink(k.palette.text, heat).patch(on).patch(batatui.mods(batatui.REVERSED))
+        cursor: if k.cursor == .Letter { k.ink(k.palette.text, heat).patch(on).patch(batatui.mods(batatui.REVERSED)) } else { k.ink(k.palette.text, heat).patch(on) }
+        word: if k.cursor == .Word { .Some(word_at(s.run.passage.text, s.run.typed.len())) } else { .None }
+        // Without colours, reversed. A light touch otherwise, as right and wrong still have to show.
+        marked: if k.depth == .None { batatui.mods(batatui.REVERSED) } else { batatui.Style { bg: k.depth.ink(bl00dtype.heat.mix(back, k.palette.text.at(heat), 0.14)) } }
         good: k.ink(k.palette.good, heat).patch(on)
         // Underlined too, so a wrong space shows and colour is not the only sign.
         mistake: k.ink(k.palette.mistake, heat).patch(on).patch(batatui.mods(batatui.UNDERLINED))
@@ -340,7 +364,9 @@ priv fn Kit.inks(k: Kit, s: bl00dtype.ui.Screen, heat: f64, back: bl00dtype.heat
 
 priv fn Inks.of(inks: Inks, run: bl00dtype.session.Run, i: u64) -> batatui.Style {
     let at = run.typed.len()
-    let style = if i > at { inks.untyped } else if i == at { inks.cursor } else if run.is_right(i) { inks.good } else { inks.mistake }
+    let is_marked = if inks.word is .Some(w) { i >= w.0 && i < w.1 } else { false }
+    let style = if i > at && is_marked { inks.cursor } else if i > at { inks.untyped } else if i == at { inks.cursor } else if run.is_right(i) { inks.good } else { inks.mistake }
+    if is_marked { style = style.patch(inks.marked) }
     if inks.chased == Option.Some(i) || inks.chased_too == Option.Some(i) { style.patch(inks.chase) } else { style }
 }
 
@@ -363,7 +389,8 @@ pub fn big_letters(area: batatui.Rect, s: bl00dtype.ui.Screen, m: bl00dtype.moni
     let page = page_of(s.run, passage_room(area, 0, s), size)
     if page.lines.is_empty() { return ("", "") }
     let inks = k.inks(s, m.heat, k.background(m, now_ns))
-    let out = ""
+    // The cursor goes back to where the frame left it.
+    let out = "\x1b7"
     for y in 0..page.lines.len() {
         let (from, to) = page.lines[y]
         out.push("\x1b[${page.at.y + y * size + 1};${page.at.x + 1}H")
@@ -377,7 +404,7 @@ pub fn big_letters(area: batatui.Rect, s: bl00dtype.ui.Screen, m: bl00dtype.moni
             start = end
         }
     }
-    out.push("\x1b[0m")
+    out.push("\x1b[0m\x1b8")
     ("${s.case_number}/${page.lines[0].0}/${page.at.x}/${page.at.y}", out)
 }
 
