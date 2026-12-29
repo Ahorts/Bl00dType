@@ -68,7 +68,7 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
             Item { label: "The story so far", note: "$beaten of ${bosses.len()} beaten" }
             Item { label: "Medical record" }
             Item { label: "Doctor's orders", note: "words, time, numbers, bloody hands" }
-            Item { label: "Settings", note: "flashing, colours, symbols" }
+            Item { label: "Settings", note: "flashing, music, colours" }
             Item { label: "Discharge yourself" }
         ]
         status: "${c.profile.title()}   ${c.profile.xp} XP   best ${c.profile.best_bpm} BPM"
@@ -130,6 +130,20 @@ pub fn effects_question() -> List {
     }
 }
 
+/// Asked with the music already playing.
+pub fn music_question() -> List {
+    List {
+        title: "CAN YOU HEAR THAT?"
+        about: "That is the ward band. They are not good, but they are here every night. The tunes change when you type, and again when a boss turns up."
+        items: [
+            Item { label: "Let them play", note: "you will regret nothing" }
+            Item { label: "Silence, this is a hospital", note: "they will be told" }
+        ]
+        keys: "Arrows and Enter"
+        scenery: .Cells
+    }
+}
+
 /// The themes this rank may use, by name.
 pub fn themes(rank: u64) -> Vec<str> {
     let all: Vec<str> = ["auto", "dark", "light", "terminal", "blood-moon", "nocturne"]
@@ -137,11 +151,12 @@ pub fn themes(rank: u64) -> Vec<str> {
 }
 
 /// The settings, as they are now.
-pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, row: u64) -> List {
+pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, music: str, row: u64) -> List {
     List {
         title: "SETTINGS"
         items: [
             Item { label: "Flashing and shaking", note: if is_calm { "off" } else { "on" } }
+            Item { label: "Music", note: music.clone(), is_open: music == "on" || music == "off" }
             Item { label: "Colours", note: s.theme.clone() }
             Item { label: "Symbols", note: s.glyphs.clone() }
             Item { label: "Letter size", note: if can_scale { "${s.size}" } else { "needs kitty 0.40 or later" }, is_open: can_scale }

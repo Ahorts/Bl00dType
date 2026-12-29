@@ -233,6 +233,8 @@ pub struct Options {
     pub glyphs: bl00dtype.theme.GlyphSet
     /// No flashing, for this sitting, whatever the settings say.
     pub is_calm: bool
+    /// Plays the music, if anything here can.
+    pub jukebox: bl00dtype.jukebox.Jukebox
     /// The symbols "auto" stands for here.
     pub guessed: bl00dtype.theme.GlyphSet
     /// What was remembered, and the file to remember changes in.
@@ -245,6 +247,8 @@ priv struct View {
     kit: bl00dtype.draw.Kit
     /// The terminal's own colours, if it told us.
     ground: Option<bl00dtype.theme.Ground>
+    jukebox: bl00dtype.jukebox.Jukebox
+    track: bl00dtype.music.Track = .Ward
     /// Whether the margin around the cells follows the heat too.
     tints_margin: bool
     can_scale: bool
@@ -256,7 +260,7 @@ priv struct View {
 
 /// Opens the live screen, at the menu unless there is a first visit, and sees the patient until they leave. Returns the reports they copied.
 pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.clinic.Visit>, move options: Options) -> Vec<str>
-    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let copied: Vec<str> = []
     let fd = std.os.from_raw(0)
     defer { let _ = std.os.into_raw(move fd) }
@@ -279,11 +283,14 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             size: if can_scale { options.settings.size } else { 1 }
         }
         can_scale
-        ground: ground.clone()
+        ground
+        jukebox: options.jukebox.clone()
         tints_margin: ground.is_some() && options.depth == .Full
         term: batatui.Terminal {}
         monitor: bl00dtype.monitor.Monitor.new(std.sys.Clock.now())
     }
+    defer { view.jukebox.stop() }
+    view.jukebox.is_on = !options.is_calm && (options.settings.music ?? false)
     if options.settings.effects is .None && !options.is_calm {
         let question = effects_question()
         let answer = show_list(fd, mut view, mut question)?
@@ -297,6 +304,16 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         }
         options.settings.effects = .Some(wants)
         view.kit.is_calm = !wants
+        if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
+    }
+    if options.settings.music is .None && !options.is_calm && view.jukebox.can_play() {
+        // It plays while you decide.
+        view.jukebox.is_on = true
+        let question = music_question()
+        let answer = show_list(fd, mut view, mut question)?
+        if answer == .Leave { return copied }
+        view.jukebox.is_on = answer == .Next && question.row == 0
+        options.settings.music = .Some(view.jukebox.is_on)
         if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
     }
     if show_splash(fd, mut view)? == .Leave { return copied }
@@ -408,7 +425,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
 
 /// The results of a lesson. There is nothing to copy or to set.
 priv fn show_lesson_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     loop {
         let step = show_card(fd, mut v, mut card)?
         if step != .Copy && step != .Options { return step }
@@ -420,7 +437,7 @@ priv fn guide() -> Page { Page { title: "HOW THIS WORKS", lines: bl00dtype.story
 
 /// Whoever you are about to face, and how you came to meet them. Back means not now.
 priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, visit: bl00dtype.clinic.Visit, mut met: Vec<str>) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     if visit.lesson is .Some(n) { return show_page(fd, mut v, lesson_page(n))? }
     let .Some(race) = visit.race else { return .Next }
     let slug = race.who.slug
@@ -440,7 +457,7 @@ priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, v
 
 /// The main menu, until it leads to something to type. None means leave.
 priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Option<bl00dtype.clinic.Visit>
-    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     clinic.lesson = .None
     let row: u64 = 0
     loop {
@@ -515,7 +532,7 @@ const PREVIEW_BPM: u64 = 170
 
 /// The full effects, typing by themselves. Next keeps them, and Back means keep still.
 priv fn show_preview(fd: std.os.Fd, mut v: View) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let text = bl00dtype.story.PREVIEW
     let screen = Screen {
         run: bl00dtype.session.Run.new(bl00dtype.packs.Passage { id: "preview", pack_name: "Preview", difficulty: 1, text: text.clone() })
@@ -542,10 +559,10 @@ priv fn show_preview(fd: std.os.Fd, mut v: View) -> Step
 
 /// The settings. Each change shows at once and is remembered.
 priv fn show_settings(fd: std.os.Fd, mut v: View, rank: u64, mut options: Options) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let row: u64 = 0
     loop {
-        let l = settings(options.settings, v.kit.is_calm, v.can_scale, row)
+        let l = settings(options.settings, v.kit.is_calm, v.can_scale, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, row)
         let step = show_list(fd, mut v, mut l)?
         if step != .Next { return step }
         row = l.row
@@ -555,10 +572,15 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, rank: u64, mut options: Option
                 options.settings.effects = .Some(!v.kit.is_calm)
             }
             1 => {
+                if !v.jukebox.can_play() { continue }
+                v.jukebox.is_on = !v.jukebox.is_on
+                options.settings.music = .Some(v.jukebox.is_on)
+            }
+            2 => {
                 options.settings.theme = after(themes(rank), options.settings.theme)
                 v.kit.palette = (bl00dtype.theme.Look.from_name(options.settings.theme) ?? .Auto).palette(v.ground)
             }
-            2 => {
+            3 => {
                 options.settings.glyphs = after(["auto", "nerd", "unicode", "ascii"], options.settings.glyphs)
                 v.kit.glyphs = (bl00dtype.theme.GlyphSet.from_name(options.settings.glyphs) ?? options.guessed).glyphs()
             }
@@ -577,7 +599,7 @@ priv fn stay_home(step: Step) -> Step { if step == .Next { .Back } else { step }
 
 /// A list, until a line is chosen.
 priv fn show_list(fd: std.os.Fd, mut v: View, mut list: List) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     // The splash has already bled for a second.
     let opened = std.sys.Clock.now() - std.num.min(std.sys.Clock.now(), SPLASH_NS)
     loop {
@@ -595,7 +617,7 @@ priv fn show_list(fd: std.os.Fd, mut v: View, mut list: List) -> Step
 
 /// Something to read, until Enter or Esc.
 priv fn show_page(fd: std.os.Fd, mut v: View, move page: Page) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     loop {
         let now = std.sys.Clock.now()
         v.rest(now)
@@ -623,7 +645,7 @@ priv fn View.rest(mut v: View, now: u64) {
 
 /// The title, for a second or until a key.
 priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let opened = std.sys.Clock.now()
     loop {
         let shown = std.sys.Clock.now() - opened
@@ -639,7 +661,7 @@ priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
 
 /// The options menu. Next means start with the new choices, which are remembered.
 priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let menu = Menu { orders: clinic.orders, size: options.settings.size, can_scale: v.can_scale }
     loop {
         v.monitor.is_flat = false
@@ -668,12 +690,14 @@ priv enum Ending { Done(Card), Left, Quit, Again, Same }
 
 /// One passage, typed on the live screen.
 priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str, hands: bl00dtype.orders.Hands) -> Ending
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
     let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), rank: rank.clone(), lesson: visit.lesson }
     screen.run.limit_ns = visit.limit_ns
     screen.run.hands = hands
+    v.track = if visit.outcome is .None && visit.race is .Some(race) { if race.rival is .None { .Boss } else { .Rush } } else { .Rush }
+    defer { v.track = .Ward }
     let next = std.sys.Clock.now()
     let done_at: Option<u64> = .None
     loop {
@@ -743,7 +767,7 @@ priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 /// A card with a character on it, until Enter, or Esc to go back.
 priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm: u64) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let opened = std.sys.Clock.now()
     loop {
         let now = std.sys.Clock.now()
@@ -766,7 +790,7 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
 
 /// A new rank, until a key.
 priv fn show_promotion(fd: std.os.Fd, mut v: View, p: bl00dtype.rank.Profile, before: u64) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let opened = std.sys.Clock.now()
     loop {
         let ms = if v.kit.is_calm { bl00dtype.draw.PROMOTED_MS } else { (std.sys.Clock.now() - opened) / 1000000 }
@@ -785,7 +809,7 @@ priv fn show_promotion(fd: std.os.Fd, mut v: View, p: bl00dtype.rank.Profile, be
 
 /// The results, until a key asks for something.
 priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     loop {
         let now = std.sys.Clock.now()
         v.monitor.advance(now, card.reading.bpm)
@@ -800,19 +824,20 @@ priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
 }
 
 /// Shows a frame in one go, on terminals that can, and tints the margin around the cells.
-priv fn View.present(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn View.present(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     v.present_big(move f, margin, "", "")?
 }
 
 /// The same, with big letters on top. Batatui knows nothing of those, so the screen starts afresh
 /// whenever `place`, which says where they are, changes.
-priv fn View.present_big(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb, place: str, letters: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn View.present_big(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb, place: str, letters: str) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let wipe = ""
     if place != v.big {
         v.big = place.clone()
         v.term = batatui.Terminal {}
         wipe = "\x1b[0m\x1b[2J"
     }
+    v.jukebox.tend(v.track, std.sys.Clock.now())
     let tint = if v.tints_margin { set_background(margin) } else { "" }
     std.sys.Stdio.write_out("\x1b[?2026h$tint$wipe${v.term.flush(move f)}$letters\x1b[?2026l")?
 }

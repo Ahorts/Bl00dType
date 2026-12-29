@@ -77,7 +77,7 @@ test "settings are saved, and default to auto" {
         save_settings(path, load_settings(path)?)?
         assert load_settings(path)?.extra == ["other=1"]
         let all = Settings {
-            theme: "dark", glyphs: "nerd", size: 2, effects: .Some(false), rival: .Some(.Embolus)
+            theme: "dark", glyphs: "nerd", size: 2, effects: .Some(false), music: .Some(true), rival: .Some(.Embolus)
             orders: bl00dtype.orders.Orders { kind: .Time, words: 50, seconds: 120, punctuation: true, numbers: true }
         }
         save_settings(path, all)?
