@@ -9,6 +9,7 @@ Everything a player earns is kept in plain text, so any later version can read i
 | `lessons.tsv` | one line per typing lesson: time, lesson, BPM, SpO2 |
 | `bosses.tsv` | one line per boss fight: time, case, boss, your BPM, SpO2, won, without tricks |
 | `rival.tsv` | one line per race: time, case, rival, seed, passage, their BPM, yours, replay |
+| `music/` | the tunes, made again whenever they are needed; safe to delete |
 | `recent`, `last-race` | passages to skip, and the race `--replay` runs |
 
 They are in `~/.local/share/bl00dtype` (`XDG_DATA_HOME` is respected), or `%LOCALAPPDATA%\bl00dtype` on

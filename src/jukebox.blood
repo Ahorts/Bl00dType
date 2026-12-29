@@ -1,0 +1,72 @@
+/// Plays the tunes with whatever player the computer already has. No player, no music, no complaint.
+namespace bl00dtype.jukebox
+
+pub struct Jukebox {
+    /// Where to keep the sound files, and the player with its options. None means there is no way to play.
+    dir: Option<str> = .None
+    player: Option<std.sys.Command> = .None
+    pub is_on: bool = false
+    /// What is playing: the tune, the player's process and when it started.
+    playing: Option<(bl00dtype.music.Track, u32, u64)> = .None
+    /// The files written this sitting.
+    written: Vec<str> = []
+}
+
+/// Players and the options that make them quiet about it. The file comes last.
+const PLAYERS: [str; 6] = ["pw-play --volume=0.6", "paplay --volume=40000", "afplay -v 0.6", "aplay -q", "ffplay -nodisp -autoexit -loglevel quiet -volume 60", "mpv --no-video --really-quiet --volume=60"]
+
+/// Finds a player. Over SSH the music would play in the other room, so not there.
+pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs } {
+    let j = Jukebox { dir: dir.clone() }
+    if dir is .None || std.sys.Env.var("SSH_CONNECTION") is .Some(_) { return j }
+    if bl00dtype.console.is_windows() {
+        j.player = .Some(std.sys.command("powershell.exe"))
+        return j
+    }
+    for line in PLAYERS {
+        let words = line.split(" ")
+        if std.sys.which(words[0], .BinaryOnly) is .Some(path) {
+            let c = std.sys.command(path)
+            c.args = [words[i].clone() for i in 1..words.len()]
+            j.player = .Some(move c)
+            break
+        }
+    }
+    j
+}
+
+pub fn Jukebox.can_play(j: Jukebox) -> bool { j.player.is_some() }
+
+/// Keeps `track` playing. Call it on every frame: it does nothing unless the tune has to change or start over.
+pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } {
+    if !j.is_on { j.stop(); return }
+    if j.playing is .Some(p) { if p.0 == track && now_ns < p.2 + (track.length_ms() + 300) * 1000000 { return } }
+    j.stop()
+    // Music is never worth an error message: if it fails, it stays off for this sitting.
+    try { j.start(track, now_ns)? } catch { std.sys.IoError { .. } => j.is_on = false }
+}
+
+priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let .Some(dir) = j.dir else { return }
+    let .Some(player) = j.player else { return }
+    let path = "$dir/music/${track.slug()}.wav"
+    if !j.written.contains(path) {
+        std.sys.Fs.make_dir_all("$dir/music")?
+        std.sys.Fs.write_atomic(path, track.render())?
+        j.written.push(path.clone())
+    }
+    let command = player.clone()
+    if bl00dtype.console.is_windows() {
+        let quoted = std.text.join(path.split("'"), "''")
+        command.args = ["-NoProfile", "-Command", "(New-Object Media.SoundPlayer '$quoted').PlaySync()"]
+    } else { command.args.push(path) }
+    let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: bl00dtype.console.is_windows() })?
+    match child.detach() {
+        .Ok(pid) => j.playing = .Some((track, pid, now_ns))
+        .Err(e) => { let std.sys.IoDetachError { child: still, .. } = e; still.abort() }
+    }
+}
+
+pub fn Jukebox.stop(mut j: Jukebox) needs { std.sys.Process } {
+    if j.playing.take() is .Some(p) { try { std.sys.Process.kill(p.1.to_u64(), 15)? } catch { std.os.Errno { .. } => {} } }
+}

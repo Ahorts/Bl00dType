@@ -1,0 +1,28 @@
+namespace bl00dtype.music
+
+test "every tune has eight steps to a bar, and only real notes" {
+    for t in [Track.Ward, Track.Rush, Track.Boss] {
+        let tune = tune_of(t)
+        let steps = tune.melody.split(" ")
+        assert steps.len() == tune.chords.split(" ").len() * 8
+        for s in steps { assert s == "-" || s == "." || pitch(s) is .Some(_) }
+        for c in tune.chords.split(" ") { assert pitch("${if c.ends_with("m") { c[0..c.len() - 1].clone() } else { c.clone() }}2") is .Some(_) }
+    }
+}
+test "notes" {
+    assert pitch("A4") == Option.Some(57u64) && pitch("C#5") == Option.Some(61u64) && pitch("C0") == Option.Some(0u64)
+    for bad in ["", "A", "H4", "Ab4", "A#", "A44"] { assert pitch(bad) is .None }
+    assert std.f64.abs(frequency(57) - 440.0) < 0.001 && std.f64.abs(frequency(69) - 880.0) < 0.001
+}
+test "a tune is a proper WAV file: audible, never clipped, as long as it says" {
+    for t in [Track.Ward, Track.Rush, Track.Boss] {
+        let wav = t.render()
+        assert (std.text.from_utf8_slice(wav.slice(0, 4)) ?? "") == "RIFF"
+        let size = wav[40].to_u64() + wav[41].to_u64() * 256 + wav[42].to_u64() * 65536 + wav[43].to_u64() * 16777216
+        assert size == wav.len() - HEADER
+        assert size / RATE == t.length_ms() / 1000
+        let (low, high) = (255u8, 0u8)
+        for i in HEADER..HEADER + size / TIMES { low = std.num.min(low, wav[i]); high = std.num.max(high, wav[i]) }
+        assert low > 5 && low < 90 && high < 250 && high > 165
+    }
+}

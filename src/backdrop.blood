@@ -14,7 +14,7 @@ pub enum Backdrop {
 /// How far from the background the brightest pixel gets. Text goes on top, so not far.
 const FAINTNESS: f64 = 0.13
 
-priv struct Pixels { w: u64, h: u64, light: Vec<u8> }
+priv struct Pixels { w: u64, h: u64, ms: u64, light: Vec<u8> }
 
 priv fn Pixels.put(mut p: Pixels, x: u64, y: u64, light: u8) { if x < p.w && y < p.h { p.light[y * p.w + x] = light } }
 
@@ -28,12 +28,12 @@ priv fn scatter(a: u64, b: u64) -> u64 {
 /// Fills `at` with the picture as it is after `ms`. Without colours there is no faint, so nothing.
 priv fn draw_backdrop(mut f: batatui.Frame, k: Kit, at: batatui.Rect, which: Backdrop, back: bl00dtype.heat.Rgb, heat: f64, ms: u64) {
     if k.depth == .None || at.w == 0 || at.h == 0 { return }
-    let ms = if k.is_calm { 0 } else { ms }
-    let p = Pixels { w: at.w, h: at.h * 2, light: [0u8 for _ in 0..at.w * at.h * 2] }
+    let shown_ms = if k.is_calm { 0 } else { ms }
+    let p = Pixels { w: at.w, h: at.h * 2, ms: shown_ms, light: [0u8 for _ in 0..at.w * at.h * 2] }
     match which {
-        .Night => paint_night(mut p, ms)
-        .Cells => paint_cells(mut p, ms)
-        .Rain => paint_rain(mut p, ms)
+        .Night => paint_night(mut p, shown_ms)
+        .Cells => paint_cells(mut p, shown_ms)
+        .Rain => paint_rain(mut p, shown_ms)
     }
     // Few enough shades to work them out once.
     let color = k.palette.accent.at(heat)
@@ -65,22 +65,9 @@ priv fn paint_night(mut p: Pixels, ms: u64) {
             if x >= 0 && full <= 56 && bite > 42 { p.put(x.to_u64(), y.to_u64(), 4) }
         }
     }
-    for x in 0..p.w {
-        let house = x / HOUSE
-        let tall = 9 + scatter(house, 7) % std.num.max(p.h / 3, 1)
-        let across = x % HOUSE
-        if across == HOUSE - 1 { continue }
-        for up in 0..std.num.min(tall, p.h) {
-            let y = p.h - 1 - up
-            let light: u8 = 1
-            if across % 3 != 0 && up % 5 > 1 && up + 2 < tall {
-                // Each window has its own hours.
-                let window = scatter(house * 16 + across / 3, up / 5)
-                light = if scatter(window, (ms + window % 9000) / 9000) % 4 == 0 { 3 } else { 0 }
-            }
-            p.put(x, y, light)
-        }
-    }
+    // Two streets slide past, the near one faster.
+    paint_street(mut p, ms / 900, 100, 9 + p.h / 5, 1, false)
+    paint_street(mut p, ms / 300, 7, 7, 2, true)
     for i in 0..3u64 {
         let across = p.w + 14
         let at = (ms / (70 + i * 25) + scatter(i, 3)) % across
@@ -88,6 +75,24 @@ priv fn paint_night(mut p: Pixels, ms: u64) {
         let y = 3 + scatter(i, 5) % 9 + (ms / 300 + i) % 3
         let bat = if (ms / 180 + i) % 2 == 0 { BAT_UP } else { BAT_DOWN }
         for row in 0..3u64 { for c in 0..7u64 { if bat[row].byte(c) == '#' && x + c >= 7 { p.put(x + c - 7, y + row, 3) } } }
+    }
+}
+
+/// A row of houses that has moved `along` by so many pixels. `seed` decides which houses they are.
+priv fn paint_street(mut p: Pixels, along: u64, seed: u64, lowest: u64, light: u8, has_windows: bool) {
+    for x in 0..p.w {
+        let (house, across) = ((x + along) / HOUSE, (x + along) % HOUSE)
+        let tall = lowest + scatter(house, seed) % std.num.max(p.h / 3, 1)
+        if across == HOUSE - 1 { continue }
+        for up in 0..std.num.min(tall, p.h) {
+            let shade = light
+            if has_windows && across % 3 != 0 && up % 5 > 1 && up + 2 < tall {
+                // Each window has its own hours.
+                let window = scatter(house * 16 + across / 3, up / 5)
+                shade = if scatter(window, (p.ms + window % 9000) / 9000) % 4 == 0 { 4 } else { 0 }
+            }
+            p.put(x, p.h - 1 - up, shade)
+        }
     }
 }
 

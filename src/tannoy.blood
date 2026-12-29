@@ -1,0 +1,33 @@
+/// What the hospital loudspeaker says while you are in the menu.
+namespace bl00dtype.tannoy
+
+pub const LINES: [str; 24] = [
+    "Would the owner of a kidney in the car park please collect it."
+    "Visiting hours are over. They were not very good."
+    "The lift is out of order. So is the man inside it."
+    "Dr. B. Lood is reminded that a stethoscope is not a necklace."
+    "Lost: one finger. Sentimental value."
+    "The canteen has run out of soup. It has not run out of ladles."
+    "Whoever is typing at 140, the building can feel it."
+    "Today's special in the blood bank is A Negative. So is the mood."
+    "Please do not feed the leeches. They know what they did."
+    "The ghost on ward six has asked for a quieter patient."
+    "Snick would like it known that he is a flesh wound, not a graze."
+    "The Count is not to be served garlic bread. Again."
+    "If your chart says 'fascinating', please return to reception."
+    "Type O is in short supply. So are types Q, W, E, R and T."
+    "Hand gel is not a drink, Joltaire."
+    "The plaster cupboard is now locked. You know why."
+    "A bat has been found in ward three. It has been given a bed."
+    "The twins have been separated. It was only a disagreement."
+    "Would the patient haunting the X-ray room please hold still."
+    "Your call is important to us. You are ninth in the vein."
+    "Mother has made soup. This is not a request."
+    "Blood donors get one biscuit. We have counted them, Plasmadeus."
+    "Tonight's surgery is cancelled. The surgeon fainted."
+    "There is no seventeenth member of staff. Stop asking."
+]
+const EACH_MS: u64 = 9000
+
+/// The line for this moment. `first` starts each sitting somewhere else.
+pub fn line(ms: u64, first: u64) -> str { LINES[(ms / EACH_MS + first) % LINES.len()].clone() }

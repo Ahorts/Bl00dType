@@ -1,0 +1,123 @@
+/// Arcade tunes, made from scratch: two square waves, a triangle and some noise. No terminal code.
+namespace bl00dtype.music
+
+@derive(Copy, Eq, Show)
+pub enum Track {
+    /// The menus: slow, with a heartbeat for a drum.
+    Ward
+    /// Typing.
+    Rush
+    /// Bosses. The opening is from Bach's Toccata in D minor, as every vampire would insist.
+    Boss
+}
+
+pub const RATE: u64 = 22050
+/// How often the tune is repeated in one file, so that restarts are rare.
+const TIMES: u64 = 4
+const HEADER: u64 = 44
+
+/// A tune, in eighth notes. A melody has eight to a bar: a note such as `C#5`, `-` to hold it, `.` to rest.
+priv struct Tune { eighth_ms: u64, chords: str, melody: str, has_drums: bool }
+
+priv fn tune_of(t: Track) -> Tune {
+    match t {
+        .Ward => Tune {
+            eighth_ms: 300, has_drums: false, chords: "Am Am F F Dm Dm E E"
+            melody: "A4 - . E5 - D5 C5 - B4 - C5 - A4 - - . F4 - . C5 - B4 A4 - G4 - A4 - F4 - - . D5 - . F5 - E5 D5 - C5 - B4 - A4 - . . B4 - . G#4 - . E5 - D5 - B4 - G#4 - - ."
+        }
+        .Rush => Tune {
+            eighth_ms: 200, has_drums: true, chords: "Am Am F G Am Am F E Dm Dm Am Am F G E E"
+            melody: "A4 C5 E5 A5 - G5 E5 - A5 - G5 E5 D5 C5 D5 - C5 - A4 C5 F5 - E5 C5 D5 - B4 D5 G5 - F5 D5 A4 C5 E5 A5 - B5 A5 - G5 - E5 G5 E5 D5 C5 - A4 C5 F5 A5 - G5 F5 E5 G#4 B4 E5 - D5 B4 G#4 . D5 - F5 A5 - F5 D5 - A5 G5 F5 E5 D5 - F5 - E5 - C5 E5 A5 - E5 C5 E5 D5 C5 B4 A4 - . . F5 - A5 C6 - A5 F5 - G5 - B5 D6 - B5 G5 - E5 F5 E5 D5 C5 B4 A4 G#4 B4 - E5 - G#5 - B5 ."
+        }
+        .Boss => Tune {
+            eighth_ms: 180, has_drums: true, chords: "Dm Dm A Dm Gm Gm A A Dm C A# A Gm Dm A Dm"
+            melody: "A5 G5 A5 - - - . . G5 F5 E5 D5 C#5 - D5 - A4 G4 A4 - . E4 F4 C#4 D4 - - - . . . . G4 A#4 D5 G5 - F5 D5 A#4 G5 - A#5 - A5 G5 F5 D5 C#5 E5 A5 - G5 E5 C#5 - A4 C#5 E5 G5 F5 E5 D5 C#5 D5 F5 A5 D6 - A5 F5 D5 C5 E5 G5 C6 - G5 E5 C5 A#4 D5 F5 A#5 - F5 D5 A#4 A4 C#5 E5 A5 - E5 C#5 A4 D5 D5 G5 G5 A#5 A#5 G5 G5 A5 A5 F5 F5 D5 D5 F5 F5 C#5 D5 E5 F5 G5 E5 C#5 A4 D5 - - - D4 - . ."
+        }
+    }
+}
+
+pub fn Track.slug(t: Track) -> str { match t { .Ward => "ward", .Rush => "rush", .Boss => "boss" } }
+
+/// How long the whole file plays.
+pub fn Track.length_ms(t: Track) -> u64 {
+    let tune = tune_of(t)
+    tune.chords.split(" ").len() * 8 * tune.eighth_ms * TIMES
+}
+
+/// Semitones above C0 of a note such as `C#5`, or none for anything else.
+priv fn pitch(name: str) -> Option<u64> {
+    if name.len() < 2 || name.len() > 3 { return .None }
+    let step: u64 = match name.byte(0) { 'C' => 0, 'D' => 2, 'E' => 4, 'F' => 5, 'G' => 7, 'A' => 9, 'B' => 11, _ => return .None }
+    let octave = name.byte(name.len() - 1)
+    if octave < '0' || octave > '9' { return .None }
+    if name.len() == 3 { if name.byte(1) != '#' { return .None }; step += 1 }
+    .Some((octave - '0').to_u64() * 12 + step)
+}
+
+/// Cycles per second. A4, the 57th semitone, is 440.
+priv fn frequency(semitone: u64) -> f64 { 440.0 * std.f64.pow(2.0, (semitone.to_f64() - 57.0) / 12.0) }
+
+/// Which way a wave is at this point of its cycle: up for the first `duty` of it.
+priv fn square(phase: f64, duty: f64) -> f64 { if phase < duty { 1.0 } else { -1.0 } }
+
+/// The tune as a WAV file: mono, 8 bits.
+pub fn Track.render(t: Track) -> Vec<u8> {
+    let tune = tune_of(t)
+    let steps = tune.melody.split(" ")
+    let chords = tune.chords.split(" ")
+    let eighth = tune.eighth_ms * RATE / 1000
+    let once: Vec<u8> = []
+    let noise: u64 = 1
+    let (lead, bass, arp) = (0.0f64, 0.0f64, 0.0f64)
+    let (lead_step, held) = (0.0f64, 0u64)
+    for i in 0..steps.len() {
+        let chord = chords[i / 8]
+        let is_minor = chord.ends_with("m")
+        let root = pitch("${if is_minor { chord[0..chord.len() - 1].clone() } else { chord.clone() }}2") ?? 0
+        let third = if is_minor { 3u64 } else { 4 }
+        let bass_step = frequency(if i % 2 == 0 { root } else { root + 12 }) / RATE.to_f64()
+        let arp_steps = [frequency(root + 24) / RATE.to_f64(), frequency(root + 24 + third) / RATE.to_f64(), frequency(root + 31) / RATE.to_f64(), frequency(root + 36) / RATE.to_f64()]
+        if steps[i] == "." { lead_step = 0.0 } else if pitch(steps[i]) is .Some(note) { lead_step = frequency(note) / RATE.to_f64(); held = 0 }
+        for n in 0..eighth {
+            let at = n.to_f64() / eighth.to_f64()
+            lead += lead_step; if lead >= 1.0 { lead -= 1.0 }
+            bass += bass_step; if bass >= 1.0 { bass -= 1.0 }
+            arp += arp_steps[(i * 2 + n * 2 / eighth) % 4]; if arp >= 1.0 { arp -= 1.0 }
+            held += 1
+            // Notes fade as they are held, and the last hundredth of each step closes softly.
+            let fade = 1.0 / (1.0 + held.to_f64() / 9000.0)
+            let out = if lead_step > 0.0 { square(lead, 0.5) * 0.13 * fade } else { 0.0 }
+            out += square(arp, 0.25) * 0.05 * (1.0 - (at * 2.0) % 1.0)
+            out += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.2 * (1.0 - at * 0.6)
+            if n % 2 == 0 { noise = (noise * 1103515245 + 12345) % 2147483648 }
+            let hiss = (noise >> 16 & 255).to_f64() / 127.5 - 1.0
+            if tune.has_drums {
+                // Kick, hat, snare, hat.
+                out += match i % 4 { 0 => thump(n), 2 => hiss * 0.12 * tail(n, 1800.0), _ => hiss * 0.04 * tail(n, 400.0) }
+            } else if i % 8 < 2 { out += thump(n) }
+            once.push((128.0 + std.num.clamp(out, -1.0, 1.0) * 127.0).to_u8())
+        }
+    }
+    let size = once.len() * TIMES
+    let wav: Vec<u8> = []
+    text(mut wav, "RIFF"); number(mut wav, size + HEADER - 8, 4); text(mut wav, "WAVEfmt "); number(mut wav, 16, 4)
+    // Plain samples, one channel, bytes per second, bytes per sample, bits per sample.
+    number(mut wav, 1, 2); number(mut wav, 1, 2); number(mut wav, RATE, 4); number(mut wav, RATE, 4); number(mut wav, 1, 2); number(mut wav, 8, 2)
+    text(mut wav, "data"); number(mut wav, size, 4)
+    for _ in 0..TIMES { for b in once { wav.push(b) } }
+    wav
+}
+
+/// How loud a drum still is after `n` samples.
+priv fn tail(n: u64, length: f64) -> f64 { std.num.max(1.0 - n.to_f64() / length, 0.0) }
+
+/// A drum like a heart: a low note that sinks.
+priv fn thump(n: u64) -> f64 {
+    let t = n.to_f64() / RATE.to_f64()
+    std.f64.sin(6.2832 * (110.0 * t - 180.0 * t * t)) * 0.3 * tail(n, 2600.0)
+}
+
+priv fn text(mut out: Vec<u8>, s: str) { for i in 0..s.len() { out.push(s.byte(i)) } }
+
+/// Lowest byte first.
+priv fn number(mut out: Vec<u8>, n: u64, bytes: u64) { for i in 0..bytes { out.push((n >> (i * 8) & 255).to_u8()) } }
