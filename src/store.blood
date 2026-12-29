@@ -23,9 +23,23 @@ pub fn config_path() -> Option<str> needs { std.sys.Env } {
     if folder("XDG_CONFIG_HOME", ".config") is .Some(dir) { .Some("$dir/config") } else { .None }
 }
 
-/// How the screen should look, by name. Anything unset is "auto".
+/// What the program remembers. The look goes by name, and "auto" means guess.
 @derive(Eq, Show)
-pub struct Settings { pub theme: str = "auto", pub glyphs: str = "auto" }
+pub struct Settings {
+    pub theme: str = "auto"
+    pub glyphs: str = "auto"
+    /// How many cells tall and wide the letters to type are.
+    pub size: u64 = 1
+    pub orders: bl00dtype.orders.Orders = bl00dtype.orders.Orders {}
+}
+
+pub const MAX_SIZE: u64 = 3
+
+/// The number, if it is one from 1 to `max`.
+priv fn within(value: str, max: u64) -> Option<u64> {
+    let n = std.num.parse_u64(value) ?? 0
+    if n >= 1 && n <= max { .Some(n) } else { .None }
+}
 
 pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys.IoError } {
     let s = Settings {}
@@ -33,14 +47,28 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
         let parts = row.split("=")
         if parts.len() != 2 { continue }
         let value = parts[1].trim().clone()
-        match parts[0].trim() { "theme" => s.theme = move value, "glyphs" => s.glyphs = move value, _ => {} }
+        // A value we cannot use leaves the default.
+        match parts[0].trim() {
+            "theme" => s.theme = move value
+            "glyphs" => s.glyphs = move value
+            "size" => s.size = within(value, MAX_SIZE) ?? s.size
+            "text" => s.orders.kind = bl00dtype.orders.Kind.from_name(value) ?? s.orders.kind
+            "words" => s.orders.words = within(value, bl00dtype.orders.MAX_WORDS) ?? s.orders.words
+            "seconds" => s.orders.seconds = within(value, bl00dtype.orders.MAX_SECONDS) ?? s.orders.seconds
+            "punctuation" => s.orders.punctuation = value == "true"
+            "numbers" => s.orders.numbers = value == "true"
+            _ => {}
+        }
     }
     s
 }
 
 pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
-    std.sys.write_text(path, "theme=${s.theme}\nglyphs=${s.glyphs}\n")?
+    let o = s.orders
+    let look = "theme=${s.theme}\nglyphs=${s.glyphs}\nsize=${s.size}\n"
+    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\n"
+    std.sys.write_text(path, "$look$typing")?
 }
 
 /// The file's text, or nothing if it does not exist yet or is not text.
@@ -66,8 +94,8 @@ pub fn recent(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError
     [id.clone() for id in read_or_empty("$dir/recent")?.split("\n") if !id.is_empty()]
 }
 
-/// Adds a reading to the history, and its passage to the recent ones.
-pub fn save(dir: str, reading: bl00dtype.session.Reading) needs { std.sys.Fs } fails { std.sys.IoError } {
+/// Adds a reading to the history, and saves the list of recent passages.
+pub fn save(dir: str, reading: bl00dtype.session.Reading, recent: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(dir)?
     let fd = std.sys.Fs.open("$dir/history.tsv", .Append)?
     {
@@ -75,7 +103,7 @@ pub fn save(dir: str, reading: bl00dtype.session.Reading) needs { std.sys.Fs } f
         std.sys.Fs.write_all(fd, "${reading.to_row()}\n")?
     }
     std.sys.Fs.close(move fd)?
-    std.sys.write_text("$dir/recent", "${std.text.join(with_recent(recent(dir)?, reading.passage), "\n")}\n")?
+    std.sys.write_text("$dir/recent", "${std.text.join(recent, "\n")}\n")?
 }
 
 /// The recent list, oldest first, with one more passage on it.

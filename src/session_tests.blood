@@ -115,15 +115,15 @@ test "eight idle seconds stop the clock until a key" {
     provide { std.sys.Clock.Test } {
         let r = run_of("abcdef")
         std.sys.Clock.Test.advance(std.time.seconds(60))
-        r.check_pulse()
+        r.check()
         assert !r.is_flat
         r.press('a')
         std.sys.Clock.Test.advance(std.time.seconds(7))
-        r.check_pulse()
+        r.check()
         assert !r.is_flat
         r.press('b')
         std.sys.Clock.Test.advance(std.time.seconds(8))
-        r.check_pulse()
+        r.check()
         assert r.is_flat && r.has_flatlined
         std.sys.Clock.Test.advance(std.time.seconds(100))
         // Closing the quit prompt does not bring anyone back.
@@ -131,7 +131,7 @@ test "eight idle seconds stop the clock until a key" {
         std.sys.Clock.Test.advance(std.time.seconds(1))
         assert r.watch.elapsed_ns() == 15 * SEC
         r.resuscitate()
-        r.check_pulse()
+        r.check()
         assert !r.is_flat
         std.sys.Clock.Test.advance(std.time.seconds(2))
         assert r.watch.elapsed_ns() == 17 * SEC
@@ -165,5 +165,26 @@ test "erasing a word goes back to its start" {
         assert r.typed.is_empty()
         assert r.mistakes == 1
         assert r.log.len() == 11 + 3
+    }
+}
+
+test "a test by the clock ends on time and takes no more keys" {
+    provide { std.sys.Clock.Test } {
+        let r = run_of("abcdefghij")
+        r.limit_ns = .Some(15 * SEC)
+        std.sys.Clock.Test.advance(std.time.seconds(60))
+        r.check()
+        assert !r.is_done()
+        r.press('a')
+        std.sys.Clock.Test.advance(std.time.seconds(7))
+        r.press('b')
+        std.sys.Clock.Test.advance(std.time.seconds(7))
+        r.press('c')
+        std.sys.Clock.Test.advance(std.time.seconds(2))
+        r.press('d')
+        assert r.is_done() && !r.has_flatlined
+        assert r.typed.len() == 3
+        std.sys.Clock.Test.advance(std.time.seconds(9))
+        assert r.elapsed_ns() == 15 * SEC
     }
 }

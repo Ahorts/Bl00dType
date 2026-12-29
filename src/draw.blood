@@ -90,7 +90,7 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
 
     let shake: u64 = if !k.is_calm && m.is_trembling(now_ns) { 1 } else { 0 }
     draw_passage(mut f, k, batatui.rect(inside.x + shake, 5, inside.w, area.h - 14), s.run, heat, back)
-    draw_drip(mut f, k, inside.row(area.h - 9), s.run, accent, quiet)
+    draw_drip(mut f, k, inside.row(area.h - 9), s, accent, quiet)
     draw_ecg(mut f, k, area, m, back, border)
 
     let band = bl00dtype.verdict.diagnose(bpm)
@@ -219,10 +219,11 @@ priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, run: bl00
 }
 
 /// The passage as a dose running in, in half-block steps.
-priv fn draw_drip(mut f: batatui.Frame, k: Kit, row: batatui.Rect, run: bl00dtype.session.Run, accent: batatui.Style, quiet: batatui.Style) {
-    let done = run.typed.len()
-    let total = run.passage.text.len()
-    let progress = if run.is_done() { "Dose complete" } else { "Dose ${done * 100 / total}%" }
+priv fn draw_drip(mut f: batatui.Frame, k: Kit, row: batatui.Rect, s: bl00dtype.ui.Screen, accent: batatui.Style, quiet: batatui.Style) {
+    let run = s.run
+    // By the clock, the dose is time and the label counts down in whole seconds.
+    let (done, total) = if run.limit_ns is .Some(limit) { (s.spent_ns / 1000000, limit / 1000000) } else { (run.typed.len(), run.passage.text.len()) }
+    let progress = if run.is_done() { "Dose complete" } else if run.limit_ns is .Some(_) { "${(total - done + 999) / 1000}s left" } else { "Dose ${done * 100 / total}%" }
     let used = f.buffer.write(row, "${k.glyphs.drip} ", accent)
     f.buffer.label(row, progress, .Right, if run.is_done() { accent } else { quiet })
     let width = row.w - used - 14

@@ -62,3 +62,12 @@ pub fn bench_load_built_in_packs(mut b: std.perf.Bencher) -> u64 {
     while b.step() { total = total.wrapping_add((bl00dtype.packs.built_in() ?? []).len()) }
     total
 }
+
+/// The longest test there is.
+pub fn bench_random_words_600s(mut b: std.perf.Bencher) -> u64 {
+    let rng = std.rand.Rng { state: 1 }
+    let orders = bl00dtype.orders.Orders { kind: .Time, seconds: 600, punctuation: true, numbers: true }
+    let total: u64 = 0
+    while b.step() { total = total.wrapping_add(orders.prescribe(mut rng).text.len()) }
+    total
+}

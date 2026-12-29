@@ -47,3 +47,22 @@ test "two severe readings escalate the next one, unless the user chose" {
         assert c.admit() is .None
     }
 }
+
+test "random words are kept on record but not skipped later, and a retry keeps the words" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.Some("/data"))?
+        c.recent = ["triage/1"]
+        c.orders = bl00dtype.orders.Orders { kind: .Time, seconds: 15 }
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        assert v.limit_ns == Option.Some(15000000000)
+        c.file(reading_of(v, 150))?
+        c.file(reading_of(v, 150))?
+        assert c.recent == ["triage/1"]
+        assert bl00dtype.store.history("/data")?[0].passage == "time/15"
+        assert c.readmit(v.passage).passage.text == v.passage.text
+        assert c.readmit(v.passage).limit_ns == v.limit_ns
+        let .Some(next) = c.admit() else { fail std.NotFound {} }
+        assert !next.escalated
+        assert next.passage.text != v.passage.text
+    }
+}

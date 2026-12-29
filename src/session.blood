@@ -54,6 +54,9 @@ pub struct Run {
     pub presses: u64 = 0
     pub mistakes: u64 = 0
     pub watch: bl00dtype.metrics.Stopwatch
+    /// For a test by the clock: when it ends. The run is over once `check` or a key finds it has.
+    pub limit_ns: Option<u64> = .None
+    pub is_over: bool = false
     /// No key for too long: the clock is stopped until the next one.
     pub is_flat: bool = false
     /// It happened at least once in this run.
@@ -66,7 +69,7 @@ pub fn Run.new(move passage: bl00dtype.packs.Passage) -> Run {
     Run { passage, watch: bl00dtype.metrics.Stopwatch.new() }
 }
 
-pub fn Run.is_done(r: Run) -> bool { r.typed.len() >= r.passage.text.len() }
+pub fn Run.is_done(r: Run) -> bool { r.is_over || r.typed.len() >= r.passage.text.len() }
 
 /// Whether the character at `i`, already typed, is right.
 pub fn Run.is_right(r: Run, i: u64) -> bool { r.typed[i] == r.passage.text.byte(i) }
@@ -80,6 +83,7 @@ pub fn Run.correct(r: Run) -> u64 {
 
 /// Types one character. The first one starts the clock and the last one stops it.
 pub fn Run.press(mut r: Run, key: u8) needs { std.sys.Clock } {
+    r.check()
     if r.is_done() { return }
     r.watch.start()
     r.alive_ns = r.watch.elapsed_ns()
@@ -118,8 +122,17 @@ pub fn Run.resume(mut r: Run) needs { std.sys.Clock } {
     if !r.log.is_empty() && !r.is_done() && !r.is_flat { r.watch.start() }
 }
 
-/// Stops the clock if nothing has been typed for too long.
-pub fn Run.check_pulse(mut r: Run) needs { std.sys.Clock } {
+/// Time spent typing, never past the limit.
+pub fn Run.elapsed_ns(r: Run) -> u64 needs { std.sys.Clock } {
+    let spent = r.watch.elapsed_ns()
+    if r.limit_ns is .Some(limit) { std.num.min(spent, limit) } else { spent }
+}
+
+/// Stops the clock if the time is up, or if nothing has been typed for too long.
+pub fn Run.check(mut r: Run) needs { std.sys.Clock } {
+    if r.limit_ns is .Some(limit) {
+        if r.watch.elapsed_ns() >= limit { r.watch.pause(); r.is_over = true }
+    }
     if r.log.is_empty() || r.is_done() || r.is_flat || r.watch.elapsed_ns() - r.alive_ns < FLATLINE_NS { return }
     r.watch.pause()
     r.is_flat = true

@@ -59,7 +59,7 @@ test "a key brings a flatlined patient back without being typed" {
         let s = screen_of("abc")
         assert keys(mut s, "a") == .Stay
         std.sys.Clock.Test.advance(std.time.seconds(8))
-        s.run.check_pulse()
+        s.run.check()
         assert s.run.is_flat
         // Asking to leave, then staying, is not a sign of life.
         assert keys(mut s, "\x1b") == .Stay

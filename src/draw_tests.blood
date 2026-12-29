@@ -244,3 +244,15 @@ test "a flatline says how to come back" {
         assert shown.contains("Press any key to resuscitate.")
     }
 }
+
+test "a test by the clock counts down" {
+    let s = screen_of("abcdef")
+    s.run.limit_ns = .Some(30000 * MS)
+    let k = kit(.Unicode, .Full, false)
+    assert drawn(s, 0, k, 80, 24).buffer.plain().contains("30s left")
+    s.spent_ns = 28001 * MS
+    assert drawn(s, 0, k, 80, 24).buffer.plain().contains("2s left")
+    s.spent_ns = 30000 * MS
+    s.run.is_over = true
+    assert drawn(s, 0, k, 80, 24).buffer.plain().contains("Dose complete")
+}

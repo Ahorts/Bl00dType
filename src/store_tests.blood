@@ -23,8 +23,12 @@ test "a new patient has no history" {
 }
 test "readings add up and only five recent passages are kept" {
     provide { std.sys.MemFs } {
-        for i in 1..=7u64 { save("/d", reading(i, "p/$i"))? }
-        save("/d", reading(8, "p/4"))?
+        let ids: Vec<str> = []
+        for i in 1..=7u64 {
+            ids = with_recent(ids, "p/$i")
+            save("/d", reading(i, "p/$i"), ids)?
+        }
+        save("/d", reading(8, "p/4"), with_recent(ids, "p/4"))?
         assert history("/d")?.len() == 8
         assert history("/d")?[7].case_number == 8
         assert std.text.join(recent("/d")?, " ") == "p/3 p/5 p/6 p/7 p/4"
@@ -32,7 +36,7 @@ test "readings add up and only five recent passages are kept" {
 }
 test "damaged history rows do not hide the good ones" {
     provide { std.sys.MemFs } {
-        save("/d", reading(1, "p/1"))?
+        save("/d", reading(1, "p/1"), ["p/1"])?
         let text = std.sys.Fs.read_text("/d/history.tsv")?
         std.sys.write_text("/d/history.tsv", "garbage\n$text")?
         assert history("/d")?.len() == 1
@@ -67,5 +71,13 @@ test "settings are saved, and default to auto" {
         assert load_settings(path)? == Settings { theme: "light", glyphs: "ascii" }
         std.sys.write_text(path, "nonsense\ntheme = dark \nother=1\n")?
         assert load_settings(path)? == Settings { theme: "dark" }
+        let all = Settings {
+            theme: "dark", glyphs: "nerd", size: 2
+            orders: bl00dtype.orders.Orders { kind: .Time, words: 50, seconds: 120, punctuation: true, numbers: true }
+        }
+        save_settings(path, all)?
+        assert load_settings(path)? == all
+        std.sys.write_text(path, "size=9\ntext=poems\nwords=0\nseconds=99999\nnumbers=maybe\n")?
+        assert load_settings(path)? == Settings {}
     }
 }
