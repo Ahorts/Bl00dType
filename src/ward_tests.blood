@@ -1,0 +1,85 @@
+namespace bl00dtype.rival
+
+priv const CORRIDOR: str = "Quiet one tonight. I know we are not supposed to say that. I said it at 2:10 and the phone rang at 2:11. She goes home Friday. We will miss her, and about forty pounds."
+const MINUTE: u64 = 60000000000
+
+test "the same seed gives the same race, and another gives another" {
+    let a = Field.new(7, 60, 30, CORRIDOR, .None)
+    let b = Field.new(7, 60, 30, CORRIDOR, .None)
+    let is_new = false
+    for i in 0..OTHERS {
+        assert a.beds[i].who.slug == b.beds[i].who.slug && a.beds[i].lands_ns == b.beds[i].lands_ns
+        for j in 0..i { assert a.beds[i].who.slug != a.beds[j].who.slug }
+    }
+    for seed in 8..12u64 { if Field.new(seed, 60, 30, CORRIDOR, .None).beds[0].who.slug != a.beds[0].who.slug { is_new = true } }
+    assert is_new
+}
+test "everyone finishes at the speed they are down for" {
+    for seed in 0..40u64 {
+        let f = Field.new(seed, 60, 30, CORRIDOR, .None)
+        assert f.length == CORRIDOR.len()
+        for b in f.beds {
+            assert b.bpm >= 60 * 84 / 100 && b.bpm <= 60 * 113 / 100
+            let end = b.lands_ns[b.lands_ns.len() - 1]
+            assert b.letters_at(end) == CORRIDOR.len()
+            let bpm = bl00dtype.metrics.bpm(CORRIDOR.len(), end)
+            assert bpm + 1 >= b.bpm && bpm <= b.bpm + 1
+        }
+    }
+}
+/// Where someone is at half their time, and the middle of the text.
+priv fn half(slug: str) -> (u64, u64) {
+    for seed in 0..200u64 {
+        for b in Field.new(seed, 60, 0, CORRIDOR, .None).beds {
+            if b.who.slug == slug { return (b.letters_at(b.lands_ns[b.lands_ns.len() - 1] / 2), CORRIDOR.len() / 2) }
+        }
+    }
+    (0, 0)
+}
+test "each keeps to their own way of racing" {
+    let (rapid, middle) = half("rapid")
+    assert rapid > middle + 5
+    let (lag, _) = half("lag")
+    assert lag + 5 < middle
+}
+test "by the clock they race until it stops" {
+    let long = std.text.repeat("word ", 400)
+    let f = Field.new(3, 60, 30, long, .Some(MINUTE / 2))
+    for b in f.beds { assert b.letters_at(MINUTE / 2) == b.bpm * 5 / 2 && b.lands_ns.len() <= f.length }
+}
+test "places: more letters, then sooner, and ties are yours" {
+    let f = Field.new(5, 60, 0, CORRIDOR, .None)
+    assert f.places(0, 0) == [0, 1, 2, 3, 4]
+    let last = f.places(0, 4 * MINUTE)
+    assert last[0] == 4
+    let sorted = [false for _ in 0..5u64]
+    for p in last { sorted[p] = true }
+    assert sorted.all({ s => s })
+    // Once all are done, the fastest is first.
+    let best = f.speaker()
+    for i in 0..OTHERS { if last[i + 1] == 0 { assert f.beds[i].bpm == best.bpm } }
+    assert f.places(CORRIDOR.len() + 1, 4 * MINUTE)[0] == 0
+}
+test "the finish goes by BPM" {
+    let f = Field.new(5, 60, 0, CORRIDOR, .None)
+    assert f.finish(0) == 5 && f.finish(200) == 1 && f.finish(f.speaker().bpm) == 1 && f.finish(f.speaker().bpm - 1) >= 2
+    for p in 1..=5u64 { assert f.ending(p).starts_with(ordinal(p)) }
+    assert [prize(p) for p in 1..=5u64] == [100, 60, 40, 20, 0]
+}
+test "a slip shows while it is being fixed" {
+    let f = Field.new(2, 60, 200, CORRIDOR, .None)
+    let seen: u64 = 0
+    for b in f.beds { for ms in 0..400u64 { if b.is_slipping(ms * 100000000) { seen += 1 } } }
+    assert seen > 0
+    for b in Field.new(2, 60, 0, CORRIDOR, .None).beds { assert b.slips.is_empty() }
+}
+test "finishes go to the file and back" {
+    let f = Finish { time: 9, case_number: 4, seed: 18446744073709551615, passage: "triage/2", place: 3, mine: 61, is_replay: true }
+    assert Finish.from_row(f.to_row()) == Option.Some(f.clone()) && Finish.from_row("${f.to_row()}\tlater") == Option.Some(f)
+    for bad in ["", "9\t4\t1\tp\t0\t61\t0", "9\t4\t1\tp\t6\t61\t0", "x\t4\t1\tp\t3\t61\t0", "9\t4\t1\tp\t3\t61"] { assert Finish.from_row(bad) is .None }
+}
+test "every racer fits a lane and has something to say" {
+    let all = racers()
+    assert all.len() == 8
+    for r in all { assert r.name.len() <= 20 && r.about.len() <= 55 && !r.wins.is_empty() && !r.loses.is_empty() }
+}

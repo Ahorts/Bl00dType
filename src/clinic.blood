@@ -9,6 +9,8 @@ pub struct Clinic {
     pub difficulty: Option<u64> = .None
     /// Who to race, if anyone.
     pub rival: Option<bl00dtype.rival.Rival> = .None
+    /// Racing beds.
+    pub is_ward: bool = false
     /// Fighting bosses: a chosen one, or else whoever is next.
     pub is_fighting: bool = false
     pub boss: Option<str> = .None
@@ -29,6 +31,7 @@ pub struct Clinic {
     pub dir: Option<str> = .None
     pub history: Vec<bl00dtype.session.Reading> = []
     pub races: Vec<bl00dtype.rival.Record> = []
+    pub finishes: Vec<bl00dtype.rival.Finish> = []
     pub recent: Vec<str> = []
     pub rng: std.rand.Rng
 }
@@ -40,6 +43,9 @@ pub struct Visit {
     pub escalated: bool = false
     pub limit_ns: Option<u64> = .None
     pub race: Option<bl00dtype.rival.Race> = .None
+    pub field: Option<bl00dtype.rival.Field> = .None
+    /// Where you came in the bed race, from 1.
+    pub place: Option<u64> = .None
     /// How a boss fight ended.
     pub outcome: Option<bl00dtype.boss.Outcome> = .None
     /// The boss came to you.
@@ -110,20 +116,34 @@ priv fn Clinic.visit(mut c: Clinic, move passage: bl00dtype.packs.Passage, escal
         let target = bl00dtype.rival.target_bpm(c.history, margin, passage.difficulty)
         race = .Some(bl00dtype.rival.Race.new(rival, c.rng.next(), target, bl00dtype.rival.error_rate(c.history), passage.text, limit_ns))
     }
-    Visit { passage, case_number: bl00dtype.session.next_case(c.history), escalated, limit_ns, race }
+    let field: Option<bl00dtype.rival.Field> = .None
+    if c.is_ward {
+        let average = bl00dtype.rival.target_bpm(c.history, 0, passage.difficulty)
+        field = .Some(bl00dtype.rival.Field.new(c.rng.next(), average, bl00dtype.rival.error_rate(c.history), passage.text, limit_ns))
+    }
+    Visit { passage, case_number: bl00dtype.session.next_case(c.history), escalated, limit_ns, race, field }
 }
 
 /// The last race once more, against the same rival typing the same way.
 pub fn Clinic.replay(c: Clinic, again: bl00dtype.store.Rerun) -> Visit {
-    let race = bl00dtype.rival.Race.new(again.rival, again.seed, again.target_bpm, again.errors, again.text, again.limit_ns)
-    race.is_replay = true
+    let race: Option<bl00dtype.rival.Race> = .None
+    let field: Option<bl00dtype.rival.Field> = .None
+    if again.rival is .Some(rival) {
+        let same = bl00dtype.rival.Race.new(rival, again.seed, again.target_bpm, again.errors, again.text, again.limit_ns)
+        same.is_replay = true
+        race = .Some(move same)
+    } else {
+        let same = bl00dtype.rival.Field.new(again.seed, again.target_bpm, again.errors, again.text, again.limit_ns)
+        same.is_replay = true
+        field = .Some(move same)
+    }
     Visit {
         passage: bl00dtype.packs.Passage {
             id: again.passage.clone(), pack_name: again.pack_name.clone(), difficulty: again.difficulty, text: again.text.clone()
         }
         case_number: bl00dtype.session.next_case(c.history)
         limit_ns: again.limit_ns
-        race: .Some(move race)
+        race, field
     }
 }
 
@@ -168,6 +188,8 @@ pub fn Clinic.reward(mut c: Clinic, reading: bl00dtype.session.Reading, visit: V
             beat_rival = o.is_win && !is_first
         }
     }
+    // A race of a few words is no race.
+    if visit.field is .Some(field) { if !field.is_replay && reading.correct >= bl00dtype.rank.RECORD_LETTERS { bonus = bl00dtype.rival.prize(visit.place ?? 5) } }
     let effort = bl00dtype.rank.Effort {
         correct: reading.correct, bpm: reading.bpm, spo2: reading.spo2, difficulty: reading.difficulty
         flatlined: reading.flatlined, beat_rival, bonus, day: std.num.max(reading.time, 0).to_u64() / 86400
@@ -197,6 +219,14 @@ pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading, visit: Vis
         }
         return
     }
+    if visit.field is .Some(field) {
+        let finish = bl00dtype.rival.Finish {
+            time: reading.time, case_number: reading.case_number, seed: field.seed, passage: reading.passage.clone()
+            place: visit.place ?? 5, mine: reading.bpm, is_replay: field.is_replay
+        }
+        if c.dir is .Some(d) { bl00dtype.store.save_finish(d, finish, rerun(visit, .None, field.seed, field.average, field.errors))? }
+        c.finishes.push(move finish)
+    }
     if visit.race is .Some(race) {
         let .Some(rival) = race.rival else { return }
         let record = bl00dtype.rival.Record {
@@ -204,12 +234,17 @@ pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading, visit: Vis
             passage: reading.passage.clone(), theirs: race.target_bpm, mine: reading.bpm, is_replay: race.is_replay
         }
         if c.dir is .Some(d) {
-            bl00dtype.store.save_race(d, record, bl00dtype.store.Rerun {
-                rival, seed: race.seed, target_bpm: race.target_bpm, errors: race.errors, limit_ns: visit.limit_ns
-                passage: visit.passage.id.clone(), pack_name: visit.passage.pack_name.clone(), difficulty: visit.passage.difficulty
-                text: visit.passage.text.clone()
-            })?
+            bl00dtype.store.save_race(d, record, rerun(visit, .Some(rival), race.seed, race.target_bpm, race.errors))?
         }
         c.races.push(move record)
+    }
+}
+
+/// What it takes to run this visit's race again.
+priv fn rerun(visit: Visit, rival: Option<bl00dtype.rival.Rival>, seed: u64, target_bpm: u64, errors: u64) -> bl00dtype.store.Rerun {
+    bl00dtype.store.Rerun {
+        rival, seed, target_bpm, errors, limit_ns: visit.limit_ns
+        passage: visit.passage.id.clone(), pack_name: visit.passage.pack_name.clone(), difficulty: visit.passage.difficulty
+        text: visit.passage.text.clone()
     }
 }

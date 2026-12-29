@@ -250,7 +250,8 @@ pub fn races(dir: str) -> Vec<bl00dtype.rival.Record> needs { std.sys.Fs } fails
 /// A race that can be run again: all that went into it.
 @derive(Eq, Show)
 pub struct Rerun {
-    pub rival: bl00dtype.rival.Rival
+    /// None for a bed race; the target is then the speed it was built from.
+    pub rival: Option<bl00dtype.rival.Rival>
     pub seed: u64
     pub target_bpm: u64
     pub errors: u64
@@ -265,8 +266,30 @@ pub struct Rerun {
 pub fn save_race(dir: str, record: bl00dtype.rival.Record, again: Rerun) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(dir)?
     append("$dir/rival.tsv", record.to_row())?
-    let a = again
-    let setup = "${a.rival.slug()}\n${a.seed}\n${a.target_bpm}\n${a.errors}\n${a.limit_ns ?? 0}\n"
+    keep_race(dir, again)?
+}
+
+/// Every readable bed race, oldest first.
+pub fn finishes(dir: str) -> Vec<bl00dtype.rival.Finish> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all: Vec<bl00dtype.rival.Finish> = []
+    for row in read_or_empty("$dir/races.tsv")?.split("\n") {
+        if bl00dtype.rival.Finish.from_row(row) is .Some(f) { all.push(f.clone()) }
+    }
+    all
+}
+
+pub fn save_finish(dir: str, finish: bl00dtype.rival.Finish, again: Rerun) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    append("$dir/races.tsv", finish.to_row())?
+    keep_race(dir, again)?
+}
+
+/// What `last-race` says instead of a rival's name.
+const WARD: str = "ward"
+
+priv fn keep_race(dir: str, a: Rerun) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let who = if a.rival is .Some(rival) { rival.slug() } else { WARD.clone() }
+    let setup = "$who\n${a.seed}\n${a.target_bpm}\n${a.errors}\n${a.limit_ns ?? 0}\n"
     std.sys.write_text("$dir/last-race", "$setup${a.passage}\n${a.pack_name}\n${a.difficulty}\n${a.text}\n")?
 }
 
@@ -275,7 +298,8 @@ pub fn last_race(dir: str) -> Option<Rerun> needs { std.sys.Fs } fails { std.sys
     let rows = read_or_empty("$dir/last-race")?.split("\n")
     if rows.len() != 10 || rows[8].is_empty() { return .None }
     for i in 0..rows[8].len() { if rows[8].byte(i) < 32 || rows[8].byte(i) > 126 { return .None } }
-    let .Some(rival) = bl00dtype.rival.Rival.from_name(rows[0]) else { return .None }
+    let rival = bl00dtype.rival.Rival.from_name(rows[0])
+    if rival is .None && rows[0] != WARD { return .None }
     let rerun = try {
         let limit = std.num.parse_u64(rows[4])?
         Rerun {

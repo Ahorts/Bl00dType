@@ -10,6 +10,7 @@ Everything a player earns is kept in plain text, so any later version can read i
 | `bloodwork.tsv` | one line per blood test: time, case, type, what gave it away, its value |
 | `bosses.tsv` | one line per boss fight: time, case, boss, your BPM, SpO2, won, without tricks |
 | `rival.tsv` | one line per race: time, case, rival, seed, passage, their BPM, yours, replay |
+| `races.tsv` | one line per bed race: time, case, seed, passage, place, your BPM, replay |
 | `music/` | the tunes, made again whenever they are needed; safe to delete |
 | `recent`, `last-race` | passages to skip, and the race `--replay` runs |
 

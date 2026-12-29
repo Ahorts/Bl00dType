@@ -230,3 +230,27 @@ test "blood is typed before the run is filed, saved, and shown with the rank" {
         assert bl00dtype.store.bloodwork("/d")? == c.bloodwork
     }
 }
+test "a bed race pays by place, goes on file, and can be run again" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.Some("/d"))?
+        c.is_ward = true
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        let .Some(field) = v.field else { fail std.NotFound {} }
+        assert v.race is .None && field.beds.len() == bl00dtype.rival.OTHERS
+        let r = reading_of(v, 40)
+        r.correct = 200
+        v.place = .Some(2)
+        c.file(r, v)?
+        let won = c.reward(r, v)?.xp
+        assert bl00dtype.store.finishes("/d")? == c.finishes && c.finishes[0].place == 2
+        let .Some(again) = bl00dtype.store.last_race("/d")? else { fail std.NotFound {} }
+        let same = c.replay(again)
+        let .Some(f) = same.field else { fail std.NotFound {} }
+        assert f.is_replay && f.seed == field.seed && f.beds[0].lands_ns == field.beds[0].lands_ns
+        same.place = .Some(1)
+        // A replay pays for the typing only, and so does a race of three words.
+        assert c.reward(r, same)?.xp + 60 <= won
+        r.correct = 15
+        assert c.reward(r, v)?.xp < 60
+    }
+}

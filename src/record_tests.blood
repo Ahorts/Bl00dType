@@ -43,3 +43,9 @@ test "bloodwork shows every type, the usual one, dates and the badge" {
     let all = [bl00dtype.bloodwork.Result { time: 9223372036854775807, case_number: 1, kind, measure: "", value: "" } for kind in bl00dtype.bloodwork.ALL]
     assert bloodwork(all, kit(.Ascii)).contains("UNIVERSAL RECIPIENT")
 }
+test "the league counts the last twenty, without replays" {
+    assert league([], kit(.Ascii)).contains("race.")
+    let all = [bl00dtype.rival.Finish { time: 1, case_number: i, seed: 1, passage: "a/1", place: if i < 5 { 5 } else if i % 2 == 0 { 1 } else { 2 }, mine: 50, is_replay: i == 24 } for i in 0..26u64]
+    let out = league(all, kit(.Ascii))
+    assert out.contains("Last 20: average place 1.6") && out.contains("5th  0")
+}

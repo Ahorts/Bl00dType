@@ -497,3 +497,34 @@ test "the blood type slides onto the card, and never pushes anything off it" {
         assert sizes[0] == sizes[1] && sizes[1] == sizes[2]
     }
 }
+priv fn corridor(typed: u64, elapsed_ns: u64) -> bl00dtype.ui.Screen {
+    let text = "Quiet one tonight. I know we are not supposed to say that. I said it at ten past two and the phone rang at eleven minutes past. She goes home Friday."
+    let run = bl00dtype.session.Run.new(bl00dtype.packs.Passage { id: "t/1", pack_name: "Test Ward", difficulty: 1, text: text.clone() })
+    run.typed = [text.byte(i) for i in 0..typed]
+    let s = bl00dtype.ui.Screen { run, case_number: 7, escalated: false, field: .Some(bl00dtype.rival.Field.new(3, 60, 30, text, .None)) }
+    for _ in 0..60u64 { s.follow(elapsed_ns) }
+    s
+}
+test "the bed race shows five lanes, the words and the lift, at any size" {
+    let (m, now) = monitor_at(60)
+    for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (200, 60)] {
+        for set in [bl00dtype.theme.GlyphSet.Unicode, .Ascii] {
+            let s = corridor(40, 9000000000)
+            let f = frame(w, h)
+            screen(mut f, s, m, 60, kit(set, .Full, false), now)
+            let shown = f.buffer.plain()
+            for part in ["1st", "2nd", "3rd", "4th", "5th", "YOU", "Push.", "hat. I said it"] { assert shown.contains(part) }
+            if set == .Ascii { assert is_ascii(shown) }
+            if w >= 80 { if s.field is .Some(field) { for b in field.beds { assert shown.contains(b.who.name) } } }
+        }
+    }
+}
+test "beds go down the corridor and lanes slide past each other" {
+    let s = corridor(0, 9000000000)
+    assert s.lanes[0] > 3.9 && s.gap() > 0.0
+    s.run.typed = [s.run.passage.text.byte(i) for i in 0..140u64]
+    s.follow(9000000000)
+    assert s.lanes[0] < 4.0 && s.lanes[0] > 2.0
+    for _ in 0..60u64 { s.follow(9000000000) }
+    assert s.lanes[0] < 0.1 && s.gap() == 0.0
+}

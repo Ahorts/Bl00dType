@@ -85,6 +85,11 @@ they ease off. The line under the passage is where they are.
 There is a band, too: three arcade tunes, played with whatever your computer already has (`pw-play`,
 `paplay`, `aplay`, `afplay`, `ffplay`, `mpv` or Windows itself). It asks before it starts.
 
+`bl00dtype race` is for the lift. Five hospital beds, one lift that works, and four other patients who
+are all roughly as fast as you, in their own ways: Metronurse is never late, Tachy Cardigan starts like a
+rocket and then remembers being ninety-one, and Drip van Winkle is quick between naps. `--league` shows
+how often you got the lift.
+
 Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to Omnegative (200 BPM),
 each with a trick and a weak spot. They see you strictly in order. Beat one, get within 10 BPM of the
 next, and that one comes looking for you. `bl00dtype --bosses` lists who is waiting.

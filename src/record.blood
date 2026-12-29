@@ -110,3 +110,24 @@ pub fn bloodwork(results: [bl00dtype.bloodwork.Result], k: bl00dtype.draw.Kit) -
 
 /// The date, UTC, such as 2026-12-29. A nonsense time gives the nearest date that makes sense.
 priv fn day(time: i64) -> str { std.time.format_date(std.time.civil_from_days(std.num.clamp(time / 86400, 0, 2932896))) }
+
+/// Bed races count here for this long.
+const LEAGUE: u64 = 20
+
+/// How the last twenty bed races went. Replays do not count.
+pub fn league(finishes: [bl00dtype.rival.Finish], k: bl00dtype.draw.Kit) -> str {
+    let out = "\n${red("THE LIFT LEAGUE", k)}\n\n"
+    let real = [f.place for f in finishes if !f.is_replay]
+    let late = real[batatui.sub(real.len(), LEAGUE)..]
+    if late.is_empty() { return "$out  You have not been pushed anywhere yet. See ${bl00dtype.meta.COMMAND} race.\n" }
+    let sum: u64 = 0
+    for place in late { sum += place }
+    for place in 1..=bl00dtype.rival.OTHERS + 1 {
+        let n: u64 = 0
+        for p in late { if p == place { n += 1 } }
+        out.push("  ${bl00dtype.rival.ordinal(place)}  ${red(batatui.repeat(k.glyphs.full, n), k)}${if n > 0 { " " } else { "" }}$n\n")
+    }
+    let tenths = (sum * 10 + late.len() / 2) / late.len()
+    out.push("\n  Last ${late.len()}: average place ${tenths / 10}.${tenths % 10}\n")
+    out
+}

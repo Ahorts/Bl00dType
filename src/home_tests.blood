@@ -23,7 +23,7 @@ test "the menu leads everywhere, goes round, and asks before leaving" {
     assert list_keys(mut l, "q") == .Stay && l.is_leaving
     assert list_keys(mut l, "n") == .Stay && !l.is_leaving
     assert list_keys(mut l, "\x1by") == .Leave
-    assert l.items[2].note == "Intravina"
+    assert l.items[2].note.starts_with("Intravina")
 }
 test "the menu says who is next" {
     assert home(clinic(0), .Clot).items[3].note == "Snick is waiting"

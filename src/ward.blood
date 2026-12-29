@@ -1,0 +1,195 @@
+/// The bed race: you and four others, pushed down a corridor to the only lift that works.
+/// Everyone is set by your own recent speed. No terminal code.
+namespace bl00dtype.rival
+
+/// Someone in a bed.
+pub struct Racer {
+    /// For files. Never change one.
+    pub slug: str
+    pub name: str
+    pub about: str
+    /// What they say when they get the lift, and when they do not.
+    pub wins: str
+    pub loses: str
+    /// Their speed, as a percentage of yours.
+    percent: u64
+    style: Style
+    /// So much of the text is typed at the `burst` speed.
+    burst_percent: u64 = 0
+}
+
+pub fn racers() -> Vec<Racer> {
+    [
+        Racer {
+            slug: "drip", name: "Metronurse", about: "Never fast. Never late. Never blinks.", percent: 90
+            wins: "Tick. Tock. Lift.", loses: "I arrived exactly when I said I would."
+            style: Style { wobble: 0.02, slips: 0.1, from: 1.0, to: 1.0, clots: 0 }
+        }
+        Racer {
+            slug: "rapid", name: "Tachy Cardigan", about: "Ninety-one. Starts like a rocket, then remembers.", percent: 101, burst_percent: 50
+            wins: "I had a nap in there and still won!", loses: "I was winning. Then there was a biscuit."
+            style: Style { wobble: 0.08, slips: 0.8, from: 1.0, to: 1.0, clots: 0, burst: 1.28 }
+        }
+        Racer {
+            slug: "lag", name: "Lagatha", about: "Buffering. Do not turn your back on her.", percent: 98, burst_percent: 50
+            wins: "Sorry, I was loading.", loses: "Wait. Has it started?"
+            style: Style { wobble: 0.05, slips: 0.5, from: 1.0, to: 1.0, clots: 0, burst: 0.74 }
+        }
+        Racer {
+            slug: "intern", name: "Internius the Unpaid", about: "Forty hours awake. Anything could happen.", percent: 100
+            wins: "Do I get paid for this? No? Fine.", loses: "I pushed the wrong bed. There was a man in it."
+            style: Style { wobble: 0.25, slips: 2.5, from: 1.0, to: 1.0, clots: 1 }
+        }
+        Racer {
+            slug: "plod", name: "Plodysseus", about: "It took him ten years to get here from X-ray.", percent: 94
+            wins: "Ten years, and I am first. Tell my wife.", loses: "I know this corridor. I have been lost in it."
+            style: Style { wobble: 0.0, slips: 0.0, from: 0.95, to: 1.05, clots: 0 }
+        }
+        Racer {
+            slug: "snooze", name: "Drip van Winkle", about: "Quick, between naps.", percent: 104
+            wins: "Did I win? What year is it?", loses: "Five more minutes."
+            style: Style { wobble: 0.08, slips: 0.6, from: 1.0, to: 1.0, clots: 2 }
+        }
+        Racer {
+            slug: "siren", name: "Sirenade", about: "Off the line like an ambulance. Sings the whole way.", percent: 103, burst_percent: 25
+            wins: "Nee naw, nee naw, nee NAW.", loses: "Nee... naw."
+            style: Style { wobble: 0.1, slips: 1.0, from: 1.0, to: 1.0, clots: 0, burst: 1.45 }
+        }
+        Racer {
+            slug: "matron", name: "Matrona Lisa", about: "Smiles a little. Nobody knows why. Everybody moves.", percent: 107
+            wins: "No running. I did not run.", loses: "I shall remember this. Smiling."
+            style: Style { wobble: 0.03, slips: 0.1, from: 1.0, to: 1.0, clots: 0 }
+        }
+    ]
+}
+
+/// One bed in a race, and when each of its letters lands.
+pub struct Bed {
+    pub who: Racer
+    pub bpm: u64
+    lands_ns: Vec<u64>
+    /// The letters they get wrong first.
+    slips: Vec<u64>
+}
+
+pub struct Field {
+    pub seed: u64
+    /// The speed everybody is measured from.
+    pub average: u64
+    pub errors: u64
+    pub beds: Vec<Bed>
+    /// Letters from the ward to the lift.
+    pub length: u64
+    pub is_replay: bool = false
+}
+
+/// How many you are up against, and how far each is from their usual speed on the day, in percent.
+pub const OTHERS: u64 = 4
+const FORM: u64 = 5
+
+/// Lines up a race. The same arguments always give the same one.
+pub fn Field.new(seed: u64, average: u64, errors: u64, text: str, limit_ns: Option<u64>) -> Field {
+    let rng = std.rand.Rng { state: seed }
+    let waiting = racers()
+    let beds: Vec<Bed> = []
+    let furthest: u64 = 0
+    for _ in 0..OTHERS {
+        let who = waiting.remove(rng.below(waiting.len())) ?? { break }
+        let bpm = std.num.max(average * (who.percent + rng.below(FORM * 2 + 1) - FORM) / 100, SLOWEST_BPM)
+        let (count, total_ns) = stretch(bpm, text.len(), limit_ns)
+        let style = Style { burst_for: count * who.burst_percent / 100, ..who.style }
+        let slips: Vec<u64> = []
+        let lands_ns = pace_noting(style, rng.next(), errors, text, count, total_ns, mut slips)
+        furthest = std.num.max(furthest, count)
+        beds.push(Bed { who, bpm, lands_ns, slips })
+    }
+    Field { seed, average, errors, beds, length: std.num.max(if limit_ns is .Some(_) { furthest } else { text.len() }, 1) }
+}
+
+pub fn Bed.letters_at(b: Bed, elapsed_ns: u64) -> u64 { landed(b.lands_ns, elapsed_ns) }
+
+/// Whether they are busy putting a mistake right.
+pub fn Bed.is_slipping(b: Bed, elapsed_ns: u64) -> bool { b.slips.contains(b.letters_at(elapsed_ns)) }
+
+/// Who is where: for you and then each bed, the place from 0. `mine` is your right letters.
+pub fn Field.places(f: Field, mine: u64, elapsed_ns: u64) -> Vec<u64> {
+    // Letters first. Among those who are done, whoever got there sooner.
+    let marks: Vec<(u64, u64)> = [(mine, 0)]
+    for b in f.beds {
+        let at = b.letters_at(elapsed_ns)
+        let is_done = at > 0 && at == b.lands_ns.len()
+        marks.push((at, if is_done { 1 + elapsed_ns - b.lands_ns[at - 1] } else { 0 }))
+    }
+    let places: Vec<u64> = []
+    for i in 0..marks.len() {
+        let ahead: u64 = 0
+        for j in 0..marks.len() {
+            let (theirs, his) = (marks[j], marks[i])
+            // Ties go to the lower lane, so you win yours.
+            if theirs.0 > his.0 || (theirs.0 == his.0 && (theirs.1 > his.1 || (theirs.1 == his.1 && j < i))) { ahead += 1 }
+        }
+        places.push(ahead)
+    }
+    places
+}
+
+/// Where you finished, from 1. As against a rival it goes by BPM, so only right letters count.
+pub fn Field.finish(f: Field, mine: u64) -> u64 {
+    let place: u64 = 1
+    for b in f.beds { if b.bpm > mine { place += 1 } }
+    place
+}
+
+/// The bed whose driver has something to say: the winner, or the one you beat to it.
+pub fn Field.speaker(f: Field) -> Bed {
+    let best: u64 = 0
+    for i in 0..f.beds.len() { if f.beds[i].bpm > f.beds[best].bpm { best = i } }
+    f.beds[best].clone()
+}
+
+pub fn ordinal(place: u64) -> str { match place { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => "${place}th" } }
+
+/// How it ended, in words.
+pub fn Field.ending(f: Field, place: u64) -> str {
+    let winner = f.speaker().who.name
+    match place {
+        1 => "1st of 5. The lift is yours. It smells of soup."
+        2 => "2nd of 5. $winner waved as the doors closed."
+        3 => "3rd of 5. $winner got the lift. You got a good view of it."
+        4 => "4th of 5. $winner got the lift. There are always the stairs."
+        _ => "5th of 5. Somebody has parked a trolley on you."
+    }
+}
+
+/// XP for a place, on top of the typing.
+pub fn prize(place: u64) -> u64 { match place { 1 => 100, 2 => 60, 3 => 40, 4 => 20, _ => 0 } }
+
+/// One finished bed race, as kept in the log.
+@derive(Eq, Show)
+pub struct Finish {
+    pub time: i64
+    pub case_number: u64
+    pub seed: u64
+    pub passage: str
+    pub place: u64
+    pub mine: u64
+    pub is_replay: bool
+}
+
+pub fn Finish.to_row(f: Finish) -> str {
+    "${f.time}\t${f.case_number}\t${f.seed}\t${f.passage}\t${f.place}\t${f.mine}\t${if f.is_replay { "1" } else { "0" }}"
+}
+
+/// None for a damaged row. Extra columns are from a later version.
+pub fn Finish.from_row(row: str) -> Option<Finish> {
+    let cells = row.split("\t")
+    if cells.len() < 7 { return .None }
+    let finish = try {
+        Finish {
+            time: std.num.parse_i64(cells[0])?, case_number: std.num.parse_u64(cells[1])?, seed: std.num.parse_u64(cells[2])?, passage: cells[3].clone()
+            place: std.num.parse_u64(cells[4])?, mine: std.num.parse_u64(cells[5])?, is_replay: cells[6] == "1"
+        }
+    } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    if finish.place < 1 || finish.place > OTHERS + 1 { return .None }
+    .Some(finish)
+}
