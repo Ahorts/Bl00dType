@@ -1,0 +1,112 @@
+namespace bl00dtype.rival
+
+const SEC: u64 = 1000000000
+const TEXT: str = "Quiet one tonight. I know we're not supposed to say that. I said it at 2:10 and the phone rang at 2:11. Mrs. Adler in bed nine has taught half the ward to play poker, so check your pockets before you go in."
+
+priv fn reading(bpm: u64, spo2: u64) -> bl00dtype.session.Reading {
+    bl00dtype.session.Reading { case_number: 1, time: 0, passage: "x/1", difficulty: 1, bpm, spo2, mistakes: 0 }
+}
+priv fn race(rival: Rival, mine: u64, theirs: u64) -> Record {
+    Record { time: 1, case_number: 1, rival, seed: 1, passage: "x/1", theirs, mine, is_replay: false }
+}
+/// The longest gap between two letters.
+priv fn longest_wait(r: Race) -> u64 {
+    let worst: u64 = 0
+    for i in 1..r.lands_ns.len() { worst = std.num.max(worst, r.lands_ns[i] - r.lands_ns[i - 1]) }
+    worst
+}
+
+test "every rival ends exactly on the target speed, whatever the seed" (seed: u64) {
+    for rival in ALL {
+        let r = Race.new(rival, seed, 60, 50, TEXT, .None)
+        assert r.lands_ns.len() == TEXT.len()
+        for i in 1..r.lands_ns.len() { assert r.lands_ns[i] >= r.lands_ns[i - 1] }
+        let end = r.lands_ns[r.lands_ns.len() - 1]
+        // 60 BPM is five letters a second.
+        assert end <= TEXT.len() * SEC / 5 && end + SEC / 100 > TEXT.len() * SEC / 5
+        assert r.letters_at(0) == 0
+        assert r.letters_at(end + SEC) == TEXT.len()
+    }
+}
+test "the same seed is the same race, and another seed is not" {
+    for rival in ALL {
+        let a = Race.new(rival, 7, 60, 50, TEXT, .None)
+        assert a.lands_ns == Race.new(rival, 7, 60, 50, TEXT, .None).lands_ns
+        assert a.lands_ns != Race.new(rival, 8, 60, 50, TEXT, .None).lands_ns
+    }
+}
+test "against the clock they type until it ends" {
+    let long = batatui.repeat("word ", 300)
+    let r = Race.new(.Clot, 3, 60, 0, long, .Some(30 * SEC))
+    assert r.lands_ns.len() == 150
+    assert r.letters_at(30 * SEC) == 150
+    // Never more than there is to type.
+    assert Race.new(.Clot, 3, 400, 0, "short", .Some(30 * SEC)).lands_ns.len() == 5
+}
+test "each has their own way of getting there" {
+    let half = TEXT.len() * SEC / 10
+    for seed in 1..20u64 {
+        let clot = Race.new(.Clot, seed, 60, 20, TEXT, .None)
+        let embolus = Race.new(.Embolus, seed, 60, 20, TEXT, .None)
+        let ivy = Race.new(.Ivy, seed, 60, 20, TEXT, .None)
+        // The professor stops dead for seconds; the others never do.
+        assert longest_wait(embolus) > 2 * SEC
+        assert longest_wait(clot) < 2 * SEC && longest_wait(ivy) < 2 * SEC
+        // Ivy is behind at half time.
+        assert ivy.letters_at(half) * 100 < TEXT.len() * 47
+    }
+}
+test "short and empty texts are fine" {
+    for rival in ALL {
+        for text in ["", "a", "ab 1."] {
+            assert Race.new(rival, 1, 10, 1000, text, .None).lands_ns.len() == text.len()
+            let _ = Race.new(rival, 1, 10, 1000, text, .Some(1)).letters_at(5)
+        }
+    }
+}
+test "the margin follows wins and heavy losses, within limits, rival by rival" {
+    assert margin([], .Clot) == 5
+    assert margin([race(.Clot, 60, 50)], .Clot) == 7
+    assert margin([race(.Clot, 60, 50)], .Ivy) == 5
+    assert margin([race(.Clot, 90, 100)], .Clot) == 5
+    assert margin([race(.Clot, 89, 100)], .Clot) == 2
+    assert margin([race(.Clot, 60, 50) for _ in 0..20u64], .Clot) == 15
+    assert margin([race(.Clot, 10, 50) for _ in 0..20u64], .Clot) == -5
+    let again = race(.Clot, 60, 50)
+    again.is_replay = true
+    assert margin([again], .Clot) == 5
+}
+test "the target is the recent average plus the margin, eased on hard text" {
+    assert target_bpm([], 0, 1) == 35
+    assert target_bpm([], 5, 1) == 37
+    assert target_bpm([reading(100, 100)], 5, 1) == 105
+    assert target_bpm([reading(100, 100)], 0, 2) == 95
+    assert target_bpm([reading(100, 100)], 0, 3) == 90
+    // The newest counts for 30%.
+    assert target_bpm([reading(100, 100), reading(200, 100)], 0, 1) == 130
+    // Only the last ten count.
+    let long: Vec<bl00dtype.session.Reading> = [reading(500, 100)]
+    for _ in 0..10 { long.push(reading(50, 100)) }
+    assert target_bpm(long, 0, 1) == 50
+    assert target_bpm([reading(0, 100)], 5, 1) == SLOWEST_BPM
+}
+test "the error rate comes from accuracy" {
+    assert error_rate([]) == 30
+    assert error_rate([reading(50, 96)]) == 40
+    assert error_rate([reading(50, 100)]) == 0
+}
+test "race rows survive a round trip, and damaged ones are skipped" {
+    for rival in ALL {
+        let r = race(rival, 60, 50)
+        assert Record.from_row(r.to_row()) == Option.Some(r)
+    }
+    for row in ["", "1\t2", "1\t1\tnobody\t1\tx/1\t50\t60\twin\trace", "1\tx\tclot\t1\tx/1\t50\t60\twin\trace"] { assert Record.from_row(row) is .None }
+}
+test "the ending says who won and by how much" {
+    let r = Race.new(.Clot, 1, 60, 0, "abc", .None)
+    assert r.ending(72, true, false) == "You outpaced Dr. Clot by 12 BPM. Discharged with honours."
+    assert r.ending(60, true, false).contains("less than a beat")
+    assert r.ending(50, false, false) == "Dr. Clot finished first. Your keyboard has been admitted for observation."
+    assert r.ending(50, true, false).contains("You finished first, but Dr. Clot got it right.")
+    assert r.ending(50, true, true).contains("Dr. Clot got further.")
+}

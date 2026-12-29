@@ -1,0 +1,217 @@
+/// Typists to race. They aim a little above your own recent speed, each in their own way.
+/// No terminal code.
+namespace bl00dtype.rival
+
+@derive(Copy, Eq, Show)
+pub enum Rival { Clot, Embolus, Ivy }
+
+pub const ALL: [Rival; 3] = [Rival.Clot, Rival.Embolus, Rival.Ivy]
+
+/// The short name, for commands and files.
+pub fn Rival.slug(r: Rival) -> str { match r { .Clot => "clot", .Embolus => "embolus", .Ivy => "ivy" } }
+
+pub fn Rival.name(r: Rival) -> str { match r { .Clot => "Dr. Clot", .Embolus => "Prof. Embolus", .Ivy => "Ivy Drip" } }
+
+/// What to expect, shown before the race.
+pub fn Rival.warning(r: Rival) -> str {
+    match r {
+        .Clot => "Dr. Clot: your speed, and then some."
+        .Embolus => "Prof. Embolus: fast, until he gets stuck."
+        .Ivy => "Ivy Drip: starts slow. Does not stay slow."
+    }
+}
+
+pub fn Rival.from_name(name: str) -> Option<Rival> {
+    let key = std.text.ascii_lower_str(name)
+    for r in ALL { if r.slug() == key { return .Some(r) } }
+    .None
+}
+
+/// How a rival types. All of it is relative: whatever the style, they end on their target speed.
+priv struct Style {
+    /// Each word is up to this much slower or faster.
+    wobble: f64
+    /// Their share of your error rate.
+    slips: f64
+    /// Speed at the start and at the end.
+    from: f64
+    to: f64
+    /// Times they get stuck.
+    clots: u64
+}
+
+priv fn Rival.style(r: Rival) -> Style {
+    match r {
+        .Clot => Style { wobble: 0.08, slips: 0.8, from: 1.0, to: 1.0, clots: 0 }
+        .Embolus => Style { wobble: 0.08, slips: 0.8, from: 1.0, to: 1.0, clots: 3 }
+        .Ivy => Style { wobble: 0.02, slips: 0.2, from: 0.8, to: 1.25, clots: 0 }
+    }
+}
+
+/// Extra time, in letters: after punctuation, for a digit, for a typo and its correction.
+const PUNCTUATION_PAUSE: f64 = 1.5
+const DIGIT_PAUSE: f64 = 0.8
+const TYPO_PAUSE: f64 = 3.0
+/// How long each clot lasts, as a share of the whole race.
+const CLOT_SHARE: f64 = 0.07
+
+/// Where a new patient starts, before the margin.
+const FIRST_BPM: f64 = 35.0
+const SLOWEST_BPM: u64 = 10
+/// Mistakes per thousand keys to assume without a history.
+const FIRST_ERRORS: f64 = 30.0
+const RUNS_KEPT: u64 = 10
+
+/// A race: who, how fast, and when each letter lands.
+pub struct Race {
+    pub rival: Rival
+    pub seed: u64
+    pub target_bpm: u64
+    /// Your mistakes per thousand keys when the race was set up.
+    pub errors: u64
+    /// Time from the start to each letter.
+    pub lands_ns: Vec<u64>
+    pub is_replay: bool = false
+}
+
+/// Sets up a race over `text`. With a time limit the rival types until it ends, else to the end
+/// of the text. The same arguments always give the same race.
+pub fn Race.new(rival: Rival, seed: u64, target_bpm: u64, errors: u64, text: str, limit_ns: Option<u64>) -> Race {
+    let letters_per_minute = target_bpm * 5
+    let count = text.len()
+    let total_ns: u64 = 0
+    if limit_ns is .Some(limit) {
+        count = std.num.min(count, letters_per_minute * (limit / 1000000) / 60000)
+        total_ns = limit
+    } else {
+        total_ns = count * 60000000000 / letters_per_minute
+    }
+    Race { rival, seed, target_bpm, errors, lands_ns: pace(rival.style(), seed, errors, text, count, total_ns) }
+}
+
+/// Spreads `count` letters over `total_ns`.
+priv fn pace(style: Style, seed: u64, errors: u64, text: str, count: u64, total_ns: u64) -> Vec<u64> {
+    let rng = std.rand.Rng { state: seed }
+    // How long each letter takes, in ordinary letters.
+    let costs: Vec<f64> = []
+    let word: f64 = 1.0
+    for i in 0..count {
+        let before: u8 = if i == 0 { ' ' } else { text.byte(i - 1) }
+        if before == ' ' { word = 1.0 + rng.range_f64(-style.wobble, style.wobble) }
+        let speed = style.from + (style.to - style.from) * i.to_f64() / count.to_f64()
+        let cost = word / speed
+        let here = text.byte(i)
+        if here >= '0' && here <= '9' { cost += DIGIT_PAUSE }
+        if before == '.' || before == ',' || before == ';' || before == ':' || before == '!' || before == '?' { cost += PUNCTUATION_PAUSE }
+        if rng.range_f64(0.0, 1000.0) < errors.to_f64() * style.slips { cost += TYPO_PAUSE }
+        costs.push(cost)
+    }
+    // One clot somewhere in the middle of each equal part of the race.
+    let part = if style.clots == 0 { 0 } else { count / style.clots }
+    if part >= 4 {
+        for i in 0..style.clots { costs[i * part + part / 4 + rng.below(part / 2)] += count.to_f64() * CLOT_SHARE }
+    }
+    let sum: f64 = 0.0
+    for c in costs { sum += c }
+    let lands: Vec<u64> = []
+    let spent: f64 = 0.0
+    for c in costs {
+        spent += c
+        lands.push((total_ns.to_f64() * spent / sum).to_u64())
+    }
+    lands
+}
+
+/// Letters typed by `elapsed_ns`.
+pub fn Race.letters_at(r: Race, elapsed_ns: u64) -> u64 {
+    let low: u64 = 0
+    let high = r.lands_ns.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if r.lands_ns[middle] <= elapsed_ns { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+/// One finished race, as kept in the race log.
+@derive(Eq, Show)
+pub struct Record {
+    /// Seconds since 1970, UTC.
+    pub time: i64
+    pub case_number: u64
+    pub rival: Rival
+    pub seed: u64
+    pub passage: str
+    pub theirs: u64
+    pub mine: u64
+    pub is_replay: bool
+}
+
+pub fn Record.is_win(r: Record) -> bool { r.mine >= r.theirs }
+
+pub fn Record.to_row(r: Record) -> str {
+    let kind = if r.is_replay { "replay" } else { "race" }
+    "${r.time}\t${r.case_number}\t${r.rival.slug()}\t${r.seed}\t${r.passage}\t${r.theirs}\t${r.mine}\t${if r.is_win() { "win" } else { "loss" }}\t$kind"
+}
+
+/// Reads one row of the race log, or none if it is damaged.
+pub fn Record.from_row(row: str) -> Option<Record> {
+    let cells = row.split("\t")
+    if cells.len() != 9 { return .None }
+    let .Some(rival) = Rival.from_name(cells[2]) else { return .None }
+    let record = try {
+        Record {
+            time: std.num.parse_i64(cells[0])?
+            case_number: std.num.parse_u64(cells[1])?
+            rival
+            seed: std.num.parse_u64(cells[3])?
+            passage: cells[4].clone()
+            theirs: std.num.parse_u64(cells[5])?
+            mine: std.num.parse_u64(cells[6])?
+            is_replay: cells[8] == "replay"
+        }
+    } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    .Some(record)
+}
+
+/// How far above your average a rival aims, in percent: 5 at first, 2 more after each of your
+/// wins up to 15, and 3 less after each loss by more than a tenth, down to -5. Each rival keeps
+/// their own, and replays do not count.
+pub fn margin(races: [Record], rival: Rival) -> i64 {
+    let m: i64 = 5
+    for r in races {
+        if r.rival != rival || r.is_replay { continue }
+        if r.is_win() { m = std.num.min(m + 2, 15) } else if (r.theirs - r.mine) * 10 > r.theirs { m = std.num.max(m - 3, -5) }
+    }
+    m
+}
+
+/// The speed to aim for: your recent average plus the margin, less 5% or 10% on harder text.
+pub fn target_bpm(history: [bl00dtype.session.Reading], margin: i64, difficulty: u64) -> u64 {
+    let easing: f64 = match difficulty { 3 => 0.90, 2 => 0.95, _ => 1.0 }
+    let bpm = recent(history, { r => r.bpm.to_f64() }) ?? FIRST_BPM
+    std.num.max((bpm * (100 + margin).to_f64() / 100.0 * easing + 0.5).to_u64(), SLOWEST_BPM)
+}
+
+/// Your mistakes per thousand keys lately.
+pub fn error_rate(history: [bl00dtype.session.Reading]) -> u64 {
+    (recent(history, { r => (100 - std.num.min(r.spo2, 100)).to_f64() * 10.0 }) ?? FIRST_ERRORS).to_u64()
+}
+
+/// The average over the last ten readings, where each new one counts for 30%.
+priv fn recent(history: [bl00dtype.session.Reading], value: |bl00dtype.session.Reading| -> f64) -> Option<f64> {
+    if history.is_empty() { return .None }
+    let from = history.len() - std.num.min(history.len(), RUNS_KEPT)
+    let average = value(history[from])
+    for i in from + 1..history.len() { average = average * 0.7 + value(history[i]) * 0.3 }
+    .Some(average)
+}
+
+/// How it ended, in words. `finished_first` is about you, and only matters if you lost.
+pub fn Race.ending(r: Race, mine: u64, finished_first: bool, by_the_clock: bool) -> str {
+    let name = r.rival.name()
+    if mine > r.target_bpm { return "You outpaced $name by ${mine - r.target_bpm} BPM. Discharged with honours." }
+    if mine == r.target_bpm { return "You outpaced $name by less than a beat. Discharged with honours." }
+    let how = if by_the_clock { "$name got further." } else if finished_first { "You finished first, but $name got it right." } else { "$name finished first." }
+    "$how Your keyboard has been admitted for observation."
+}
