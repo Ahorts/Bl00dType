@@ -26,6 +26,8 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
   passages and 11 public-domain ones, and the README.
 - **Typing options:** random words by count or by the clock, punctuation, numbers, an options menu on
   Tab, bigger letters in kitty, and Ctrl+Backspace.
+- **Milestone 7, rivals:** `vs` with Dr. Clot, and two more the user asked for, Prof. Embolus and Ivy
+  Drip. Lanes, the lead in words, their place in the passage, `--replay`, and a menu row.
 
 ## Benchmarks
 `blood bench src/bench.blood`. A frame has 33 ms. Medians on the development machine:
@@ -40,6 +42,7 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
 | Loading the built-in packs | 0.025 ms |
 | Big letters, 120x40 | 0.003 ms |
 | Words for a 600-second test | 0.69 ms |
+| Setting up a 600-second race | 0.05 ms |
 
 ## Packs
 `packs/*.pack` are the source. Run `tools/embed_packs.sh` after editing one: it copies them into
@@ -51,6 +54,8 @@ that lands at the end. Not a list of punchlines. 20 to 60 words, keyboard charac
 ## Files it keeps
 In `$XDG_DATA_HOME/bl00dtype` (or `~/.local/share/bl00dtype`): `history.tsv` (case, UTC seconds,
 passage or test, difficulty, BPM, SpO2, mistakes, 1 if flatlined), `recent`, and the user's `packs/*.pack`.
+Also `rival.tsv` (UTC seconds, case, rival, seed, passage, their BPM, your BPM, win or loss, race or
+replay) and `last-race`, what `--replay` needs.
 In `$XDG_CONFIG_HOME/bl00dtype` (or `~/.config/bl00dtype`): `config`, with the look and
 the choices from the options menu.
 
@@ -87,6 +92,11 @@ reading. `src/ui.blood` has our own loop instead.
 - A flatline stops the clock of a timed test too. The key that resuscitates is not typed.
 - Bigger letters use kitty's text sizing (OSC 66), drawn over Batatui's frame, as Batatui cannot do
   them. The whole screen is redrawn when they move. They do not tremble.
+- Every rival ends exactly on their target speed, whatever happens on the way; pauses, typos and clots
+  only move time around. So all three are equally hard on average. A race is won on BPM, so typing
+  nonsense quickly does not win.
+- Each rival has their own margin, worked out from `rival.tsv`. Replays do not count towards it.
+- Prof. Embolus stops three times for 7% of the race each. Ivy goes from 20% under to 25% over.
 - Names and small labels lean towards the text colour in a crisis: red on crimson was hard to read.
 
 ## Missing or awkward in Blood and Batatui
@@ -102,5 +112,5 @@ reading. `src/ui.blood` has our own loop instead.
   keep the tinted background.
 
 ## Next
-The main version is done. Waiting for the go-ahead: `--images`, `--daily`, then milestones 7 to 11 in the
+The main version is done. Waiting for the go-ahead: `--images`, `--daily`, then milestones 8 to 11 in the
 spec.

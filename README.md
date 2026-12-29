@@ -40,6 +40,10 @@ trembles.
     bl00dtype --time 30                        random words for 30 seconds
     bl00dtype --words 50 --punctuation --numbers
 
+    bl00dtype vs                               race Dr. Clot
+    bl00dtype vs ivy --time 60                 race someone else, by the clock
+    bl00dtype vs --replay                      the last race again
+
 Or press Tab before you type, or on the results, and choose there. Those choices are remembered.
 Options on the command line are for one sitting, except the three below.
 
@@ -62,13 +66,24 @@ In other terminals, make everything bigger with the terminal's own zoom, often C
 
 Ctrl+C is the emergency exit.
 
-## 4. Possible side effects
+## 4. Interactions with other typists
+
+Rivals aim a little above your recent speed. Each one learns: win and they push harder, lose badly and
+they ease off. The line under the passage is where they are.
+
+| Rival | |
+|---|---|
+| Dr. Clot (`clot`) | Your speed, and then some. |
+| Prof. Embolus (`embolus`) | Fast, until he gets stuck. Three times. |
+| Ivy Drip (`ivy`) | Starts slow. Does not stay slow. |
+
+## 5. Possible side effects
 
 - **Common:** sitting up straight, blaming the keyboard.
 - **Uncommon:** two readings of 110 or more in a row, which moves you up a difficulty.
 - **Rare:** no key for eight seconds. You flatline. Press any key to be resuscitated.
 
-## 5. Bring your own passages
+## 6. Bring your own passages
 
 Put `.pack` files in `~/.local/share/bl00dtype/packs`:
 
@@ -81,12 +96,12 @@ Put `.pack` files in `~/.local/share/bl00dtype/packs`:
 
     Another passage, after a blank line.
 
-## 6. How to store it
+## 7. How to store it
 
 Readings are kept in `~/.local/share/bl00dtype`, choices in `~/.config/bl00dtype/config`. Nothing
 leaves your computer.
 
-## 7. Contents
+## 8. Contents
 
 Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `vendor/batatui` with its
 licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
