@@ -9,6 +9,12 @@ pub struct Clinic {
     pub difficulty: Option<u64> = .None
     /// Who to race, if anyone.
     pub rival: Option<bl00dtype.rival.Rival> = .None
+    /// Fighting bosses: a chosen one, or else whoever is next.
+    pub is_fighting: bool = false
+    pub boss: Option<str> = .None
+    /// Bosses leave their tricks at home.
+    pub no_quirks: bool = false
+    pub fights: Vec<bl00dtype.boss.Fight> = []
     /// Dr. Clot's margin stays at its highest.
     pub no_mercy: bool = false
     pub profile: bl00dtype.rank.Profile = bl00dtype.rank.Profile {}
@@ -27,10 +33,17 @@ pub struct Visit {
     pub escalated: bool = false
     pub limit_ns: Option<u64> = .None
     pub race: Option<bl00dtype.rival.Race> = .None
+    /// How a boss fight ended.
+    pub outcome: Option<bl00dtype.boss.Outcome> = .None
 }
 
 /// The next passage, or none if nothing fits what was asked for.
 pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
+    if c.is_fighting {
+        let all = bl00dtype.cast.bosses()
+        let chosen: Option<bl00dtype.cast.Character> = if c.boss is .Some(slug) { bl00dtype.boss.find(all, slug) } else { .None }
+        return .Some(c.face(chosen ?? bl00dtype.boss.next(all, c.profile.best_bpm, c.fights)))
+    }
     if c.orders.kind != .Passages { return .Some(c.visit(c.orders.prescribe(mut c.rng), false, c.orders.limit_ns())) }
     let step_up: Option<u64> = if c.slug is .None && c.difficulty is .None { bl00dtype.session.escalation(c.history) } else { .None }
     let difficulty = if step_up is .Some(_) { step_up } else { c.difficulty }
@@ -39,7 +52,22 @@ pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
 }
 
 /// The same passage again, as a new case, and as a new race if there is a rival.
-pub fn Clinic.readmit(mut c: Clinic, last: Visit) -> Visit { c.visit(last.passage.clone(), false, last.limit_ns) }
+pub fn Clinic.readmit(mut c: Clinic, last: Visit) -> Visit {
+    if last.outcome is .Some(_) { if last.race is .Some(race) { return c.face(race.who) } }
+    c.visit(last.passage.clone(), false, last.limit_ns)
+}
+
+/// A fight with a boss, over their own words.
+priv fn Clinic.face(mut c: Clinic, boss: bl00dtype.cast.Character) -> Visit {
+    Visit {
+        passage: bl00dtype.packs.Passage {
+            id: "boss/${boss.slug}", pack_name: boss.name.clone(), text: boss.passage.clone()
+            difficulty: if boss.bpm < 80 { 1 } else if boss.bpm < 120 { 2 } else { 3 }
+        }
+        case_number: bl00dtype.session.next_case(c.history)
+        race: .Some(bl00dtype.rival.Race.duel(boss, c.rng.next(), !c.no_quirks))
+    }
+}
 
 priv fn Clinic.visit(mut c: Clinic, move passage: bl00dtype.packs.Passage, escalated: bool, limit_ns: Option<u64>) -> Visit {
     let race: Option<bl00dtype.rival.Race> = .None
@@ -68,15 +96,27 @@ pub fn Clinic.replay(c: Clinic, again: bl00dtype.store.Rerun) -> Visit {
 /// Pays out XP for a run that is already on file.
 pub fn Clinic.reward(mut c: Clinic, reading: bl00dtype.session.Reading, visit: Visit) -> bl00dtype.rank.Award
     needs { std.sys.Fs } fails { std.sys.IoError } {
-    let beat_rival = if visit.race is .Some(race) { !race.is_replay && reading.bpm >= race.target_bpm } else { false }
+    let beat_rival = if visit.race is .Some(race) { race.rival.is_some() && !race.is_replay && reading.bpm >= race.target_bpm } else { false }
+    // The first win over a boss pays a bounty; later ones count like any rival.
+    let bonus: u64 = 0
+    if visit.outcome is .Some(o) {
+        if visit.race is .Some(race) {
+            let is_first = bl00dtype.boss.wins(c.fights, race.who.slug) == 1
+            if o.is_win && is_first { bonus = bl00dtype.boss.bounty(race.target_bpm) }
+            beat_rival = o.is_win && !is_first
+        }
+    }
     let effort = bl00dtype.rank.Effort {
         correct: reading.correct, bpm: reading.bpm, spo2: reading.spo2, difficulty: reading.difficulty
-        flatlined: reading.flatlined, beat_rival, day: std.num.max(reading.time, 0).to_u64() / 86400
+        flatlined: reading.flatlined, beat_rival, bonus, day: std.num.max(reading.time, 0).to_u64() / 86400
     }
     let award = c.profile.earn(effort, bl00dtype.rival.wins(c.races, .Clot))
     if c.dir is .Some(d) { bl00dtype.store.save_profile(d, c.profile)? }
     award
 }
+
+/// The boss who can make a vampire.
+pub const COUNT: str = "systolic"
 
 /// Puts a reading on record, and the race it was part of.
 pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading, visit: Visit) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -84,14 +124,29 @@ pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading, visit: Vis
     // Random words never come back, so there is nothing to skip.
     if c.packs.any({ p => reading.passage.starts_with("${p.slug}/") }) { c.recent = bl00dtype.store.with_recent(c.recent, reading.passage) }
     if c.dir is .Some(d) { bl00dtype.store.save(d, reading, c.recent)? }
+    if visit.outcome is .Some(o) {
+        if visit.race is .Some(race) {
+            let fight = bl00dtype.boss.Fight {
+                time: reading.time, case_number: reading.case_number, slug: race.who.slug.clone()
+                mine: reading.bpm, spo2: reading.spo2, is_win: o.is_win, is_plain: c.no_quirks
+            }
+            if c.dir is .Some(d) { bl00dtype.store.save_fight(d, fight)? }
+            c.fights.push(move fight)
+            c.profile.has_beaten_count = bl00dtype.boss.wins(c.fights, COUNT) > 0
+            // Once beaten, the next in line steps up.
+            if o.is_win { c.boss = .None }
+        }
+        return
+    }
     if visit.race is .Some(race) {
+        let .Some(rival) = race.rival else { return }
         let record = bl00dtype.rival.Record {
-            time: reading.time, case_number: reading.case_number, rival: race.rival, seed: race.seed
+            time: reading.time, case_number: reading.case_number, rival, seed: race.seed
             passage: reading.passage.clone(), theirs: race.target_bpm, mine: reading.bpm, is_replay: race.is_replay
         }
         if c.dir is .Some(d) {
             bl00dtype.store.save_race(d, record, bl00dtype.store.Rerun {
-                rival: race.rival, seed: race.seed, target_bpm: race.target_bpm, errors: race.errors, limit_ns: visit.limit_ns
+                rival, seed: race.seed, target_bpm: race.target_bpm, errors: race.errors, limit_ns: visit.limit_ns
                 passage: visit.passage.id.clone(), pack_name: visit.passage.pack_name.clone(), difficulty: visit.passage.difficulty
                 text: visit.passage.text.clone()
             })?

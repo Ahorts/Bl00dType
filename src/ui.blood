@@ -17,6 +17,34 @@ pub struct Screen {
     pub race: Option<bl00dtype.rival.Race> = .None
     /// The patient's rank, for the header. Empty before the first promotion.
     pub rank: str = ""
+    /// What the rival last said, and until when it shows.
+    pub said: str = ""
+    pub said_until_ns: u64 = 0
+    /// Who led when they last spoke, and how often they have.
+    was_behind: Option<bool> = .None
+    turns: u64 = 0
+}
+
+/// How far ahead anyone must be to be worth a remark, in letters, and how long it stays.
+const LEAD_LETTERS: i64 = 5
+const SAID_NS: u64 = 4000000000
+
+/// Brings the rival up to date: their tricks, and a remark when the lead changes hands.
+pub fn Screen.follow(mut s: Screen, elapsed_ns: u64) {
+    s.spent_ns = elapsed_ns
+    let race = s.race.take() ?? { return }
+    race.watch(s.run, elapsed_ns)
+    let lead = s.run.correct().to_i64() - race.letters_at(elapsed_ns).to_i64()
+    if lead.abs() >= LEAD_LETTERS {
+        let is_behind = lead < 0
+        if s.was_behind != Option.Some(is_behind) {
+            s.was_behind = .Some(is_behind)
+            s.said = if is_behind { race.who.leads[s.turns % race.who.leads.len()].clone() } else { race.who.passed.clone() }
+            s.said_until_ns = elapsed_ns + SAID_NS
+            if is_behind { s.turns += 1 }
+        }
+    }
+    s.race = .Some(move race)
 }
 
 /// Letters the rival has typed, and how many you lead by, or are behind if negative. Only your
@@ -76,6 +104,9 @@ pub struct Card {
     pub problem_keys: Vec<(u8, u64)>
     /// How the race went, in words, and whether you won it.
     pub race: Option<(str, bool)> = .None
+    /// What the rival had to say about it.
+    pub quote: str = ""
+    pub outcome: Option<bl00dtype.boss.Outcome> = .None
     /// XP earned.
     pub xp: u64 = 0
     pub is_leaving: bool = false
@@ -226,7 +257,19 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
     }
     if show_splash(fd, mut view)? == .Leave { return copied }
     let visit = move first
+    // Rivals introduce themselves once; bosses every time.
+    let met: Vec<str> = []
     loop {
+        if visit.race is .Some(race) {
+            let slug = race.who.slug
+            let turn = visit.case_number
+            if race.rival is .None {
+                if show_scene(fd, mut view, bl00dtype.draw.boss_intro(race, turn), race.target_bpm)? == .Leave { return copied }
+            } else if !met.contains(slug) {
+                met.push(slug.clone())
+                if show_scene(fd, mut view, bl00dtype.draw.rival_intro(race, turn), race.target_bpm)? == .Leave { return copied }
+            }
+        }
         let card = match see(fd, mut view, visit, if clinic.profile.rank == 0 { "" } else { clinic.profile.title() })? {
             .Done(c) => c.clone()
             .Left => return copied
@@ -237,6 +280,13 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
                     _ => {}
                 }
                 continue
+            }
+        }
+        visit.outcome = card.outcome.clone()
+        if visit.outcome is .Some(o) {
+            if visit.race is .Some(race) {
+                let end = bl00dtype.draw.boss_outcome(race.who, o, time_of_day()?)
+                if show_scene(fd, mut view, end, card.reading.bpm)? == .Leave { return copied }
             }
         }
         clinic.file(card.reading, visit)?
@@ -329,7 +379,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
             next = now + FRAME_NS
             screen.run.check()
             v.monitor.is_flat = screen.run.is_flat
-            screen.spent_ns = screen.run.elapsed_ns()
+            screen.follow(screen.run.elapsed_ns())
             let bpm = if screen.run.is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.spent_ns) }
             // Being behind is stressful.
             let is_behind = if screen.standing() is .Some(standing) { standing.1 < 0 } else { false }
@@ -347,14 +397,25 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
                 let reading = bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.elapsed_ns())
                 reading.flatlined = r.has_flatlined
                 let race: Option<(str, bool)> = .None
+                let quote = ""
+                let outcome: Option<bl00dtype.boss.Outcome> = .None
+                screen.follow(r.elapsed_ns())
                 if screen.race is .Some(them) {
+                    let is_win = reading.bpm >= them.target_bpm
+                    if them.rival is .None {
+                        let o = bl00dtype.boss.judge(them, reading, r.elapsed_ns())
+                        is_win = o.is_win
+                        outcome = .Some(o)
+                    }
+                    quote = "${them.who.short}: ${bl00dtype.draw.quoted(if is_win { them.who.loses } else { them.who.wins })}"
                     // Every letter of the text is theirs only once they are done.
                     let finished_first = them.letters_at(r.elapsed_ns()) < r.passage.text.len()
-                    race = .Some((them.ending(reading.bpm, finished_first, r.limit_ns.is_some()), reading.bpm >= them.target_bpm))
+                    let words = if outcome is .Some(o) { o.reason.clone() } else { them.ending(reading.bpm, finished_first, r.limit_ns.is_some()) }
+                    race = .Some((words, is_win))
                 }
                 v.monitor.fever = 0.0
                 v.monitor.pace = .None
-                return .Done(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race })
+                return .Done(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race, quote, outcome })
             }
         }
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {
@@ -365,6 +426,36 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
             next = 0
         }
         if done_at is .None && screen.run.is_done() { done_at = .Some(std.sys.Clock.now()) }
+    }
+}
+
+/// The time on the wall, such as "03:15".
+priv fn time_of_day() -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    let t = std.time.local(std.sys.Clock.wall())?.time
+    "${two_digits(t.hour.to_u64())}:${two_digits(t.minute.to_u64())}"
+}
+
+priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// A card with a character on it, until Enter, or Esc to leave.
+priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm: u64) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    let opened = std.sys.Clock.now()
+    loop {
+        let now = std.sys.Clock.now()
+        v.monitor.is_flat = false
+        v.monitor.pace = .None
+        v.monitor.fever = 0.0
+        v.monitor.advance(now, bpm)
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.scene(mut f, scene, v.monitor, v.kit, now, (now - opened) / 1000000)
+        v.present(move f, v.kit.edge(v.kit.background(v.monitor, now)))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            if event is .Key(key) {
+                if key == "\x03" || key == "\x1b" { return .Leave }
+                if key == "\r" || key == "\n" || key == " " { return .Next }
+            }
+        }
     }
 }
 

@@ -3,14 +3,18 @@ namespace bl00dtype
 /// A typing speed test that reads you like a patient.
 @derive(cli.Command)
 struct Args {
-    /// "vs" to race a rival typist
+    /// "vs" to race a rival typist, "boss" to fight a boss
     @cli.Command(positional: true)
     mode: Option<str> = .None
-    /// Who to race: clot, embolus or ivy
+    /// Who: clot, embolus or ivy, or a boss from --bosses
     @cli.Command(positional: true)
     rival: Option<str> = .None
     /// With vs: run the last race again
     replay: bool = false
+    /// With boss: a plain duel, without their tricks
+    no_quirks: bool = false
+    /// List the bosses and stop
+    bosses: bool = false
     /// With vs clot: Dr. Clot at full strength. For Leeches and up
     no_mercy: bool = false
     /// Show your medical record and stop
@@ -69,6 +73,7 @@ priv fn admit(args: Args) -> u8
     let history: Vec<bl00dtype.session.Reading> = []
     let recent: Vec<str> = []
     let races: Vec<bl00dtype.rival.Record> = []
+    let fights: Vec<bl00dtype.boss.Fight> = []
     if dir is .Some(d) {
         let (own, warnings) = bl00dtype.store.user_packs(d, packs)?
         for w in warnings { std.sys.Stdio.eprintln("Skipped $w") }
@@ -76,6 +81,7 @@ priv fn admit(args: Args) -> u8
         history = bl00dtype.store.history(d)?
         recent = bl00dtype.store.recent(d)?
         races = bl00dtype.store.races(d)?
+        fights = bl00dtype.store.fights(d)?
     }
     if args.packs {
         std.sys.Stdio.write_out(pack_list(packs))?
@@ -86,6 +92,11 @@ priv fn admit(args: Args) -> u8
         let (found, was_damaged) = bl00dtype.store.profile(d)?
         patient = move found
         if was_damaged { std.sys.Stdio.eprintln("Your profile was damaged. It is kept as $d/profile.bak, and a new one was started.") }
+    }
+    patient.has_beaten_count = bl00dtype.boss.wins(fights, bl00dtype.clinic.COUNT) > 0
+    if args.bosses {
+        std.sys.Stdio.write_out(bl00dtype.record.bosses(patient, fights))?
+        return 0
     }
     let settings = bl00dtype.store.Settings {}
     let config = bl00dtype.store.config_path()
@@ -117,7 +128,7 @@ priv fn admit(args: Args) -> u8
             glyphs: glyphs.glyphs()
             is_calm: true
         }
-        if args.profile { std.sys.Stdio.write_out(bl00dtype.record.profile(patient, races, history.len(), kit))? }
+        if args.profile { std.sys.Stdio.write_out(bl00dtype.record.profile(patient, races, fights, history.len(), kit))? }
         if args.history { std.sys.Stdio.write_out(bl00dtype.record.history(history, kit))? }
         return 0
     }
@@ -145,8 +156,26 @@ priv fn admit(args: Args) -> u8
         if orders.kind == .Passages { orders.kind = .Time }
     }
     let rival = settings.rival
+    let is_fighting = false
     if args.mode is .Some(mode) {
-        if mode != "vs" { return complain("unknown command \"$mode\". Did you mean vs?") }
+        if mode == "boss" { is_fighting = true } else if mode != "vs" { return complain("unknown command \"$mode\". Try vs or boss") }
+    }
+    let boss: Option<str> = .None
+    if is_fighting {
+        if wants_random || args.pack is .Some(_) || args.difficulty is .Some(_) || args.replay || args.no_mercy {
+            return complain("bosses bring their own words, so the only choices are who and --no-quirks")
+        }
+        rival = .None
+        if args.rival is .Some(name) {
+            let .Some(found) = bl00dtype.boss.find(bl00dtype.cast.bosses(), name) else { return complain("no boss called \"$name\". Try --bosses") }
+            if !bl00dtype.boss.is_open(found, patient.best_bpm, fights) {
+                return complain("${found.name} will see you when your best is ${found.bpm - 10} BPM. It is ${patient.best_bpm}")
+            }
+            boss = .Some(found.slug.clone())
+        }
+    } else if args.no_quirks {
+        return complain("--no-quirks goes with boss")
+    } else if args.mode is .Some(_) {
         rival = .Some(rival ?? .Clot)
         if args.rival is .Some(name) {
             rival = bl00dtype.rival.Rival.from_name(name)
@@ -173,7 +202,7 @@ priv fn admit(args: Args) -> u8
     }
     if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) || args.size is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     let clinic = bl00dtype.clinic.Clinic {
-        packs, orders, rival, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
+        packs, orders, rival, is_fighting, boss: move boss, no_quirks: args.no_quirks, fights: move fights, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
         if args.mode is .Some(_) { return complain("a race needs the live screen") }

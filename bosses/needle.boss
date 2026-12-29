@@ -1,0 +1,41 @@
+@name Nurse Needle
+@short Nurse Needle
+@bpm 90
+@quirk early
+@about Starts 25% faster, then settles.
+
+start: Sharp scratch.
+start: Look at the poster of the kitten. Do not look at me.
+lead: There. That was the worst bit.
+lead: You have gone a funny colour, darling.
+passed: Oh, you are one of the brave ones.
+wins: All done. You may have a sticker, but not a good one.
+loses: Well, I never. I may need to sit down with a biscuit myself.
+
+@passage
+Just pop your sleeve up for me, lovely. Have you had this done before? Did you
+faint? You can tell me, I will only write it on the board. Most people look
+away, and some of them sing. We had a rugby player in this morning who asked for
+his mum, and she was next, and she was worse. Now then. On three. One.
+
+@portrait
+.....wwwwrrwwww.....
+.....wwwrrrrwww.....
+.....wwwrrrrwww.....
+.....wwwwrrwwww..g..
+.....WWWWWWWWWW..g..
+.....WWWssssWWW..g..
+....WWWssssssWWW.g..
+....WWsssssssSWW.g..
+....WkkksssskkkW.ww.
+....WswksssswkSW.ww.
+....WssssSsssSSW.ww.
+....WssssSsssSSW.rr.
+.....WsssssssSW..rr.
+.....WkRRRRRRkW..rr.
+......WssssssW...rr.
+........ssss....gggg
+......bbssssbb...gg.
+....bbbbbssbbbbb....
+...bbbbbbbbbbbbbb...
+..bbbbbbbbbbbbbbbb..

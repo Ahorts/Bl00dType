@@ -1,0 +1,40 @@
+namespace bl00dtype.cast
+
+test "every character is complete" {
+    let all: Vec<Character> = [parse(s.0, s.1)? for s in rival_sources()]
+    let count = all.len()
+    assert count == bl00dtype.rival.ALL.len()
+    for s in boss_sources() { all.push(parse(s.0, s.1)?) }
+    for i in 0..all.len() {
+        let c = all[i].clone()
+        assert !c.name.is_empty() && !c.short.is_empty() && !c.about.is_empty()
+        assert !c.passed.is_empty() && !c.wins.is_empty() && !c.loses.is_empty()
+        assert c.short.len() <= 13
+        assert c.starts.len() == 2 && c.leads.len() == 2
+        // Said during the race, on one line of the smallest screen.
+        assert c.leads[0].len() <= 42 && c.leads[1].len() <= 42 && c.passed.len() <= 42
+        assert c.portrait.len() == PIXELS
+        for row in c.portrait {
+            assert row.len() == PIXELS
+            for x in 0..PIXELS { assert row.byte(x) == '.' || color(row.byte(x)) is .Some(_) }
+        }
+        assert (c.bpm > 0) == (i >= count)
+        assert (c.passage.is_empty()) == (i < count)
+    }
+}
+test "boss passages can be typed, and are of a fair length" {
+    for c in bosses() {
+        let words = c.passage.split(" ").len()
+        assert words >= 40 && words <= 75
+        for i in 0..c.passage.len() { assert c.passage.byte(i) >= 32 && c.passage.byte(i) < 127 }
+    }
+}
+test "bosses come slowest first, ten apart" {
+    let all = bosses()
+    assert all.len() == 8
+    for i in 0..all.len() { assert all[i].bpm == 50 + i * 10 }
+}
+test "a bad line is named" {
+    let line = try { parse("x", "@name X\nsings: la")?.bpm } catch { BadCharacter { line, .. } => line }
+    assert line == 2
+}

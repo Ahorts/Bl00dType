@@ -302,7 +302,7 @@ test "a race shows both lanes, who leads and where the rival is" {
         let k = kit(.Unicode, .Full, false)
         for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
             let before = drawn(s, 0, k, w, h).buffer.plain()
-            for part in ["YOU", "DR. CLOT", "0 BPM", "your speed, and then some"] { assert before.contains(part) }
+            for part in ["YOU", "DR. CLOT", "0 BPM", "Your speed, and then some"] { assert before.contains(part) }
             assert !before.contains("Dose")
         }
         for i in 0..20u64 { s.run.press(text.byte(i)) }
@@ -334,7 +334,7 @@ test "every rival fits the smallest screen, and the card tells how it went" {
         for rival in bl00dtype.rival.ALL {
             let s = screen_of("abcdef")
             s.race = .Some(race_of(rival, "abcdef"))
-            assert drawn(s, 0, kit(.Ascii, .Full, false), MIN_COLS, MIN_ROWS).buffer.plain().contains(rival.warning())
+            assert drawn(s, 0, kit(.Ascii, .Full, false), MIN_COLS, MIN_ROWS).buffer.plain().contains(bl00dtype.cast.rival(rival.slug()).about)
             s.run.press('a')
             for w in [0u64, 1, 49, 50, 300] { for h in [0u64, 17, 18, 100] { let _ = drawn(s, 90, kit(.Nerd, .None, false), w, h) } }
             let c = card_of(150, "A fact.")

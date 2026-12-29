@@ -13,7 +13,7 @@ priv fn red(text: str, k: bl00dtype.draw.Kit) -> str {
 priv fn field(name: str, value: str) -> str { "  $name${batatui.repeat(" ", batatui.sub(18, name.len()))}$value\n" }
 
 /// The patient's medical record.
-pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], readings: u64, k: bl00dtype.draw.Kit) -> str {
+pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], fights: [bl00dtype.boss.Fight], readings: u64, k: bl00dtype.draw.Kit) -> str {
     let clot_wins = bl00dtype.rival.wins(races, .Clot)
     let out = "\n${red("MEDICAL RECORD", k)}\n\n"
     out.push(field("Rank", p.title()))
@@ -32,10 +32,30 @@ pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], readi
     let (next, needs) = p.next(clot_wins)
     out.push("\n  Next: $next. Still needed:\n")
     for need in needs { out.push("    $need\n") }
+    out.push("\n${red("  HALL OF SPECIMENS", k)}\n")
+    let trophies: u64 = 0
+    for b in bl00dtype.cast.bosses() {
+        let best: u64 = 0
+        for fight in fights { if fight.is_win && fight.slug == b.slug { best = std.num.max(best, fight.mine) } }
+        if best > 0 { trophies += 1; out.push(field(b.name, "outtyped at $best BPM")) }
+    }
+    if trophies == 0 { out.push("  Empty jars. See ${bl00dtype.meta.COMMAND} boss.\n") }
     if p.rank >= bl00dtype.rank.DONOR {
         out.push("\n${red("  DONOR CARD", k)}\n  Carry this at all times. It is good for one biscuit.\n")
     }
     out.push("\n${bl00dtype.meta.DOCTOR}\n")
+    out
+}
+
+/// Every boss, and whether you may fight them.
+pub fn bosses(p: bl00dtype.rank.Profile, fights: [bl00dtype.boss.Fight]) -> str {
+    let out = ""
+    for b in bl00dtype.cast.bosses() {
+        let state = if bl00dtype.boss.wins(fights, b.slug) > 0 { "beaten" }
+            else if bl00dtype.boss.is_open(b, p.best_bpm, fights) { "waiting for you" }
+            else { "opens when your best is ${b.bpm - 10} BPM" }
+        out.push("${if b.bpm < 100 { " " } else { "" }}${b.bpm} BPM  ${b.name}${batatui.repeat(" ", batatui.sub(19, b.name.len()))}$state\n")
+    }
     out
 }
 

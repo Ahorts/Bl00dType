@@ -50,6 +50,8 @@ pub struct Profile {
     pub streak_days: u64 = 0
     /// Days since 1970, UTC, of the last run that earned XP.
     pub last_day: u64 = 0
+    /// Count Systolic opens another way to become a vampire. Worked out from the fights, not saved.
+    pub has_beaten_count: bool = false
 }
 
 /// A finished run, as far as XP cares.
@@ -61,6 +63,8 @@ pub struct Effort {
     pub flatlined: bool = false
     /// Beat a rival, and not in a replay.
     pub beat_rival: bool = false
+    /// For beating a boss.
+    pub bonus: u64 = 0
     pub day: u64
 }
 
@@ -79,7 +83,7 @@ pub fn Profile.earn(mut p: Profile, e: Effort, clot_wins: u64) -> Award {
     let accuracy = e.spo2.to_f64() / 100.0
     let weight: f64 = match e.difficulty { 3 => 1.5, 2 => 1.25, _ => 1.0 }
     let base = e.correct.to_f64() / 5.0 * accuracy * accuracy * weight
-    let xp = (base * if e.beat_rival { 1.25 } else { 1.0 }).to_u64()
+    let xp = (base * if e.beat_rival { 1.25 } else { 1.0 }).to_u64() + e.bonus
     if e.correct >= RECORD_LETTERS {
         if e.bpm > p.best_bpm { xp += RECORD_XP; p.best_bpm = e.bpm }
         p.best_spo2 = std.num.max(p.best_spo2, e.spo2)
@@ -104,8 +108,8 @@ priv fn Profile.missing(p: Profile, step: Step, clot_wins: u64) -> Vec<str> {
     let out: Vec<str> = []
     if p.xp < step.xp { out.push("${step.xp - p.xp} XP") }
     let best = if step.spo2 >= 97 { p.best_bpm_97 } else if step.spo2 >= 95 { p.best_bpm_95 } else { p.best_bpm }
-    if best < step.bpm {
-        out.push("one run at ${step.bpm} BPM or more${if step.spo2 > 0 { " with ${step.spo2}% SpO2" } else { "" }}")
+    if best < step.bpm && !(p.has_beaten_count && step.xp == VAMPIRE_XP) {
+        out.push("one run at ${step.bpm} BPM or more${if step.spo2 > 0 { " with ${step.spo2}% SpO2" } else { "" }}${if step.xp == VAMPIRE_XP { ", or a win over Count Systolic" } else { "" }}")
     }
     if clot_wins < step.clot_wins {
         let left = step.clot_wins - clot_wins
