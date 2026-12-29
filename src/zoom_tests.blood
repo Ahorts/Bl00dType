@@ -1,0 +1,71 @@
+namespace bl00dtype.draw
+
+/// Only the letters of a frame's text that are drawn big.
+priv fn big_text(plain: str) -> str {
+    let out = ""
+    let parts = plain.split("\x1b]66;s=")
+    for i in 1..parts.len() { out.push(parts[i][2..3]); if parts[i].len() > 4 && parts[i].byte(4) == ' ' { out.push(" ") } }
+    out
+}
+priv fn big_kit(has_pictures: bool) -> Kit {
+    let k = kit(.Unicode, .Full, false)
+    k.can_scale = true
+    k.has_pictures = has_pictures
+    k.size = 0
+    k
+}
+const FULL: (u64, u64) = (188, 44)
+
+test "text grows with the window, and only where it can" {
+    let k = big_kit(true)
+    assert k.zoom_for(batatui.rect(0, 0, 80, 24)) == 1 && k.zoom_for(batatui.rect(0, 0, 188, 44)) == 2 && k.zoom_for(batatui.rect(0, 0, 300, 80)) == 3
+    assert k.typing_zoom(batatui.rect(0, 0, 188, 44), false) == 2 && k.typing_zoom(batatui.rect(0, 0, 188, 44), true) == 1
+    k.size = 1
+    assert k.typing_zoom(batatui.rect(0, 0, 300, 80), false) == 1
+    let plain = kit(.Unicode, .Full, false)
+    assert plain.zoom_for(batatui.rect(0, 0, 300, 80)) == 1 && plain.typing_zoom(batatui.rect(0, 0, 300, 80), false) == 1
+}
+test "an enlarged frame keeps every letter, block, picture and the cursor" {
+    let small = frame(6, 2)
+    let _ = small.buffer.write(batatui.rect(0, 0, 6, 1), "a ▀", batatui.Style {})
+    small.cursor = .Some((1, 1))
+    picture(mut small, batatui.rect(4, 0, 2, 2), 0xB10D00)
+    for zoom in [2u64, 3] {
+        let area = batatui.rect(0, 0, 6 * zoom + 1, 2 * zoom)
+        let f = zoomed(small, zoom, area)
+        assert f.buffer.area == area && f.cursor == Option.Some((zoom, zoom))
+        assert f.buffer.cells[0].symbol == "\x1b]66;s=$zoom;a\x07" && f.buffer.cells[1].symbol.is_empty() && f.buffer.cells[f.buffer.index(0, 1)].symbol.is_empty()
+        assert f.buffer.cells[f.buffer.index(2 * zoom, 0)].symbol == "█" && f.buffer.cells[f.buffer.index(2 * zoom, zoom - 1)].symbol == if zoom == 2 { " " } else { " " }
+        assert pictures_in(f) == [(0xB10D00u64, 2 * zoom, 2 * zoom)]
+    }
+}
+test "at the tightest zoom, cards still say everything" {
+    let (m, now) = monitor_at(60)
+    for has_pictures in [true, false] {
+        let k = big_kit(has_pictures)
+        let need = if has_pictures { ROOMY } else { ROOMY_FACES }
+        for zoom in [2u64, 3] {
+            k.zoom = zoom
+            for b in bl00dtype.cast.bosses() {
+                let race = bl00dtype.rival.Race.duel(b, 1, true)
+                for sc in [chapter(b, 3), dossier(b, .None), boss_intro(race, 0)] {
+                    let f = frame(need.0, need.1)
+                    scene(mut f, sc, m, k, now, 9000)
+                    let shown = std.text.join(f.buffer.plain().split_whitespace(), " ")
+                    for line in sc.lines { for word in line.0.split_whitespace() { assert shown.contains(word) } }
+                    assert shown.contains(sc.keys.split_whitespace()[0])
+                    for p in pictures_in(zoomed(f, zoom, batatui.rect(0, 0, need.0 * zoom, need.1 * zoom))) { assert p.1 <= bl00dtype.pictures.MAX_COLS && p.2 >= 20 }
+                }
+            }
+        }
+    }
+}
+test "the results say what matters in big letters" {
+    let lou = bl00dtype.cast.bosses()[2].clone()
+    let c = card_of(150, "A fact.")
+    c.shown_ms = 60000
+    c.said = .Some(bl00dtype.ui.Said { who: lou.short.clone(), slug: lou.slug.clone(), art: lou.portrait.clone(), words: "Every time you rest, I spread.", mood: .Rude })
+    let shown = card_drawn(c, big_kit(true), FULL.0, FULL.1).buffer.plain()
+    for part in ["Hypertensive crisis", "Every time you"] { assert big_text(shown).contains(part) }
+    for part in ["DIAGNOSIS", "PROBLEM KEYS", "Dr. B. Lood", "Enter next"] { assert shown.contains(part) }
+}

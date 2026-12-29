@@ -40,7 +40,8 @@ pub struct Settings {
     pub theme: str = "auto"
     pub glyphs: str = "auto"
     /// How many cells tall and wide the letters to type are.
-    pub size: u64 = 1
+    /// 0 is as big as fits.
+    pub size: u64 = 0
     pub orders: bl00dtype.orders.Orders = bl00dtype.orders.Orders {}
     /// Who you raced last.
     pub rival: Option<bl00dtype.rival.Rival> = .None
@@ -94,7 +95,7 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
             "volume" => s.volume = if value == "0" { 0 } else { within(value, 100) ?? s.volume }
             "theme" => s.theme = move value
             "glyphs" => s.glyphs = move value
-            "size" => s.size = within(value, MAX_SIZE) ?? s.size
+            "size" => s.size = if value == "auto" { 0 } else { within(value, MAX_SIZE) ?? s.size }
             "rival" => s.rival = bl00dtype.rival.Rival.from_name(value)
             "text" => s.orders.kind = bl00dtype.orders.Kind.from_name(value) ?? s.orders.kind
             "words" => s.orders.words = within(value, bl00dtype.orders.MAX_WORDS) ?? s.orders.words
@@ -118,7 +119,7 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
 pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
     let o = s.orders
-    let look = "name=${s.name}\nvolume=${s.volume}\ntheme=${s.theme}\nglyphs=${s.glyphs}\nsize=${s.size}\n"
+    let look = "name=${s.name}\nvolume=${s.volume}\ntheme=${s.theme}\nglyphs=${s.glyphs}\nsize=${if s.size == 0 { "auto" } else { "${s.size}" }}\n"
     let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\neffects=${if s.effects is .Some(wants) { if wants { "full" } else { "calm" } } else { "ask" }}\nmusic=${if s.music is .Some(wants) { if wants { "on" } else { "off" } } else { "ask" }}\nband=${s.band.names()}\ncursor=${s.cursor.name()}\npictures=${if s.pictures { "on" } else { "off" }}\nstory=${if s.knows_story { "read" } else { "new" }}\nguide=${if s.knows_guide { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
     std.sys.Fs.write_atomic(path, std.bytes.of_str("$look$typing${lines(s.extra)}"))?
 }

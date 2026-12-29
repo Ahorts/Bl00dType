@@ -33,6 +33,16 @@ pub fn is_place(id: u64) -> bool { NAMES[id - FIRST_ID].starts_with("level-") }
 /// What to write in the cell that shows this part of a picture.
 pub fn holder(row: u64, col: u64) -> str { "$HOLDER${MARKS[row]}${MARKS[col]}" }
 
+/// The row and column a cell's mark stands for, if it has one.
+pub fn place_of(symbol: str) -> Option<(u64, u64)> {
+    if !symbol.starts_with(HOLDER) { return .None }
+    for row in 0..MARKS.len() {
+        if !symbol[HOLDER.len()..].starts_with(MARKS[row]) { continue }
+        for col in 0..MARKS.len() { if symbol[HOLDER.len() + MARKS[row].len()..] == MARKS[col] { return .Some((row, col)) } }
+    }
+    .None
+}
+
 /// The picture a cell shows part of, if it does.
 pub fn shown_by(symbol: str, color: u64) -> Option<u64> {
     if symbol.starts_with(HOLDER) && color >= FIRST_ID && color < FIRST_ID + NAMES.len() { .Some(color) } else { .None }

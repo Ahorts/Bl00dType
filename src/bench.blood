@@ -63,11 +63,22 @@ pub fn bench_load_built_in_packs(mut b: std.perf.Bencher) -> u64 {
     total
 }
 
-pub fn bench_big_letters_120x40(mut b: std.perf.Bencher) -> u64 {
+/// A whole frame enlarged, as it is in a full-screen kitty.
+pub fn bench_zoomed_frame_188x44(mut b: std.perf.Bencher) -> u64 {
     let s = scene(100)
-    s.kit.size = 2
+    s.kit.can_scale = true
+    s.kit.zoom = 2
+    let term = batatui.Terminal {}
+    let area = batatui.rect(0, 0, 188, 44)
+    let now: u64 = 9900000000
     let sent: u64 = 0
-    while b.step() { sent = sent.wrapping_add(bl00dtype.draw.big_letters(batatui.rect(0, 0, 120, 40), s.screen, s.monitor, s.kit, 9900000000).1.len()) }
+    while b.step() {
+        now += 33000000
+        s.monitor.advance(now, 100)
+        let f = term.frame(bl00dtype.draw.small_area(area, 2))
+        bl00dtype.draw.screen(mut f, s.screen, s.monitor, 100, s.kit, now)
+        sent = sent.wrapping_add(term.flush(bl00dtype.draw.zoomed(f, 2, area)).len())
+    }
     sent
 }
 

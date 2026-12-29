@@ -123,7 +123,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
 
     draw_backdrop(mut f, k, if sc.backdrop.is_empty() { area } else { batatui.rect(0, 0, 0, 0) }, .Cells, edge, heat, now_ns / 1000000)
     if sc.is_place && k.has_pictures {
-        if place_size(area) is .Some(size) {
+        if place_size(area, k.zoom) is .Some(size) {
             if bl00dtype.pictures.id_of("level-${sc.who.slug}") is .Some(id) {
                 let rows = wrapped(sc.lines, size.0)
                 let box = area.centered(size.0 + 6, size.1 + rows.len() + 6)
@@ -141,17 +141,17 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
         }
     }
     let width = batatui.min(area.w - 2, 76)
-    let art_width = bl00dtype.cast.PIXELS
+    let (art_width, art_rows) = k.face()
     let text_width = width - art_width - 8
     let rows = wrapped(sc.lines, text_width)
     // In a small window the words matter more than the face, and than the gaps.
-    if area.w < art_width + 46 || area.h < ART_ROWS + 6 {
+    if area.w < art_width + 46 || area.h < art_rows + 6 {
         art_width = 0
         text_width = width - 6
         rows = wrapped(sc.lines, text_width)
-        if rows.len() + 8 > area.h { rows = rows.filter({ row => !row.0.is_empty() }) }
     }
-    let height = batatui.min(std.num.max(rows.len() + 2, ART_ROWS) + 4, area.h - 2)
+    if rows.len() + 8 > area.h { rows = rows.filter({ row => !row.0.is_empty() }) }
+    let height = batatui.min(std.num.max(rows.len() + 2, art_rows) + 4, area.h - 2)
     let whole = area.centered(width, height + 1)
     let box = batatui.rect(whole.x, whole.y, width, height)
     f.buffer.clear(box)
@@ -223,7 +223,7 @@ priv fn draw_crack(mut f: batatui.Frame, k: Kit, box: batatui.Rect, rows: u64, i
 pub fn portrait(mut f: batatui.Frame, k: Kit, at: batatui.Rect, slug: str, art: [str], heat: f64, is_grey: bool) {
     if k.has_pictures {
         if bl00dtype.pictures.id_of("${if is_grey { "grey" } else { "face" }}-$slug") is .Some(id) {
-            picture(mut f, batatui.rect(at.x, at.y, batatui.min(at.w, bl00dtype.cast.PIXELS), batatui.min(at.h, ART_ROWS)), id)
+            picture(mut f, batatui.rect(at.x, at.y, batatui.min(at.w, k.face().0), batatui.min(at.h, k.face().1)), id)
             return
         }
     }
@@ -263,10 +263,10 @@ priv fn brightness(c: Option<bl00dtype.heat.Rgb>) -> u64 {
 }
 
 /// How many cells the picture of a place covers in this window, if there is room for one.
-pub fn place_size(area: batatui.Rect) -> Option<(u64, u64)> {
+pub fn place_size(area: batatui.Rect, zoom: u64) -> Option<(u64, u64)> {
     // Twice as wide as tall, in cells a little over twice as tall as wide. The story goes below.
-    let rows = batatui.min(batatui.min(24, batatui.sub(area.h, 12)), batatui.sub(area.w, 8) * 2 / 9)
-    if rows < 10 { .None } else { .Some((rows * 9 / 2, rows)) }
+    let rows = batatui.min(batatui.min(24 / zoom, batatui.sub(area.h, 12)), batatui.sub(area.w, 8) * 2 / 9)
+    if rows < if zoom == 3 { 8u64 } else { 10 } { .None } else { .Some((rows * 9 / 2, rows)) }
 }
 
 /// The cells of a real picture. The terminal draws it over them.
@@ -277,15 +277,17 @@ priv fn picture(mut f: batatui.Frame, at: batatui.Rect, id: u64) {
 
 /// The pictures in a frame, and how many cells each covers.
 pub fn pictures_in(f: batatui.Frame) -> Vec<(u64, u64, u64)> {
-    let found: Vec<(u64, u64, u64)> = []
-    for cell in f.buffer.cells {
+    // The last cell of each is its lower right corner.
+    let last: Vec<(u64, u64)> = []
+    for i in 0..f.buffer.cells.len() {
+        let cell = f.buffer.cells[i]
         if cell.symbol.len() < 6 { continue }
         let color = if cell.style.fg is .Rgb(r, g, b) { r.to_u64() * 65536 + g.to_u64() * 256 + b.to_u64() } else { continue }
         if bl00dtype.pictures.shown_by(cell.symbol, color) is .Some(id) {
-            if found.any({ p => p.0 == id }) { continue }
-            let (cols, rows) = if bl00dtype.pictures.is_place(id) { place_size(f.buffer.area) ?? (45, 10) } else { (bl00dtype.cast.PIXELS, ART_ROWS) }
-            found.push((id, cols, rows))
+            if last.find_index({ p => p.0 == id }) is .Some(n) { last[n] = (id, i) } else { last.push((id, i)) }
         }
     }
+    let found: Vec<(u64, u64, u64)> = []
+    for p in last { if bl00dtype.pictures.place_of(f.buffer.cells[p.1].symbol) is .Some(at) { found.push((p.0, at.1 + 1, at.0 + 1)) } }
     found
 }

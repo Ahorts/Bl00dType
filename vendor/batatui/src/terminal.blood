@@ -99,7 +99,8 @@ priv fn ansi_diff(prev: Buffer, f: Frame, viewport: Viewport) -> str {
         if !c.link.is_empty() && !c.link.contains("\x1b") && !c.link.contains("\x07") {
             out.push("\x1b]8;;${c.link}\x07${c.symbol}\x1b]8;;\x07")
         } else { out.push(c.symbol) }
-        next = i+width(c.symbol)
+        // Bl00dType: a cell may hold a whole escape sequence, whose width says nothing.
+        next = if c.symbol.starts_with("\x1b") { a.w*a.h } else { i+width(c.symbol) }
     }
     out.push("\x1b[0m")
     if f.cursor is .Some(pos) {

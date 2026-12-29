@@ -247,7 +247,7 @@ pub fn Menu.row_at(m: Menu, row: u64) -> (str, Vec<str>, u64) {
         2 => ("Punctuation", if is_random { ["off", "on"] } else { [] }, if o.punctuation { 1 } else { 0 })
         3 => ("Numbers", if is_random { ["off", "on"] } else { [] }, if o.numbers { 1 } else { 0 })
         4 => ("Hands", ["steady", "sterile", "bloody"], match o.hands { .Steady => 0, .Sterile => 1, .Bloody => 2 })
-        _ => ("Letter size", if m.can_scale { ["1", "2", "3"] } else { [] }, m.size - 1)
+        _ => ("Letter size", if m.can_scale { ["auto", "1", "2", "3"] } else { [] }, m.size)
     }
 }
 
@@ -265,7 +265,7 @@ priv fn Menu.turn(mut m: Menu, forward: bool) {
         2 => m.orders.punctuation = to == 1
         3 => m.orders.numbers = to == 1
         4 => m.orders.hands = bl00dtype.orders.Hands.from_name(choices[to]) ?? .Steady
-        _ => m.size = to + 1
+        _ => m.size = to
     }
 }
 
@@ -312,13 +312,13 @@ priv struct View {
     /// Whether the margin around the cells follows the heat too.
     tints_margin: bool
     can_scale: bool
+    /// The whole window.
+    area: batatui.Rect = batatui.rect(0, 0, 0, 0)
     /// The terminal can show real pictures, and which it has: number, columns, rows.
     can_show: bool
     sent: Vec<(u64, u64, u64)> = []
     term: batatui.Terminal
     monitor: bl00dtype.monitor.Monitor
-    /// Where the big letters on the screen are, so they can be wiped when they move.
-    big: str = ""
 }
 
 /// Opens the live screen, at the menu unless there is a first visit, and sees the patient until they leave. Returns the reports they copied.
@@ -344,6 +344,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             glyphs: options.glyphs.glyphs()
             // Nothing flashes until someone has said it may.
             is_calm: options.is_calm || !(options.settings.effects ?? false)
+            can_scale
             size: if can_scale { options.settings.size } else { 1 }
             has_pictures: can_show && options.settings.pictures
             cursor: options.settings.cursor
@@ -662,7 +663,7 @@ priv fn show_preview(fd: std.os.Fd, mut v: View) -> Step
         screen.run.typed = [text.byte(i) for i in 0..typed]
         screen.run.presses = typed
         v.monitor.advance(now, PREVIEW_BPM)
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, v.kit.typing_zoom(screen_area(fd)?, false))?
         bl00dtype.draw.preview(mut f, screen, v.monitor, PREVIEW_BPM, v.kit, now)
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
@@ -739,7 +740,7 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
             }
             _ => {
                 if !v.can_scale { continue }
-                options.settings.size = options.settings.size % bl00dtype.store.MAX_SIZE + 1
+                options.settings.size = (options.settings.size + 1) % (bl00dtype.store.MAX_SIZE + 1)
                 v.kit.size = options.settings.size
             }
         }
@@ -757,7 +758,7 @@ priv fn show_form(fd: std.os.Fd, mut v: View, mut form: Form) -> Step
     loop {
         let now = std.sys.Clock.now()
         v.rest(now)
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, v.kit.zoom_for(screen_area(fd)?))?
         bl00dtype.draw.form(mut f, form, v.monitor, v.kit, now)
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
@@ -774,12 +775,10 @@ priv fn show_list(fd: std.os.Fd, mut v: View, mut list: List) -> Step
     loop {
         let now = std.sys.Clock.now()
         v.rest(now)
-        list.can_scale = v.can_scale
-        let (place, letters) = bl00dtype.draw.big_menu(screen_area(fd)?, list, v.monitor, v.kit, now)
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, v.kit.list_zoom(screen_area(fd)?, list))?
         if list.is_home { list.tannoy = bl00dtype.tannoy.line((now - opened) / 1000000, opened / 1000000000) }
         bl00dtype.draw.list(mut f, list, v.monitor, v.kit, now, (now - opened) / 1000000)
-        v.present_big(move f, v.kit.rim(v.monitor, now), place, letters)?
+        v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             let step = list.handle(event)
             if step != .Stay { return step }
@@ -793,7 +792,7 @@ priv fn show_page(fd: std.os.Fd, mut v: View, move page: Page) -> Step
     loop {
         let now = std.sys.Clock.now()
         v.rest(now)
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, v.kit.zoom_for(screen_area(fd)?))?
         let most = bl00dtype.draw.page(mut f, page, v.monitor, v.kit, now)
         page.top = batatui.min(page.top, most)
         v.present(move f, v.kit.rim(v.monitor, now))?
@@ -822,7 +821,7 @@ priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
     loop {
         let shown = std.sys.Clock.now() - opened
         if shown >= SPLASH_NS { return .Next }
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, 1)?
         bl00dtype.draw.splash(mut f, v.kit, if v.kit.is_calm { SPLASH_NS / 1000000 } else { shown / 1000000 })
         v.present(move f, v.kit.palette.background.at(0.0))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
@@ -839,7 +838,7 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
         v.monitor.is_flat = false
         v.monitor.pace = .None
         v.monitor.advance(std.sys.Clock.now(), 0)
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, v.kit.zoom_for(screen_area(fd)?))?
         bl00dtype.draw.menu(mut f, menu, v.monitor, v.kit, std.sys.Clock.now())
         v.present(move f, v.kit.edge(v.kit.palette.background.at(v.monitor.heat)))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
@@ -890,10 +889,9 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
             v.monitor.fever = if is_behind { 0.1 } else { std.num.min(screen.gap(), 0.2) }
             v.monitor.pace = .Some(if is_flat { 0 } else { screen.run.pace(screen.spent_ns) })
             v.monitor.advance(now, bpm)
-            let f = v.term.frame(screen_area(fd)?)
+            let f = v.canvas(fd, v.kit.typing_zoom(screen_area(fd)?, visit.lesson.is_some()))?
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
-            let (big, letters) = bl00dtype.draw.big_letters(f.buffer.area, screen, v.monitor, v.kit, now)
-            v.present_big(move f, v.kit.rim(v.monitor, now), big, letters)?
+            v.present(move f, v.kit.rim(v.monitor, now))?
         }
         if done_at is .Some(at) {
             if now >= at + DONE_NS {
@@ -960,7 +958,7 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
         v.monitor.pace = .None
         v.monitor.fever = 0.0
         v.monitor.advance(now, bpm)
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, v.kit.zoom_for(screen_area(fd)?))?
         bl00dtype.draw.scene(mut f, scene, v.monitor, v.kit, now, (now - opened) / 1000000)
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
@@ -979,7 +977,7 @@ priv fn show_promotion(fd: std.os.Fd, mut v: View, p: bl00dtype.rank.Profile, be
     let opened = std.sys.Clock.now()
     loop {
         let ms = if v.kit.is_calm { bl00dtype.draw.PROMOTED_MS } else { (std.sys.Clock.now() - opened) / 1000000 }
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, bl00dtype.draw.promotion_zoom(v.kit, screen_area(fd)?, p, before))?
         bl00dtype.draw.promotion(mut f, p, before, v.kit, ms)
         v.present(move f, v.kit.palette.background.at(if ms >= bl00dtype.draw.FILL_MS { 1.0 } else { 0.0 }))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
@@ -1000,7 +998,7 @@ priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
         let now = std.sys.Clock.now()
         card.shown_ms = std.num.max(card.shown_ms, (now - opened) / 1000000)
         v.monitor.advance(now, card.reading.bpm)
-        let f = v.term.frame(screen_area(fd)?)
+        let f = v.canvas(fd, v.kit.card_zoom(screen_area(fd)?))?
         bl00dtype.draw.checkup(mut f, card, v.monitor, v.kit, now)
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
@@ -1010,13 +1008,13 @@ priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
     }
 }
 
-/// Shows a frame in one go, on terminals that can, and tints the margin around the cells.
-priv fn View.present(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    v.present_big(move f, margin, "", "")?
+/// A frame to draw on, smaller than the window if it is going to be enlarged by `zoom`.
+priv fn View.canvas(mut v: View, fd: std.os.Fd, zoom: u64) -> batatui.Frame needs { std.sys.Tty } fails { std.sys.IoError } {
+    v.area = screen_area(fd)?
+    v.kit.zoom = zoom
+    v.term.frame(bl00dtype.draw.small_area(v.area, zoom))
 }
 
-/// The same, with big letters on top. Batatui knows nothing of those, so the screen starts afresh
-/// whenever `place`, which says where they are, changes.
 /// Takes back every picture, for good or to send them again another way.
 priv fn View.unsend(mut v: View) -> str {
     let out = ""
@@ -1025,13 +1023,9 @@ priv fn View.unsend(mut v: View) -> str {
     out
 }
 
-priv fn View.present_big(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb, place: str, letters: str) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    let wipe = ""
-    if place != v.big {
-        v.big = place.clone()
-        v.term = batatui.Terminal {}
-        wipe = "\x1b[0m\x1b[2J"
-    }
+/// Sends a frame, enlarged if its canvas was smaller, and the colour for the margin around it.
+priv fn View.present(mut v: View, move small: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let f = if v.kit.zoom == 1 { move small } else { bl00dtype.draw.zoomed(small, v.kit.zoom, v.area) }
     let pictures = ""
     if v.kit.has_pictures {
         for p in bl00dtype.draw.pictures_in(f) {
@@ -1044,7 +1038,7 @@ priv fn View.present_big(mut v: View, move f: batatui.Frame, margin: bl00dtype.h
     }
     v.jukebox.tend(v.track, std.sys.Clock.now())
     let tint = if v.tints_margin { set_background(margin) } else { "" }
-    std.sys.Stdio.write_out("\x1b[?2026h$tint$wipe$pictures${v.term.flush(move f)}$letters\x1b[?2026l")?
+    std.sys.Stdio.write_out("\x1b[?2026h$tint$pictures${v.term.flush(move f)}\x1b[?2026l")?
 }
 
 /// The code that asks the terminal to put text on the clipboard.
