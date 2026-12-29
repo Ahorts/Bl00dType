@@ -1,172 +1,141 @@
-# BL00DTYPE
+<p align="center"><img src="docs/art/cover.webp" alt="BL00DTYPE, dripping, over a line-up of its bosses and a running heart monitor" width="100%"></p>
 
-**PATIENT INFORMATION LEAFLET. Read all of this before you start typing.**
+<h3 align="center">The typing test that takes your pulse, and does not like what it finds.</h3>
 
-A typing test for your terminal that reads your speed as a heart rate and then worries about you.
-Written in [Blood](https://blood-lang.org).
+<p align="center"><a href="https://github.com/Ahorts/Bl00dType/actions/workflows/build.yml"><img src="https://github.com/Ahorts/Bl00dType/actions/workflows/build.yml/badge.svg" alt="Build status"></a> <img src="docs/art/badge-pulse.svg" alt="pulse: rising"> <img src="docs/art/badge-verdict.svg" alt="side effects: several"> <img src="docs/art/badge-doctor.svg" alt="approved by: 0 doctors"> <img src="docs/art/badge-bosses.svg" alt="bosses: 16, all rude"> <img src="docs/art/badge-bpm.svg" alt="BPM is just WPM, but worse"> <img src="docs/art/badge-blood.svg" alt="written in: Blood"></p>
 
-## 1. What it is for
+<p align="center"><a href="#get-admitted">Get admitted</a> · <a href="#meet-the-staff">Meet the staff</a> · <a href="#treatments">Treatments</a> · <a href="docs/MANUAL.md">Manual</a></p>
 
-You type. It takes your pulse in BPM, which is the same number as words per minute, and gives a
-diagnosis. The faster you go, the redder everything gets.
+You type. Bl00dType reads your speed as a heart rate, in your terminal, and gives you a diagnosis. Go faster and the screen
+goes red, the monitor climbs, the borders shake, and somebody in the building starts walking towards you.
 
-| BPM | Diagnosis | Advice |
-|---|---|---|
-| under 20 | Bradycardia | Check for a pulse. |
-| 20 to 39 | Low blood pressure | Drink some water and try again. |
-| 40 to 59 | Normal | Healthy. Boring, but healthy. |
-| 60 to 79 | Elevated | Cut down on the energy drinks. |
-| 80 to 109 | Stage 1 Hypertension | Your keyboard is worried about you. |
-| 110 to 139 | Stage 2 Hypertension | See a doctor. |
-| 140 and over | Hypertensive crisis | Call an ambulance. For the keyboard. |
+<p align="center"><img src="docs/art/typing.webp" alt="A typing test speeding up from a calm dark screen to a red one marked CRISIS, ending on a results card" width="88%"></p>
 
-SpO2 is your accuracy. Irregular beats are your mistakes. Under 90% you have an arrhythmia.
+> **Hypertensive crisis.** Call an ambulance. For the keyboard.
 
-## 2. Before you take it
 
-You need Linux, Blood 0.0.26 and Clang 16 or later. A window of at least 50x18.
+<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
 
-    blood build -o bl00dtype
-    ./bl00dtype
+## A message from our sponsor
 
-**Do not take it if** flashing lights trouble you. It asks before it flashes, and shows
-you the effects only if you say so. Settings in the menu changes your mind, and `--calm` keeps
-one sitting still.
+<p align="center"><a href="docs/advert.mp4"><img src="docs/art/advert.webp" alt="Play the advert, 71 seconds, with sound" width="80%"></a></p>
 
-## 3. How to take it
 
-`bl00dtype` on its own opens the menu. The first time, it tells you how you got here and how it works,
-and offers to teach you to type: 18 short lessons, from F and J to the numbers, with the keyboard on the
-screen and the right finger named for every key.
+<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
 
-    bl00dtype                                  the menu
-    bl00dtype --pack night-shift               from one pack; --packs lists them
-    bl00dtype --difficulty 3                   1 to 3
-    bl00dtype --time 30                        random words for 30 seconds
-    bl00dtype --words 50 --punctuation --numbers
+## Meet the staff
 
-    bl00dtype vs                               race Dr. Clot
-    bl00dtype vs ivy --time 60                 race someone else, by the clock
-    bl00dtype vs --replay                      the last race again
+Sixteen bosses, from 50 to 200 BPM. Each has their own passage, their own dark little theme tune, a trick that will annoy you
+and a weak spot. They see patients strictly in order. Beat one, get close to the speed of the next, and that one comes
+looking for *you*.
 
-Or pick Doctor's orders in the menu. Those choices are remembered.
-Options on the command line are for one sitting, except the three below.
+<p align="center"><img src="docs/art/cast.webp" alt="Portraits of all sixteen bosses with their speeds, from Snick at 50 BPM to O Negative at 200 BPM" width="88%"></p>
 
-| Option | Choices |
+They also each have a film, because of course they do.
+
+<table>
+<tr><td width="50%" valign="top"><img src="docs/art/film-donor.webp" alt="O Negative: Uses five other bosses against you. In order." width="100%"><br><b>O Negative</b><br>Uses five other bosses against you. In order.</td><td width="50%" valign="top"><img src="docs/art/film-nosferatype.webp" alt="Nosferatype: Turns the lights off while you are reading." width="100%"><br><b>Nosferatype</b><br>Turns the lights off while you are reading.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/art/film-nick.webp" alt="Snick: A paper cut. You will feel it in a second." width="100%"><br><b>Snick</b><br>A paper cut. You will feel it in a second.</td><td width="50%" valign="top"><img src="docs/art/film-bypass.webp" alt="Skipocrates: Skips words. Calls it medicine." width="100%"><br><b>Skipocrates</b><br>Skips words. Calls it medicine.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/art/film-aorta.webp" alt="Aortaxerxes: Has never made a typing mistake. Mentions it." width="100%"><br><b>Aortaxerxes</b><br>Has never made a typing mistake. Mentions it.</td><td width="50%" valign="top"><img src="docs/art/film-rat.webp" alt="Ratsputin: Copies you, then does it better." width="100%"><br><b>Ratsputin</b><br>Copies you, then does it better.</td></tr>
+</table>
+
+### What it looks like when it goes well
+
+<p align="center"><img src="docs/art/boss.webp" alt="A fight against O Negative at over 200 BPM, with the words fading to black halfway" width="94%"></p>
+
+### What patients are told
+
+> *"I have given blood to everyone in this building. You, I would have to think about."*
+> **O Negative**
+
+> *"They poisoned me, shot me and drowned me, and I still did not type like that."*
+> **Ratsputin**
+
+> *"You look pale, love. You type pale, too."*
+> **Mother of All Globins**
+
+
+<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
+
+## Treatments
+
+| | |
 |---|---|
-| `--theme` | `auto`, `dark`, `light`, `terminal` (starts from your terminal's own colours) |
-| `--glyphs` | `auto`, `nerd`, `unicode`, `ascii` |
-| `--size` | `1`, `2`, `3`: bigger letters to type; without it they grow with the window. Needs kitty 0.40 or later |
+| 🩸 **Take your pulse** | Strange little hospital stories, or plain random words by time or length, with numbers and punctuation if you deserve them. |
+| 🛏️ **Race a hospital bed** | Five beds. One working lift. Your opponents include Tachy Cardigan, Drip van Winkle and Plodysseus. |
+| 🧛 **Race a rival** | Dr. Clot, Embolthazar and Intravina learn from every race. Win and they push harder. |
+| 🧪 **Get your blood tested** | Every run gives you one of eight types, from *Universal Donor* to *Backspace Negative*. Each is a person, with a file, and a last page you have to earn. |
+| 🎓 **Learn the keys** | Eighteen short lessons for people who look down. No judgement. Some judgement. |
+| 🧤 **Bloody hands** | One wrong letter and it is over. For people who find joy suspicious. |
+| 🦇 **Climb the ranks** | Start as Anaemic. End as Dracula. There is a story, and you are in it. |
 
-In other terminals, make everything bigger with the terminal's own zoom, often Ctrl and +.
-`NO_COLOR` is respected. `--line` is a plain mode for terminals that cannot do any of this.
+<p align="center"><img src="docs/art/race.webp" alt="Five hospital beds racing for one lift while the player types" width="88%"></p>
 
-| Key | While typing | On the results |
-|---|---|---|
-| Esc | leave (asks first) | leave (asks first) |
-| Backspace | undo a letter | |
-| Ctrl+Backspace, Ctrl+W | undo a word | |
-| Tab, then Enter | start over with new words | next |
-| Enter, r, s, q | letters, mostly | next, retry, copy the report, quit |
+It has a full soundtrack of its own, light and dark themes, Nerd Font, Unicode and pure ASCII looks, and moving portraits in
+kitty and Ghostty. Other terminals get the whole cast, films included, in text and blocks. Everything stays on your computer.
 
-Ctrl+C is the emergency exit.
 
-## 4. Interactions with other typists
+<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
 
-Rivals aim a little above your recent speed. Each one learns: win and they push harder, lose badly and
-they ease off. The line under the passage is where they are.
+## Get admitted
 
-| Rival | |
-|---|---|
-| Dr. Clot (`clot`) | Your speed, and then some. |
-| Embolthazar (`embolus`) | Fast, until he gets stuck. Three times. |
-| Intravina (`ivy`) | Starts slow. Does not stay slow. |
+**Ready-made programs** for Linux, Windows and Apple Silicon Macs will be on the
+[releases page](https://github.com/Ahorts/Bl00dType/releases) with the first release. Nothing else to install.
 
-There is a band, too: eighteen arcade tunes, with something dark and heavy for every boss, played with whatever your computer already has (`pw-play`,
-`paplay`, `aplay`, `afplay`, `ffplay`, `mpv` or Windows itself). It asks before it starts.
+**From source**, with [Blood](https://blood-lang.org) 0.0.26 and Clang 16 or later:
 
-`bl00dtype race` is for the lift. Five hospital beds, one lift that works, and four other patients who
-are all roughly as fast as you, in their own ways: Metronurse is never late, Tachy Cardigan starts like a
-rocket and then remembers being ninety-one, and Drip van Winkle is quick between naps. `--league` shows
-how often you got the lift.
+```sh
+git clone https://github.com/Ahorts/Bl00dType.git && cd Bl00dType
+blood build -o bl00dtype
+./bl00dtype
+```
 
-Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to O Negative (200 BPM),
-each with a trick and a weak spot. They see you strictly in order. Beat one, get within 10 BPM of the
-next, and that one comes looking for you. `bl00dtype --bosses` lists who is waiting.
+```sh
+bl00dtype                 # the front desk
+bl00dtype --time 30       # a quick jab
+bl00dtype race            # five beds, one lift
+bl00dtype vs              # Dr. Clot will see you now
+bl00dtype boss            # you asked for this
+```
 
-## 5. Your career
+Everything else, including how to add your own passages, is in the [manual](docs/MANUAL.md).
 
-Every finished run earns XP: right words, times accuracy squared, more for harder packs. Beating a rival
-adds a quarter. A personal best adds 50, and turning up every day adds 20 a day, up to 140. Flatlines
-and leaving early earn nothing.
+> [!WARNING]
+> Bl00dType flashes, pulses and trembles. It asks before it does any of that, and `--calm` or Settings turns it all off.
 
-| Rank | XP | Also needs | Opens |
-|---|---|---|---|
-| Anaemic | 0 | | |
-| Paper Cut | 100 | | |
-| Nosebleed | 300 | | |
-| Donor | 700 | | a donor card |
-| Phlebotomist | 1,500 | a run at 60 BPM | |
-| Haematologist | 3,000 | a run at 75 BPM | `--history`, a chart of your readings |
-| Surgeon | 6,000 | a run at 90 BPM and 95% SpO2 | |
-| Leech | 10,000 | a run at 100 BPM | `vs clot --no-mercy` |
-| Bloodhound | 16,000 | 10 wins against Dr. Clot | `--theme blood-moon` |
-| Vampire | 25,000 | a run at 120 BPM and 97% SpO2 | `--theme nocturne` |
 
-Every run also gets your blood tested. There are eight types, from Universal Donor to Backspace Negative,
-and `bl00dtype --bloodwork` shows which ones you have had. Each type is somebody who lives in the hospital: read their
-files in the blood bank, on the menu. The last page of each opens once you have been that type. Bosses you have not beaten may comment on your
-results. They are not kind.
+<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
 
-`bl00dtype --profile` shows your medical record. Records need a run of at least ten words.
+## Side effects
 
-## 6. Possible side effects
+**Common:** sitting up straight, blaming the keyboard. **Uncommon:** hearing your own pulse, hearing somebody else's.
+**Rare:** no key for eight seconds, after which you flatline. Press any key to be resuscitated.
+**Very rare:** vampirism, from 25,000 XP.
 
-- **Common:** sitting up straight, blaming the keyboard.
-- **Uncommon:** two readings of 110 or more in a row, which moves you up a difficulty.
-- **Rare:** no key for eight seconds. You flatline. Press any key to be resuscitated.
+Do not take Bl00dType if you are allergic to semicolons.
 
-## 7. Bring your own passages
+<details>
+<summary><b>Ingredients and credits</b></summary>
 
-Put `.pack` files in `~/.local/share/bl00dtype/packs`:
-
-    @pack My Ward
-    @difficulty 1
-
-    A passage to type. It may wrap over
-    several lines.
-    > A fact for the results card.
-
-    Another passage, after a blank line.
-
-## 8. How to store it
-
-Readings are kept in `~/.local/share/bl00dtype`, choices in `~/.config/bl00dtype/config`. Nothing
-leaves your computer. They are plain text, and later versions will read them:
-[docs/SAVES.md](docs/SAVES.md).
-
-## 9. Contents
+<br>
 
 Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `vendor/batatui` with its
 licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
-Assisted with Claude.
 
-In kitty and Ghostty the cast and their rooms are real, moving pictures, painted for this program.
-
-Every boss has a short film, which plays before you first meet them; press `w` on their card to see it again. Everything in
-them is drawn for this program, but the staging tips its hat to *Jujutsu Kaisen* (O Negative), *JoJo's Bizarre Adventure* (Lou,
+Everything in the films is drawn for this program, but the staging tips its hat to *Jujutsu Kaisen* (O Negative), *JoJo's Bizarre Adventure* (Lou,
 the Count, Skipocrates), *Dragon Ball* (Joltaire, the twins), *Fate* (Torniquemada, and the name of O Negative's domain), *Attack on Titan* (Aortaxerxes), *Sailor
 Moon* (Leucrezia), *Berserk* (Scabbard), *Hellsing* (Jabberwock), *Food Wars!* (Mother), old samurai films (Snick) and Boney M.
 (Ratsputin).
 
-The portraits are original pixel art. They lean on anime faces and old monster films: Nosferatype is
+The portraits are original too. They lean on anime faces and old monster films: Nosferatype is
 a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
 Voltaire, Hippocrates, Xerxes, Lucrezia Borgia, Torquemada, Lewis Carroll's
 *Jabberwocky* and Dumas's *The Count of Monte Cristo*. The music borrows
 from J. S. Bach's Toccata in D minor (Nosferatype), W. A. Mozart's Symphony No. 40 (Plasmadeus), the
 chant *Dies irae* (O Negative) and the chords of *La Folia* (Leucrezia); the rest is the program's own.
 
-This is a joke and not medical advice. If you are worried about your heart, see someone who is not a
-typing test.
+</details>
 
-*Dr. B. Lood (not a doctor)*
+This is a joke, and not medical advice. If you are worried about your heart, see someone who is not a typing test.
+
+<p align="right"><i>Dr. B. Lood (not a doctor)</i><br>Assisted with Claude.</p>
