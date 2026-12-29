@@ -1,0 +1,67 @@
+namespace bl00dtype.draw
+
+priv fn shown(sc: Scene, k: Kit, w: u64, h: u64, ms: u64) -> str {
+    let (m, now) = monitor_at(100)
+    let f = frame(w, h)
+    scene(mut f, sc, m, k, now, ms)
+    f.buffer.plain()
+}
+priv fn outcome(is_win: bool) -> bl00dtype.boss.Outcome {
+    bl00dtype.boss.Outcome { is_win, mine: 104, theirs: 100, reason: "You were 7 BPM short." }
+}
+
+test "every introduction fits, with its portrait, at every size" {
+    for boss in bl00dtype.cast.bosses() {
+        let race = bl00dtype.rival.Race.duel(boss, 1, true)
+        for turn in 0..2u64 {
+            for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
+                let card = shown(boss_intro(race, turn), kit(.Unicode, .Full, false), w, h, 0)
+                assert card.contains("BOSS · ${boss.bpm} BPM")
+                assert card.contains("Enter begin")
+                assert w < 80 || card.contains("▀")
+                assert card.contains("SpO2")
+            }
+        }
+        for (w, h) in [(0u64, 0u64), (1, 1), (50, 17), (300, 90)] { let _ = shown(boss_intro(race, 0), kit(.Nerd, .Indexed, false), w, h, 0) }
+    }
+    for rival in bl00dtype.rival.ALL {
+        let race = bl00dtype.rival.Race.new(rival, 1, 52, 0, "abc", .None)
+        assert shown(rival_intro(race, 0), kit(.Unicode, .Full, false), MIN_COLS, MIN_ROWS, 0).contains("52 BPM")
+    }
+}
+test "a beaten boss's card cracks, then certifies the death" {
+    for boss in bl00dtype.cast.bosses() {
+        let sc = boss_outcome(boss, outcome(true), "03:15")
+        let k = kit(.Unicode, .Full, false)
+        let early = shown(sc, k, 80, 24, CRACK_MS / 2)
+        assert early.contains("╲") && !early.contains("DEATH")
+        let late = shown(sc, k, MIN_COLS, MIN_ROWS, CRACK_MS)
+        assert late.contains("DEATH CERTIFICATE") && late.contains("03:15")
+        // Calm: straight to the paperwork.
+        assert shown(sc, kit(.Unicode, .Full, true), 80, 24, 0).contains("DEATH CERTIFICATE")
+    }
+}
+test "a defeat fills the screen with the taunt and says by how much" {
+    let boss = bl00dtype.cast.bosses()[1].clone()
+    let out = shown(boss_outcome(boss, outcome(false), ""), kit(.Unicode, .Full, false), 80, 24, 0)
+    assert out.contains("You were 7 BPM short.") && out.contains("DEFEAT")
+    assert out.split("The knee is safe").len() > 5
+}
+test "portraits work in ASCII, and in grey" {
+    let clot = bl00dtype.cast.rival("clot")
+    let race = bl00dtype.rival.Race.new(.Clot, 1, 52, 0, "abc", .None)
+    assert is_ascii(shown(rival_intro(race, 0), kit(.Ascii, .None, false), 80, 24, 0))
+    let f = frame(20, 10)
+    portrait(mut f, kit(.Unicode, .Full, false), f.buffer.area, clot.portrait, 0.0, true)
+    for c in f.buffer.cells { if c.style.fg is .Rgb(r, g, b) { assert r == g && g == b } }
+}
+test "a wide window shows who you are racing" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of(batatui.repeat("word ", 40))
+        s.race = .Some(race_of(.Clot, "abc"))
+        assert drawn(s, 0, kit(.Unicode, .Full, false), 120, 24).buffer.plain().contains("▀▀▀▀")
+        s.said = "Do keep up."
+        s.said_until_ns = 1
+        assert drawn(s, 0, kit(.Unicode, .Full, false), 80, 24).buffer.plain().contains("\"Do keep up.\"")
+    }
+}

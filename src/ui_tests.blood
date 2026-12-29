@@ -164,3 +164,23 @@ test "only right letters count in a race" {
         assert s.standing() == Option.Some((10, -7))
     }
 }
+test "rivals speak when the lead changes, and only then" {
+    provide { std.sys.Clock.Test } {
+        let s = screen_of(batatui.repeat("abcde", 20))
+        s.race = .Some(bl00dtype.rival.Race.new(.Clot, 1, 60, 0, batatui.repeat("abcde", 20), .None))
+        s.follow(0)
+        assert s.said == ""
+        // 60 BPM: five letters a second.
+        s.follow(2000000000)
+        let first = s.said.clone()
+        assert first == bl00dtype.cast.rival("clot").leads[0]
+        s.follow(3000000000)
+        assert s.said_until_ns == 6000000000
+        assert keys(mut s, batatui.repeat("abcde", 8)) == .Stay
+        s.follow(4000000000)
+        assert s.said == bl00dtype.cast.rival("clot").passed
+        s.follow(12000000000)
+        assert s.said == bl00dtype.cast.rival("clot").leads[1]
+        assert s.race.is_some()
+    }
+}
