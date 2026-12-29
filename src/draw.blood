@@ -580,22 +580,23 @@ priv fn trace_mark(from: u8, to: u8, h: u8) -> str {
 const DOTS: [[u8; 4]; 2] = [[0x40, 0x04, 0x02, 0x01], [0x80, 0x20, 0x10, 0x08]]
 
 /// Cell `row` from the bottom, for two frames of the trace and the one before them. Each frame draws
-/// from just past the last height to its own, so the line joins up.
+/// from the last height to its own, so the line never breaks.
 priv fn trace_dots(heights: [u8; 3], row: u8) -> str {
     let bits: u8 = 0
     for side in 0..2u64 {
         let from = heights[side]
         let to = heights[side + 1]
-        let low = if from < to { from + 1 } else { to }
-        let high = if from > to { from - 1 } else { to }
+        let (low, high) = (std.num.min(from, to), std.num.max(from, to))
         for dot in 0..4u8 {
             let h = row * 4 + dot
             if h >= low && h <= high { bits = bits | DOTS[side][dot.to_u64()] }
         }
     }
-    // Braille starts at U+2800; these are its three bytes.
-    if bits == 0 { "" } else { std.text.from_utf8_slice([0xE2, 0xA0 | bits >> 6, 0x80 | bits & 63]) ?? "" }
+    if bits == 0 { "" } else { dots(bits) }
 }
+
+/// The braille letter with these dots. Braille starts at U+2800; these are its three bytes.
+priv fn dots(bits: u8) -> str { std.text.from_utf8_slice([0xE2, 0xA0 | bits >> 6, 0x80 | bits & 63]) ?? "" }
 
 /// A few centred lines in a box over everything else.
 priv fn draw_box(mut f: batatui.Frame, k: Kit, heat: f64, accent: batatui.Style, lines: [str]) {

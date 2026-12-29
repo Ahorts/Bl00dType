@@ -123,3 +123,20 @@ test "a promotion grows too, and keeps its block letters" {
     assert shown.contains("████") && shown.contains("Press any key.")
     for gain in p.gains(0) { assert shown.contains(gain) }
 }
+
+test "the heart line stays joined up when it is enlarged" {
+    for bits in 0..256u64 { assert dots_of(dots(bits.to_u8())) == Option.Some(bits.to_u8()) }
+    for other in ["a", "", "█", "♥", "\x1b]66;s=2;a\x07"] { assert dots_of(other) is .None }
+    // Flat, one dot up from the bottom: at twice the size, two rows of dots in every column.
+    let small = frame(2, 1)
+    let flat = DOTS[0][1] | DOTS[1][1]
+    small.buffer.set(0, 0, dots(flat), batatui.Style {})
+    small.buffer.set(1, 0, dots(flat), batatui.Style {})
+    let line = zoomed(small, 2, batatui.rect(0, 0, 4, 2)).buffer
+    let both = dots(DOTS[0][2] | DOTS[1][2] | DOTS[0][3] | DOTS[1][3])
+    for x in 0..4u64 { assert line.cells[line.index(x, 1)].symbol == both && line.cells[line.index(x, 0)].symbol == " " }
+    // A full letter fills all of its room, at any size.
+    small.buffer.set(0, 0, dots(255), batatui.Style {})
+    let full = zoomed(small, 3, batatui.rect(0, 0, 6, 3)).buffer
+    for y in 0..3u64 { for x in 0..3u64 { assert full.cells[full.index(x, y)].symbol == dots(255) } }
+}
