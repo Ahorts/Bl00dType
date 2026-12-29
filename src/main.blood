@@ -11,6 +11,12 @@ struct Args {
     rival: Option<str> = .None
     /// With vs: run the last race again
     replay: bool = false
+    /// With vs clot: Dr. Clot at full strength. For Leeches and up
+    no_mercy: bool = false
+    /// Show your medical record and stop
+    profile: bool = false
+    /// Show a chart of your readings and stop. For Haematologists and up
+    history: bool = false
     /// Only use this pack
     pack: Option<str> = .None
     /// List the packs and stop
@@ -25,7 +31,7 @@ struct Args {
     punctuation: bool = false
     /// Add numbers to random words
     numbers: bool = false
-    /// Colours: auto, dark, light or terminal. Remembered
+    /// Colours: auto, dark, light, terminal, or one you have earned: blood-moon, nocturne. Remembered
     theme: Option<str> = .None
     /// Symbols: auto, nerd, unicode or ascii. Remembered
     glyphs: Option<str> = .None
@@ -73,11 +79,18 @@ priv fn admit(args: Args) -> u8
         std.sys.Stdio.write_out(pack_list(packs))?
         return 0
     }
+    let patient = bl00dtype.rank.Profile {}
+    if dir is .Some(d) {
+        let (found, was_damaged) = bl00dtype.store.profile(d)?
+        patient = move found
+        if was_damaged { std.sys.Stdio.eprintln("Your profile was damaged. It is kept as $d/profile.bak, and a new one was started.") }
+    }
     let settings = bl00dtype.store.Settings {}
     let config = bl00dtype.store.config_path()
     if config is .Some(path) { settings = bl00dtype.store.load_settings(path)? }
     if args.theme is .Some(name) {
-        if bl00dtype.theme.Look.from_name(name) is .None { return complain("theme must be auto, dark, light or terminal") }
+        let .Some(look) = bl00dtype.theme.Look.from_name(name) else { return complain("theme must be auto, dark, light, terminal, blood-moon or nocturne") }
+        if look.rank() > patient.rank { return complain("--theme $name opens at the rank of ${rank_name(look.rank())}") }
         settings.theme = name.clone()
     }
     if args.glyphs is .Some(name) {
@@ -87,6 +100,24 @@ priv fn admit(args: Args) -> u8
     if args.size is .Some(n) {
         if n < 1 || n > bl00dtype.store.MAX_SIZE { return complain("size must be 1, 2 or 3") }
         settings.size = n
+    }
+    // "auto", or a name in the file we do not know, means guess.
+    let glyphs = bl00dtype.theme.GlyphSet.from_name(settings.glyphs) ?? bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() })
+    let look = bl00dtype.theme.Look.from_name(settings.theme) ?? .Auto
+    if look.rank() > patient.rank { look = .Auto }
+    if args.profile || args.history {
+        if args.history && patient.rank < bl00dtype.rank.HAEMATOLOGIST {
+            return complain("--history opens at the rank of ${rank_name(bl00dtype.rank.HAEMATOLOGIST)}")
+        }
+        let kit = bl00dtype.draw.Kit {
+            palette: look.palette(.None)
+            depth: if std.sys.Stdio.is_tty(1) { bl00dtype.theme.depth() } else { .None }
+            glyphs: glyphs.glyphs()
+            is_calm: true
+        }
+        if args.profile { std.sys.Stdio.write_out(bl00dtype.record.profile(patient, races, history.len(), kit))? }
+        if args.history { std.sys.Stdio.write_out(bl00dtype.record.history(history, kit))? }
+        return 0
     }
     // Options on the command line are for this time only; the ones picked in the program are kept.
     let orders = settings.orders
@@ -126,6 +157,10 @@ priv fn admit(args: Args) -> u8
             return complain("--replay runs the last race as it was, so it takes no other choices")
         }
     }
+    if args.no_mercy {
+        if args.mode is .None || rival != Option.Some(bl00dtype.rival.Rival.Clot) || args.replay { return complain("--no-mercy goes with vs clot") }
+        if patient.rank < bl00dtype.rank.LEECH { return complain("--no-mercy opens at the rank of ${rank_name(bl00dtype.rank.LEECH)}") }
+    }
     if args.difficulty is .Some(d) {
         if d < 1 || d > 3 { return complain("difficulty must be 1, 2 or 3") }
     }
@@ -136,7 +171,7 @@ priv fn admit(args: Args) -> u8
     }
     if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) || args.size is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     let clinic = bl00dtype.clinic.Clinic {
-        packs, orders, rival, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
+        packs, orders, rival, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
         if args.mode is .Some(_) { return complain("a race needs the live screen") }
@@ -150,16 +185,17 @@ priv fn admit(args: Args) -> u8
         if bl00dtype.line.run(visit.passage, visit.case_number, visit.escalated)? is .Some(reading) {
             std.sys.Stdio.write_out(bl00dtype.line.checkup(reading, visit.passage))?
             clinic.file(reading, visit)?
+            let award = clinic.reward(reading, visit)?
+            std.sys.Stdio.write_out("\n+${award.xp} XP\n${if award.is_promoted { "Promoted to ${clinic.profile.title()}.\n" } else { "" }}")?
         } else {
             std.sys.Stdio.write_out("\nNo reading taken.\n")?
         }
         return 0
     }
     let options = bl00dtype.ui.Options {
-        look: bl00dtype.theme.Look.from_name(settings.theme) ?? .Auto
+        look
         depth: bl00dtype.theme.depth()
-        // "auto", or a name in the file we do not know, means guess.
-        glyphs: bl00dtype.theme.GlyphSet.from_name(settings.glyphs) ?? bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() })
+        glyphs
         is_calm: args.calm
         settings
         config
@@ -175,6 +211,8 @@ priv fn admit(args: Args) -> u8
     for report in bl00dtype.ui.open(mut clinic, move visit, move options)? { std.sys.Stdio.write_out("\n$report")? }
     0
 }
+
+priv fn rank_name(rank: u64) -> str { bl00dtype.rank.ladder()[rank].name.clone() }
 
 const NO_PASSAGE: str = "no passage matches that pack and difficulty"
 

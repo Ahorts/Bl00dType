@@ -81,3 +81,19 @@ test "settings are saved, and default to auto" {
         assert load_settings(path)? == Settings {}
     }
 }
+
+test "a profile is saved, and a damaged one is set aside" {
+    provide { std.sys.MemFs } {
+        assert profile("/d")? == (bl00dtype.rank.Profile {}, false)
+        let p = bl00dtype.rank.Profile { xp: 6100, rank: 6, best_bpm: 99, best_spo2: 100, best_bpm_95: 92, best_bpm_97: 88, streak_days: 3, last_day: 20000 }
+        save_profile("/d", p)?
+        assert std.sys.Fs.read_text("/d/profile")?.starts_with("xp=6100\nrank=Surgeon\n")
+        assert profile("/d")? == (p, false)
+        for bad in ["", "hello", "xp=12", "xp=lots\nrank=Donor", "xp=5\nrank=King", "xp=5\nrank=Donor\nbest_bpm=-1", "xp=99999999999999999999\nrank=Donor"] {
+            std.sys.write_text("/d/profile", bad)?
+            assert profile("/d")? == (bl00dtype.rank.Profile {}, true)
+            assert std.sys.Fs.read_text("/d/profile.bak")? == bad
+            assert profile("/d")? == (bl00dtype.rank.Profile {}, false)
+        }
+    }
+}

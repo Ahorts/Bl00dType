@@ -174,6 +174,16 @@ pub fn Record.from_row(row: str) -> Option<Record> {
     .Some(record)
 }
 
+/// The margin with --no-mercy.
+pub const NO_MERCY: i64 = 15
+
+/// Races won against a rival, replays aside.
+pub fn wins(races: [Record], rival: Rival) -> u64 {
+    let n: u64 = 0
+    for r in races { if r.rival == rival && !r.is_replay && r.is_win() { n += 1 } }
+    n
+}
+
 /// How far above your average a rival aims, in percent: 5 at first, 2 more after each of your
 /// wins up to 15, and 3 less after each loss by more than a tenth, down to -5. Each rival keeps
 /// their own, and replays do not count.

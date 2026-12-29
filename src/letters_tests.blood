@@ -20,3 +20,12 @@ test "digits line up in both styles" {
     assert number(1, false) == ["▀█ ", " █ ", "▀▀▀"]
     assert number(4, true) == ["   ", "|_|", "  |"]
 }
+test "every rank has block letters that fit 80 columns" {
+    let names = [step.name.clone() for step in bl00dtype.rank.ladder()]
+    names.push("Vampire XLVIII")
+    for name in names {
+        let .Some(rows) = banner(name) else { fail std.NotFound {} }
+        for row in rows { assert row.len() <= 70 }
+    }
+    assert (banner("Haematologist") ?? []).len() == 11
+}

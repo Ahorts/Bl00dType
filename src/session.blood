@@ -177,6 +177,8 @@ pub struct Reading {
     pub spo2: u64
     pub mistakes: u64
     pub flatlined: bool = false
+    /// Right letters, for XP. Not kept in the file.
+    pub correct: u64 = 0
 }
 
 /// Takes the reading at the end of a run. `presses` counts every character, right or wrong.
@@ -190,6 +192,7 @@ pub fn Reading.take(case_number: u64, passage: bl00dtype.packs.Passage, correct:
         bpm: bl00dtype.metrics.bpm(correct, elapsed_ns)
         spo2: bl00dtype.metrics.spo2(presses, mistakes)
         mistakes
+        correct
     }
 }
 

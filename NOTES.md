@@ -28,6 +28,8 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
   Tab, bigger letters in kitty, and Ctrl+Backspace.
 - **Milestone 7, rivals:** `vs` with Dr. Clot, and two more the user asked for, Prof. Embolus and Ivy
   Drip. Lanes, the lead in words, their place in the passage, `--replay`, and a menu row.
+- **Milestone 8, ranks:** XP, ten ranks and numbered vampires, the promotion screen, the rank in the
+  header, `--profile`, `--history`, `--no-mercy`, and the Blood Moon and Nocturne themes.
 
 ## Benchmarks
 `blood bench src/bench.blood`. A frame has 33 ms. Medians on the development machine:
@@ -43,6 +45,7 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
 | Big letters, 120x40 | 0.003 ms |
 | Words for a 600-second test | 0.69 ms |
 | Setting up a 600-second race | 0.05 ms |
+| Promotion frame, 80x24 | 0.02 ms |
 
 ## Packs
 `packs/*.pack` are the source. Run `tools/embed_packs.sh` after editing one: it copies them into
@@ -56,6 +59,8 @@ In `$XDG_DATA_HOME/bl00dtype` (or `~/.local/share/bl00dtype`): `history.tsv` (ca
 passage or test, difficulty, BPM, SpO2, mistakes, 1 if flatlined), `recent`, and the user's `packs/*.pack`.
 Also `rival.tsv` (UTC seconds, case, rival, seed, passage, their BPM, your BPM, win or loss, race or
 replay) and `last-race`, what `--replay` needs.
+`profile` holds XP, rank, bests, streak and last day (UTC) as `key=value`. A damaged one is copied to
+`profile.bak` and a new one started.
 In `$XDG_CONFIG_HOME/bl00dtype` (or `~/.config/bl00dtype`): `config`, with the look and
 the choices from the options menu.
 
@@ -97,6 +102,11 @@ reading. `src/ui.blood` has our own loop instead.
   nonsense quickly does not win.
 - Each rival has their own margin, worked out from `rival.tsv`. Replays do not count towards it.
 - Prof. Embolus stops three times for 7% of the race each. Ivy goes from 20% under to 25% over.
+- Ranks: rivals are open from the start, like the packs. Ranks open `--history`, `--no-mercy` and two
+  themes; the others bring a joke. Readings from before milestone 8 earn no XP.
+- The profile does not store Dr. Clot's wins or margin: both are worked out from `rival.tsv`, so they
+  cannot disagree. It stores the best BPM at 95% and at 97% accuracy, which Surgeon and Vampire need.
+- Beating any rival gives the 25%, except in a replay. Personal bests need ten right words.
 - Names and small labels lean towards the text colour in a crisis: red on crimson was hard to read.
 
 ## Missing or awkward in Blood and Batatui
@@ -112,5 +122,5 @@ reading. `src/ui.blood` has our own loop instead.
   keep the tinted background.
 
 ## Next
-The main version is done. Waiting for the go-ahead: `--images`, `--daily`, then milestones 8 to 11 in the
+The main version is done. Waiting for the go-ahead: `--images`, `--daily`, then milestones 9 to 11 in the
 spec.

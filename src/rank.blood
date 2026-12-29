@@ -1,0 +1,155 @@
+/// XP and the ladder of ranks. No terminal code.
+namespace bl00dtype.rank
+
+/// A step on the ladder: the XP it takes, and what else.
+pub struct Step {
+    pub name: str
+    pub xp: u64
+    /// One run at least this fast, and this accurate, at the same time.
+    pub bpm: u64 = 0
+    pub spo2: u64 = 0
+    /// Races won against Dr. Clot.
+    pub clot_wins: u64 = 0
+    pub unlocks: str
+}
+
+pub const DONOR: u64 = 3
+pub const HAEMATOLOGIST: u64 = 5
+pub const LEECH: u64 = 7
+pub const BLOODHOUND: u64 = 8
+pub const VAMPIRE: u64 = 9
+/// Vampires go on to II, III and so on, one for each of these.
+const VAMPIRE_XP: u64 = 25000
+
+pub fn ladder() -> Vec<Step> {
+    [
+        Step { name: "Anaemic", xp: 0, unlocks: "Everything you need, and a chair." }
+        Step { name: "Paper Cut", xp: 100, unlocks: "A small plaster. You were very brave." }
+        Step { name: "Nosebleed", xp: 300, unlocks: "Tissues. Lean forward, not back." }
+        Step { name: "Donor", xp: 700, unlocks: "Your donor card. See --profile." }
+        Step { name: "Phlebotomist", xp: 1500, bpm: 60, unlocks: "People roll up their sleeves for you." }
+        Step { name: "Haematologist", xp: 3000, bpm: 75, unlocks: "The chart of your readings: --history." }
+        Step { name: "Surgeon", xp: 6000, bpm: 90, spo2: 95, unlocks: "Handwriting nobody can read." }
+        Step { name: "Leech", xp: 10000, bpm: 100, unlocks: "Dr. Clot at full strength: --no-mercy." }
+        Step { name: "Bloodhound", xp: 16000, clot_wins: 10, unlocks: "A new look: --theme blood-moon." }
+        Step { name: "Vampire", xp: VAMPIRE_XP, bpm: 120, spo2: 97, unlocks: "A new look: --theme nocturne." }
+    ]
+}
+
+/// What a patient has earned. Kept in the profile file.
+@derive(Eq, Show)
+pub struct Profile {
+    pub xp: u64 = 0
+    /// Place on the ladder. It never goes down.
+    pub rank: u64 = 0
+    pub best_bpm: u64 = 0
+    pub best_spo2: u64 = 0
+    /// The fastest runs with at least 95% and 97% accuracy.
+    pub best_bpm_95: u64 = 0
+    pub best_bpm_97: u64 = 0
+    pub streak_days: u64 = 0
+    /// Days since 1970, UTC, of the last run that earned XP.
+    pub last_day: u64 = 0
+}
+
+/// A finished run, as far as XP cares.
+pub struct Effort {
+    pub correct: u64
+    pub bpm: u64
+    pub spo2: u64
+    pub difficulty: u64
+    pub flatlined: bool = false
+    /// Beat a rival, and not in a replay.
+    pub beat_rival: bool = false
+    pub day: u64
+}
+
+@derive(Copy, Eq, Show)
+pub struct Award { pub xp: u64, pub is_promoted: bool }
+
+/// Fewer right letters than this, ten words, and the speed is luck: no records.
+const RECORD_LETTERS: u64 = 50
+const RECORD_XP: u64 = 50
+const DAY_XP: u64 = 20
+const MOST_DAYS: u64 = 7
+
+/// Adds a run to the profile. `clot_wins` includes this run.
+pub fn Profile.earn(mut p: Profile, e: Effort, clot_wins: u64) -> Award {
+    if e.flatlined || e.correct == 0 { return Award { xp: 0, is_promoted: false } }
+    let accuracy = e.spo2.to_f64() / 100.0
+    let weight: f64 = match e.difficulty { 3 => 1.5, 2 => 1.25, _ => 1.0 }
+    let base = e.correct.to_f64() / 5.0 * accuracy * accuracy * weight
+    let xp = (base * if e.beat_rival { 1.25 } else { 1.0 }).to_u64()
+    if e.correct >= RECORD_LETTERS {
+        if e.bpm > p.best_bpm { xp += RECORD_XP; p.best_bpm = e.bpm }
+        p.best_spo2 = std.num.max(p.best_spo2, e.spo2)
+        if e.spo2 >= 95 { p.best_bpm_95 = std.num.max(p.best_bpm_95, e.bpm) }
+        if e.spo2 >= 97 { p.best_bpm_97 = std.num.max(p.best_bpm_97, e.bpm) }
+    }
+    // The first run of each day. A clock set back changes nothing.
+    if e.day > p.last_day {
+        p.streak_days = if e.day == p.last_day + 1 { p.streak_days + 1 } else { 1 }
+        p.last_day = e.day
+        xp += DAY_XP * std.num.min(p.streak_days, MOST_DAYS)
+    }
+    let before = p.title()
+    p.xp += xp
+    let steps = ladder()
+    while p.rank + 1 < steps.len() && p.missing(steps[p.rank + 1], clot_wins).is_empty() { p.rank += 1 }
+    Award { xp, is_promoted: p.title() != before }
+}
+
+/// What a step still asks for, in words.
+priv fn Profile.missing(p: Profile, step: Step, clot_wins: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    if p.xp < step.xp { out.push("${step.xp - p.xp} XP") }
+    let best = if step.spo2 >= 97 { p.best_bpm_97 } else if step.spo2 >= 95 { p.best_bpm_95 } else { p.best_bpm }
+    if best < step.bpm {
+        out.push("one run at ${step.bpm} BPM or more${if step.spo2 > 0 { " with ${step.spo2}% SpO2" } else { "" }}")
+    }
+    if clot_wins < step.clot_wins {
+        let left = step.clot_wins - clot_wins
+        out.push("$left more ${if left == 1 { "win" } else { "wins" }} against Dr. Clot")
+    }
+    out
+}
+
+/// The next title and what it still takes.
+pub fn Profile.next(p: Profile, clot_wins: u64) -> (str, Vec<str>) {
+    let steps = ladder()
+    if p.rank + 1 < steps.len() { return (steps[p.rank + 1].name.clone(), p.missing(steps[p.rank + 1], clot_wins)) }
+    let level = p.level() + 1
+    ("${steps[VAMPIRE].name} ${roman(level)}", ["${level * VAMPIRE_XP - p.xp} XP"])
+}
+
+/// How far the XP has come from this rank's to the next one's: done and total.
+pub fn Profile.progress(p: Profile) -> (u64, u64) {
+    let steps = ladder()
+    if p.rank + 1 >= steps.len() { return (p.xp - p.level() * VAMPIRE_XP, VAMPIRE_XP) }
+    let from = steps[p.rank].xp
+    let total = steps[p.rank + 1].xp - from
+    (std.num.min(p.xp - std.num.min(from, p.xp), total), total)
+}
+
+/// What each rank gained since `before` brings, at most the last three.
+pub fn Profile.gains(p: Profile, before: u64) -> Vec<str> {
+    if p.rank == before { return ["Another century on the night shift."] }
+    let steps = ladder()
+    [steps[i].unlocks.clone() for i in std.num.max(before + 1, batatui.sub(p.rank, 2))..p.rank + 1]
+}
+
+/// Which vampire: 1, 2 and so on.
+priv fn Profile.level(p: Profile) -> u64 { std.num.max(p.xp / VAMPIRE_XP, 1) }
+
+pub fn Profile.title(p: Profile) -> str {
+    let name = ladder()[p.rank].name.clone()
+    if p.rank == VAMPIRE && p.level() > 1 { "$name ${roman(p.level())}" } else { name }
+}
+
+priv fn roman(n: u64) -> str {
+    let out = ""
+    let signs: [(u64, str); 9] = [(100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+    let left = n
+    for sign in signs { while left >= sign.0 { out.push(sign.1); left -= sign.0 } }
+    out
+}

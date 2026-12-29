@@ -26,6 +26,32 @@ pub fn dark() -> Palette {
     }
 }
 
+/// Copper on black, like the moon in an eclipse.
+pub fn blood_moon() -> Palette {
+    Palette {
+        background: ramp(0x0D0806, 0x28130A, 0x43190C, 0x5F1E08)
+        accent: ramp(0xF0B48C, 0xFFA468, 0xFF8A4A, 0xFF7A38)
+        text: ramp(0xEDE0D6, 0xF2E6DD, 0xF8EEE7, 0xFFF6F0)
+        untyped: ramp(0x8F7D70, 0xA68F80, 0xBDA596, 0xD4BBAC)
+        good: ramp(0x7CFFB2, 0x7CFFB2, 0x7CFFB2, 0x7CFFB2)
+        mistake: ramp(0xFF4A5C, 0xFF5A6C, 0xFF6E80, 0xFF8290)
+        warning: ramp(0xFFD047, 0xFFD047, 0xFFD047, 0xFFD047)
+    }
+}
+
+/// Black and deep purple-red.
+pub fn nocturne() -> Palette {
+    Palette {
+        background: ramp(0x060308, 0x180818, 0x2E0A26, 0x4A0A2E)
+        accent: ramp(0xD6A8EA, 0xEE86D0, 0xFF62AA, 0xFF4A80)
+        text: ramp(0xE4DCEA, 0xECE2F0, 0xF4EAF6, 0xFFF1FA)
+        untyped: ramp(0x81778A, 0x988A9E, 0xB09EB2, 0xC8B2C6)
+        good: ramp(0x7CFFB2, 0x7CFFB2, 0x7CFFB2, 0x7CFFB2)
+        mistake: ramp(0xFF3B5C, 0xFF4A68, 0xFF5C78, 0xFF7088)
+        warning: ramp(0xFFB547, 0xFFB547, 0xFFB547, 0xFFB547)
+    }
+}
+
 pub fn light() -> Palette {
     Palette {
         background: ramp(0xFFF7F5, 0xFCE4E4, 0xF8C9CB, 0xF2A5AA)
@@ -100,11 +126,14 @@ priv fn rgb(hex: u32) -> bl00dtype.heat.Rgb {
 }
 
 @derive(Copy, Eq, Show)
-pub enum Look { Auto, Dark, Light, Terminal }
+pub enum Look { Auto, Dark, Light, Terminal, BloodMoon, Nocturne }
 
 pub fn Look.from_name(name: str) -> Option<Look> {
-    match name { "auto" => .Some(.Auto), "dark" => .Some(.Dark), "light" => .Some(.Light), "terminal" => .Some(.Terminal), _ => .None }
+    match name { "auto" => .Some(.Auto), "dark" => .Some(.Dark), "light" => .Some(.Light), "terminal" => .Some(.Terminal), "blood-moon" => .Some(.BloodMoon), "nocturne" => .Some(.Nocturne), _ => .None }
 }
+
+/// The rank that opens this look; 0 is everyone.
+pub fn Look.rank(look: Look) -> u64 { match look { .BloodMoon => bl00dtype.rank.BLOODHOUND, .Nocturne => bl00dtype.rank.VAMPIRE, _ => 0 } }
 
 /// The terminal's own colours, when it answers.
 @derive(Copy, Eq, Show)
@@ -113,6 +142,8 @@ pub struct Ground { pub text: bl00dtype.heat.Rgb, pub back: bl00dtype.heat.Rgb }
 pub fn Look.palette(look: Look, ground: Option<Ground>) -> Palette {
     match (look, ground) {
         (.Light, _) => light()
+        (.BloodMoon, _) => blood_moon()
+        (.Nocturne, _) => nocturne()
         (.Terminal, .Some(g)) => blended(g.back, g.text)
         (.Auto, .Some(g)) => if is_light(g.back) { light() } else { dark() }
         _ => dark()

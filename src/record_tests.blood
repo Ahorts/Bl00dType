@@ -1,0 +1,26 @@
+namespace bl00dtype.record
+
+priv fn kit(set: bl00dtype.theme.GlyphSet) -> bl00dtype.draw.Kit {
+    bl00dtype.draw.Kit { palette: bl00dtype.theme.dark(), depth: .None, glyphs: set.glyphs(), is_calm: true }
+}
+priv fn reading(bpm: u64) -> bl00dtype.session.Reading {
+    bl00dtype.session.Reading { case_number: 1, time: 0, passage: "x/1", difficulty: 1, bpm, spo2: 98, mistakes: 0 }
+}
+
+test "the record shows the rank, the XP bar and what is next" {
+    let p = bl00dtype.rank.Profile { xp: 500, rank: 2, best_bpm: 71 }
+    let out = profile(p, [], 12, kit(.Ascii))
+    for part in ["Nosebleed", "###############............... 500", "Next: Donor", "200 XP", "Dr. Clot          beaten 0 times"] { assert out.contains(part) }
+    assert !out.contains("DONOR CARD") && !out.contains("\x1b")
+    p.rank = bl00dtype.rank.DONOR
+    assert profile(p, [], 12, kit(.Ascii)).contains("one biscuit")
+}
+test "the chart scales, keeps the last 60 and survives zero" {
+    assert history([], kit(.Ascii)) == "No readings yet.\n"
+    let out = history([reading(50), reading(0), reading(23)], kit(.Ascii))
+    assert out.contains("   50 #  \n")
+    assert out.contains("   25 # =\n") || out.contains("   25 # #\n")
+    assert out.contains("Last 3: best 50, average 24.")
+    let many = [reading(n) for n in 0..200u64]
+    assert history(many, kit(.Unicode)).contains("Last 60: best 199")
+}

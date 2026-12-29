@@ -1,0 +1,110 @@
+namespace bl00dtype.rank
+
+/// A clean, easy run of `words` words on a day that has already paid out.
+priv fn effort(words: u64, bpm: u64, spo2: u64) -> Effort { Effort { correct: words * 5, bpm, spo2, difficulty: 1, day: 100 } }
+priv fn patient(xp: u64) -> Profile { Profile { xp, best_bpm: 500, last_day: 100, streak_days: 1 } }
+/// What a run pays someone with nothing to gain but the words.
+priv fn earned(e: Effort) -> u64 {
+    let p = patient(0)
+    p.earn(e, 0).xp
+}
+
+test "XP is words times accuracy squared, times difficulty" {
+    assert earned(effort(50, 60, 100)) == 50
+    assert earned(effort(50, 60, 90)) == 40
+    let hard = effort(100, 60, 100)
+    hard.difficulty = 2
+    assert earned(hard) == 125
+    hard.difficulty = 3
+    assert earned(hard) == 150
+    hard.beat_rival = true
+    assert earned(hard) == 187
+}
+test "a flatline or an empty run earns nothing and changes nothing" {
+    let p = patient(40)
+    p.last_day = 99
+    let flat = effort(500, 200, 100)
+    flat.flatlined = true
+    assert p.earn(flat, 0) == Award { xp: 0, is_promoted: false }
+    assert p.earn(effort(0, 0, 0), 0).xp == 0
+    assert p.xp == 40 && p.best_bpm == 500 && p.last_day == 99
+}
+test "a personal best pays 50, but not for a lucky burst" {
+    let p = patient(0)
+    p.best_bpm = 60
+    assert p.earn(effort(10, 61, 100), 0).xp == 60
+    assert p.best_bpm == 61
+    assert p.earn(effort(10, 61, 100), 0).xp == 10
+    assert p.earn(effort(9, 300, 100), 0).xp == 9
+    assert p.best_bpm == 61
+}
+test "each day in a row pays more, up to seven, once a day" {
+    let p = Profile { best_bpm: 500 }
+    for (day, xp) in [(10u64, 30u64), (10, 10), (11, 50), (12, 70), (13, 90), (14, 110), (15, 130), (16, 150), (17, 150), (19, 30), (18, 10)] {
+        let e = effort(10, 60, 100)
+        e.day = day
+        assert p.earn(e, 0).xp == xp
+    }
+    assert p.last_day == 19
+}
+test "each rank opens exactly at its XP" {
+    let steps = ladder()
+    for i in 1..steps.len() {
+        assert steps[i].xp > steps[i - 1].xp
+        let p = patient(steps[i].xp - 11)
+        p.rank = i - 1
+        p.best_bpm_95 = 500
+        p.best_bpm_97 = 500
+        assert !p.earn(effort(10, 50, 100), 10).is_promoted
+        assert p.xp == steps[i].xp - 1 && p.rank == i - 1
+        assert p.earn(effort(1, 50, 100), 10) == Award { xp: 1, is_promoted: true }
+        assert p.rank == i && p.title() == steps[i].name
+    }
+}
+test "XP alone is not enough where a rank asks for more" {
+    let p = patient(30000)
+    p.best_bpm = 59
+    let _ = p.earn(effort(1, 50, 100), 0)
+    assert p.rank == DONOR
+    assert p.next(0).1 == ["one run at 60 BPM or more"]
+    // Fast but careless: two ranks up, then stuck at Surgeon.
+    let _ = p.earn(effort(10, 130, 94), 0)
+    assert p.rank == 5
+    assert p.next(0).1 == ["one run at 90 BPM or more with 95% SpO2"]
+    let _ = p.earn(effort(10, 125, 96), 0)
+    assert p.rank == LEECH
+    assert p.next(9).1 == ["1 more win against Dr. Clot"]
+    let _ = p.earn(effort(1, 50, 100), 10)
+    assert p.rank == BLOODHOUND
+    assert p.next(10).1 == ["one run at 120 BPM or more with 97% SpO2"]
+    let _ = p.earn(effort(10, 120, 97), 10)
+    assert p.rank == VAMPIRE
+}
+test "vampires are numbered every 25000" {
+    let p = patient(49999)
+    p.rank = VAMPIRE
+    assert p.title() == "Vampire"
+    assert p.next(0).0 == "Vampire II" && p.next(0).1 == ["1 XP"]
+    assert p.earn(effort(1, 50, 100), 0).is_promoted
+    assert p.title() == "Vampire II"
+    assert p.progress() == (0, 25000)
+    p.xp = 100000
+    assert p.title() == "Vampire IV"
+}
+test "progress runs from this rank to the next" {
+    assert patient(0).progress() == (0, 100)
+    let p = patient(200)
+    p.rank = 1
+    assert p.progress() == (100, 200)
+    // Enough XP, but held back by something else.
+    p.xp = 9000
+    assert p.progress() == (200, 200)
+}
+test "a promotion lists what it brings" {
+    let p = patient(2000)
+    p.rank = 4
+    assert p.gains(3) == ["People roll up their sleeves for you."]
+    assert p.gains(0).len() == 3
+    p.rank = VAMPIRE
+    assert p.gains(VAMPIRE) == ["Another century on the night shift."]
+}

@@ -88,3 +88,16 @@ pub fn bench_race_600s(mut b: std.perf.Bencher) -> u64 {
     while b.step() { total = total.wrapping_add(bl00dtype.rival.Race.new(.Embolus, 1, 150, 50, text, .Some(600000000000)).lands_ns.len()) }
     total
 }
+
+/// A promotion with the rank in block letters.
+pub fn bench_promotion_80x24(mut b: std.perf.Bencher) -> u64 {
+    let k = bl00dtype.draw.Kit { palette: bl00dtype.theme.dark(), depth: .Full, glyphs: bl00dtype.theme.GlyphSet.Unicode.glyphs(), is_calm: false }
+    let p = bl00dtype.rank.Profile { xp: 30000, rank: bl00dtype.rank.VAMPIRE }
+    let total: u64 = 0
+    while b.step() {
+        let f = batatui.Terminal {}.frame(batatui.rect(0, 0, 80, 24))
+        bl00dtype.draw.promotion(mut f, p, 8, k, 3000)
+        total = total.wrapping_add(f.buffer.cells.len())
+    }
+    total
+}

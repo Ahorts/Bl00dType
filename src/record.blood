@@ -1,0 +1,66 @@
+/// What --profile and --history print.
+namespace bl00dtype.record
+
+const WIDTH: u64 = 60
+const CHART_ROWS: u64 = 10
+
+/// Text in the accent colour, or plain where there are no colours.
+priv fn red(text: str, k: bl00dtype.draw.Kit) -> str {
+    if k.depth == .None { return text.clone() }
+    "${k.ink(k.palette.accent, 1.0).ansi()}$text\x1b[0m"
+}
+
+priv fn field(name: str, value: str) -> str { "  $name${batatui.repeat(" ", batatui.sub(18, name.len()))}$value\n" }
+
+/// The patient's medical record.
+pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], readings: u64, k: bl00dtype.draw.Kit) -> str {
+    let clot_wins = bl00dtype.rival.wins(races, .Clot)
+    let out = "\n${red("MEDICAL RECORD", k)}\n\n"
+    out.push(field("Rank", p.title()))
+    let (done, total) = p.progress()
+    let width = 30u64
+    let full = done * width / total
+    out.push(field("XP", "${red(batatui.repeat(k.glyphs.full, full), k)}${batatui.repeat(k.glyphs.empty, width - full)} ${p.xp}"))
+    out.push(field("Readings", "$readings"))
+    out.push(field("Best BPM", "${p.best_bpm}"))
+    out.push(field("Best SpO2", "${p.best_spo2}%"))
+    out.push(field("Latest streak", "${p.streak_days} ${if p.streak_days == 1 { "day" } else { "days" }}"))
+    for rival in bl00dtype.rival.ALL {
+        let races_won = bl00dtype.rival.wins(races, rival)
+        out.push(field(rival.name(), "beaten $races_won ${if races_won == 1 { "time" } else { "times" }}"))
+    }
+    let (next, needs) = p.next(clot_wins)
+    out.push("\n  Next: $next. Still needed:\n")
+    for need in needs { out.push("    $need\n") }
+    if p.rank >= bl00dtype.rank.DONOR {
+        out.push("\n${red("  DONOR CARD", k)}\n  Carry this at all times. It is good for one biscuit.\n")
+    }
+    out.push("\n${bl00dtype.meta.DOCTOR}\n")
+    out
+}
+
+/// The latest readings as columns, oldest first.
+pub fn history(readings: [bl00dtype.session.Reading], k: bl00dtype.draw.Kit) -> str {
+    if readings.is_empty() { return "No readings yet.\n" }
+    let shown = readings[batatui.sub(readings.len(), WIDTH)..]
+    let top: u64 = 1
+    let sum: u64 = 0
+    for r in shown { top = std.num.max(top, r.bpm); sum += r.bpm }
+    // The whole chart is at least 50 BPM tall, so small changes do not look large.
+    let step = std.num.max((top + CHART_ROWS - 1) / CHART_ROWS, 5)
+    let out = "\n${red("CHART OF READINGS", k)}, BPM\n\n"
+    for y in 0..CHART_ROWS {
+        let mark = (CHART_ROWS - y) * step
+        let bars = ""
+        for r in shown {
+            // In half steps; a reading of any size shows something on the lowest row.
+            let above = batatui.sub(r.bpm, mark - step)
+            bars.push(if above * 2 > step { k.glyphs.full } else if above > 0 { k.glyphs.half } else { " " })
+        }
+        let label = "$mark"
+        out.push("${batatui.repeat(" ", batatui.sub(5, label.len()))}$label ${red(bars, k)}\n")
+    }
+    out.push("      ${batatui.repeat(k.glyphs.rule, shown.len())}\n")
+    out.push("      Last ${shown.len()}: best $top, average ${sum / shown.len()}. The newest is on the right.\n")
+    out
+}
