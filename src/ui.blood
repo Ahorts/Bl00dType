@@ -58,7 +58,8 @@ pub fn type_passage(move passage: bl00dtype.packs.Passage, case_number: u64, esc
     // Second screen, bracketed paste on, cursor hidden; then all of it back again.
     defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l") ?? () }
     std.sys.Stdio.write_out("\x1b[?1049h\x1b[?2004h\x1b[?25l")?
-    let ground = ask_ground()?
+    let (ground, wants_out) = ask_ground()?
+    if wants_out { return .None }
     // A terminal that told us its background gets the same one back.
     defer { if ground is .Some(g) { std.sys.Stdio.write_out(set_background(g.back)) ?? () } }
     let kit = bl00dtype.draw.Kit {
@@ -143,17 +144,18 @@ priv fn set_background(c: bl00dtype.heat.Rgb) -> str {
 }
 
 /// Asks the terminal for its text and background colours. The last question is one every
-/// terminal answers, so there is no wait on those that skip the first two.
-priv fn ask_ground() -> Option<bl00dtype.theme.Ground> needs { std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+/// terminal answers, so there is no wait on those that skip the first two. True if Ctrl-C came instead.
+priv fn ask_ground() -> (Option<bl00dtype.theme.Ground>, bool) needs { std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[c")?
     let reply = std.bytes.Bytes.new()
     let until = std.sys.Clock.now() + 300000000
     loop {
         let left = batatui.sub(until, std.sys.Clock.now()) / 1000000
-        if left == 0 || std.os.term_poll(0, std.os.POLLIN, left.to_i32()) <= 0 { return .None }
-        if std.sys.Stdio.read_in(mut reply)? == 0 { return .None }
+        if left == 0 || std.os.term_poll(0, std.os.POLLIN, left.to_i32()) <= 0 { return (.None, false) }
+        if std.sys.Stdio.read_in(mut reply)? == 0 { return (.None, false) }
         let text = reply.to_str() ?? ""
-        if text.contains("\x1b[?") && text.ends_with("c") { return bl00dtype.theme.Ground.from_reply(text) }
+        if text.contains("\x03") { return (.None, true) }
+        if text.contains("\x1b[?") && text.ends_with("c") { return (bl00dtype.theme.Ground.from_reply(text), false) }
     }
 }
 
