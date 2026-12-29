@@ -1,0 +1,49 @@
+namespace bl00dtype.clinic
+
+priv fn open_clinic(dir: Option<str>) -> Clinic fails { bl00dtype.packs.BadPack } {
+    Clinic { packs: bl00dtype.packs.built_in()?, dir: dir.clone(), rng: std.rand.Rng { state: 5 } }
+}
+priv fn reading_of(v: Visit, bpm: u64) -> bl00dtype.session.Reading {
+    bl00dtype.session.Reading { case_number: v.case_number, time: 0, passage: v.passage.id.clone(), difficulty: v.passage.difficulty, bpm, spo2: 100, mistakes: 0 }
+}
+
+test "runs in one sitting count up, skip recent passages and are saved" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.Some("/data"))?
+        let seen: Vec<str> = []
+        for n in 1..=6u64 {
+            let .Some(v) = c.admit() else { fail std.NotFound {} }
+            assert v.case_number == n
+            assert !seen.contains(v.passage.id)
+            c.file(reading_of(v, 50))?
+            seen.push(v.passage.id.clone())
+        }
+        assert c.recent.len() == 5
+        assert bl00dtype.store.history("/data")? == c.history
+        assert bl00dtype.store.recent("/data")? == c.recent
+    }
+}
+test "a retry is the same passage as a new case" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.None)?
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        c.file(reading_of(v, 50))?
+        let again = c.readmit(v.passage)
+        assert again.passage.id == v.passage.id
+        assert again.case_number == 2
+        assert !again.escalated
+    }
+}
+test "two severe readings escalate the next one, unless the user chose" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.None)?
+        c.history = [bl00dtype.session.Reading { case_number: n, time: 0, passage: "x/1", difficulty: 2, bpm: 150, spo2: 99, mistakes: 1 } for n in 1..3u64]
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        assert v.escalated && v.passage.difficulty == 3
+        c.slug = .Some("triage")
+        let .Some(own) = c.admit() else { fail std.NotFound {} }
+        assert !own.escalated && own.passage.pack_name == "Triage"
+        c.difficulty = .Some(3)
+        assert c.admit() is .None
+    }
+}

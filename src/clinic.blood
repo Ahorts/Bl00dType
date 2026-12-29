@@ -1,0 +1,41 @@
+/// Chooses who is next and keeps the records, for as many runs as the patient will sit through.
+namespace bl00dtype.clinic
+
+pub struct Clinic {
+    pub packs: Vec<bl00dtype.packs.Pack>
+    /// What the user asked for. Either one beats escalating treatment.
+    pub slug: Option<str> = .None
+    pub difficulty: Option<u64> = .None
+    /// Where to save, or none to keep nothing.
+    pub dir: Option<str> = .None
+    pub history: Vec<bl00dtype.session.Reading> = []
+    pub recent: Vec<str> = []
+    pub rng: std.rand.Rng
+}
+
+pub struct Visit {
+    pub passage: bl00dtype.packs.Passage
+    pub case_number: u64
+    /// The last two readings were bad enough to move up a difficulty.
+    pub escalated: bool = false
+}
+
+/// The next passage, or none if nothing fits what was asked for.
+pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
+    let step_up: Option<u64> = if c.slug is .None && c.difficulty is .None { bl00dtype.session.escalation(c.history) } else { .None }
+    let difficulty = if step_up is .Some(_) { step_up } else { c.difficulty }
+    let passage = bl00dtype.packs.choose(c.packs, c.slug, difficulty, c.recent, mut c.rng) ?? { return .None }
+    .Some(Visit { passage, case_number: bl00dtype.session.next_case(c.history), escalated: step_up is .Some(_) })
+}
+
+/// The same passage again, as a new case.
+pub fn Clinic.readmit(c: Clinic, passage: bl00dtype.packs.Passage) -> Visit {
+    Visit { passage: passage.clone(), case_number: bl00dtype.session.next_case(c.history) }
+}
+
+/// Puts a reading on record.
+pub fn Clinic.file(mut c: Clinic, reading: bl00dtype.session.Reading) needs { std.sys.Fs } fails { std.sys.IoError } {
+    c.history.push(reading.clone())
+    c.recent = bl00dtype.store.with_recent(c.recent, reading.passage)
+    if c.dir is .Some(d) { bl00dtype.store.save(d, reading)? }
+}

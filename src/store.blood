@@ -75,10 +75,14 @@ pub fn save(dir: str, reading: bl00dtype.session.Reading) needs { std.sys.Fs } f
         std.sys.Fs.write_all(fd, "${reading.to_row()}\n")?
     }
     std.sys.Fs.close(move fd)?
-    let ids = [id.clone() for id in recent(dir)? if id != reading.passage]
-    ids.push(reading.passage.clone())
-    let from = ids.len() - std.num.min(ids.len(), RECENT_KEPT)
-    std.sys.write_text("$dir/recent", "${std.text.join(ids.slice(from, ids.len()), "\n")}\n")?
+    std.sys.write_text("$dir/recent", "${std.text.join(with_recent(recent(dir)?, reading.passage), "\n")}\n")?
+}
+
+/// The recent list, oldest first, with one more passage on it.
+pub fn with_recent(recent: [str], passage: str) -> Vec<str> {
+    let ids = [id.clone() for id in recent if id != passage]
+    ids.push(passage.clone())
+    ids.slice(ids.len() - std.num.min(ids.len(), RECENT_KEPT), ids.len())
 }
 
 /// The user's own packs, plus a warning for each one that cannot be used. Names in `taken`
