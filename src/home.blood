@@ -26,6 +26,8 @@ pub struct List {
     /// The main menu: the big title, a heartbeat, and a question before leaving.
     pub is_home: bool = false
     pub is_leaving: bool = false
+    /// A line that the left and right arrows turn down and up.
+    pub dial: Option<u64> = .None
 }
 
 pub fn List.handle(mut l: List, event: batatui.Event) -> Step {
@@ -33,6 +35,7 @@ pub fn List.handle(mut l: List, event: batatui.Event) -> Step {
     if key == "\x03" { return .Leave }
     if l.is_leaving { return answer(mut l.is_leaving, key) }
     let n = l.items.len()
+    if l.dial == Option.Some(l.row) && (key == "\x1b[D" || key == "h") { return .Less }
     match key {
         "\r" | "\n" | " " | "\x1b[C" | "l" => return .Next
         "\x1b[A" | "k" => l.row = (l.row + n - 1) % n
@@ -73,7 +76,7 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
             Item { label: "Settings", note: "flashing, music, colours" }
             Item { label: "Discharge yourself", note: "against medical advice" }
         ]
-        status: "${c.profile.title()}   ${c.profile.xp} XP   best ${c.profile.best_bpm} BPM"
+        status: "${if c.name.is_empty() { "" } else { "${c.name}, " }}${c.profile.title()}   ${c.profile.xp} XP   best ${c.profile.best_bpm} BPM"
         is_home: true
     }
 }
@@ -165,18 +168,21 @@ pub fn themes(rank: u64) -> Vec<str> {
 }
 
 /// The settings, as they are now.
-pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, music: str, row: u64) -> List {
+pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, glyphs: bl00dtype.theme.Glyphs, music: str, row: u64) -> List {
     List {
         title: "SETTINGS"
         items: [
+            Item { label: "Name", note: if s.name.is_empty() { "not given" } else { s.name.clone() } }
             Item { label: "Flashing and shaking", note: if is_calm { "off" } else { "on" } }
             Item { label: "Music", note: music.clone(), is_open: music == "on" || music == "off" }
+            Item { label: "Volume", note: "${batatui.repeat(glyphs.full, s.volume / 10)}${batatui.repeat(glyphs.empty, 10 - s.volume / 10)} ${s.volume}%", is_open: music == "on" || music == "off" }
             Item { label: "Colours", note: s.theme.clone() }
             Item { label: "Symbols", note: s.glyphs.clone() }
             Item { label: "Letter size", note: if can_scale { "${s.size}" } else { "needs kitty 0.40 or later" }, is_open: can_scale }
         ]
         row
-        keys: "Enter change    Esc back"
+        dial: .Some(3)
+        keys: if row == 3 { "Left, right: quieter, louder    Esc back" } else { "Enter change    Esc back" }
         scenery: .Cells
     }
 }
@@ -210,7 +216,30 @@ pub fn lesson_page(n: u64) -> Page {
     }
 }
 
-/// Something to read.
+/// The admission form: one line to write a name on.
+pub struct Form { pub text: str = "" }
+
+/// Who you are if you will not say.
+const NOBODY: str = "Patient Zero"
+
+pub fn Form.answer(f: Form) -> str {
+    let name = bl00dtype.store.clean_name(f.text)
+    if name.is_empty() { NOBODY.clone() } else { name }
+}
+
+pub fn Form.handle(mut f: Form, event: batatui.Event) -> Step {
+    let key = if event is .Key(k) { k.clone() } else { return .Stay }
+    match key {
+        "\x03" => return .Leave
+        "\r" | "\n" | "\x1b" => return .Next
+        "\x7f" | "\x08" => f.text = f.text[0..batatui.sub(f.text.len(), 1)].clone()
+        _ => if key.len() == 1 && key.byte(0) >= 32 && key.byte(0) < 127 && key != "=" && f.text.len() < bl00dtype.store.MAX_NAME { f.text.push(key) }
+    }
+    .Stay
+}
+
+/// Something to read. A line can start with a mark: `# ` for a heading, with anything after a tab on the
+/// right; `+ ` and `- ` for good and bad news; two spaces to indent all of it.
 pub struct Page {
     pub title: str
     pub lines: Vec<str>

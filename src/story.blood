@@ -41,10 +41,13 @@ pub fn so_far(fights: [bl00dtype.boss.Fight]) -> Vec<str> {
     for i in 0..bosses.len() {
         let b = bosses[i].clone()
         if !fights.any({ f => f.slug == b.slug }) { continue }
-        out.push("${i + 1}. ${b.name}")
-        tell(mut out, "${b.story} ${if bl00dtype.boss.wins(fights, b.slug) > 0 { "You won." } else { "They are still there." }}")
+        out.push("# ${i + 1}  ${b.name}\t${b.bpm} BPM")
+        out.push("  ${b.story}")
+        let best: u64 = 0
+        for f in fights { if f.is_win && f.slug == b.slug { best = std.num.max(best, f.mine) } }
+        tell(mut out, if best > 0 { "+ You won, at $best BPM." } else { "- Still there. Still waiting." })
     }
-    if bl00dtype.boss.wins(fights, LAST) > 0 { for part in EPILOGUE { tell(mut out, part) } } else { out.push("To be continued.") }
+    if bl00dtype.boss.wins(fights, LAST) > 0 { for part in EPILOGUE { tell(mut out, part) } } else { out.push("# To be continued") }
     out
 }
 

@@ -18,6 +18,8 @@ pub struct Screen {
     pub spent_ns: u64 = 0
     pub race: Option<bl00dtype.rival.Race> = .None
     pub field: Option<bl00dtype.rival.Field> = .None
+    /// What the patient goes by, if they have said.
+    pub name: str = ""
     /// In a bed race: how far down each lane is drawn, yours first. They slide when somebody overtakes.
     pub lanes: Vec<f64> = []
     /// Which typing lesson this is.
@@ -96,6 +98,8 @@ pub enum Step {
     Restart
     Copy
     Options
+    /// Turn something down.
+    Less
     /// Back to where you came from, usually the menu.
     Back
 }
@@ -320,6 +324,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         monitor: bl00dtype.monitor.Monitor.new(std.sys.Clock.now())
     }
     defer { view.jukebox.stop() }
+    view.jukebox.set_volume(options.settings.volume, 0)
     view.jukebox.is_on = !options.is_calm && (options.settings.music ?? false)
     if options.settings.effects is .None && !options.is_calm {
         let question = effects_question()
@@ -351,6 +356,13 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     let met: Vec<str> = []
     let next = move first
     let is_again = false
+    if next is .None && clinic.name.is_empty() {
+        let form = Form {}
+        if show_form(fd, mut view, mut form)? == .Leave { return copied }
+        clinic.name = form.answer()
+        options.settings.name = clinic.name.clone()
+        if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
+    }
     if next is .None && !options.settings.knows_story {
         let opening = Page { title: "HOW IT BEGAN", lines: bl00dtype.story.told(bl00dtype.story.PROLOGUE) }
         if show_page(fd, mut view, opening)? == .Leave { return copied }
@@ -384,7 +396,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             }
         }
         is_again = false
-        let card = match see(fd, mut view, visit, clinic.badge(), if visit.lesson is .Some(_) { .Steady } else { clinic.orders.hands })? {
+        let card = match see(fd, mut view, visit, clinic.name, clinic.badge(), if visit.lesson is .Some(_) { .Steady } else { clinic.orders.hands })? {
             .Done(c) => c.clone()
             .Quit => return copied
             .Left => continue
@@ -439,6 +451,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             match show_card(fd, mut view, mut card)? {
                 .Copy => {
                     let report = bl00dtype.line.report(card.reading)
+                    if !clinic.name.is_empty() { report.push("Patient: ${clinic.name}\n") }
                     if card.blood is .Some(blood) { report.push("Blood type ${blood.kind.short()}, ${blood.kind.name()}. ${blood.kind.note()}\n") }
                     std.sys.Stdio.write_out(copy(report))?
                     if !copied.contains(report) { copied.push(move report) }
@@ -557,13 +570,14 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             .Story => step = stay_home(show_page(fd, mut v, Page { title: "THE STORY SO FAR", lines: bl00dtype.story.so_far(clinic.fights), keys: "Esc back" })?)
             .Record => {
                 let plain = bl00dtype.draw.Kit { palette: v.kit.palette.clone(), depth: .None, glyphs: v.kit.glyphs.clone(), is_calm: true }
-                let text = bl00dtype.record.profile(clinic.profile, clinic.races, clinic.fights, clinic.history.len(), plain)
+                let text = bl00dtype.record.profile(clinic.name, clinic.profile, clinic.races, clinic.fights, clinic.history.len(), plain)
                 text.push(bl00dtype.record.league(clinic.finishes, plain))
                 text.push(bl00dtype.record.bloodwork(clinic.bloodwork, plain))
-                let lines = [line.clone() for line in text.trim().split("\n")]
+                // Its headings are the lines in capitals.
+                let lines = [if line.trim().len() > 3 && !line.contains("XP") && std.text.ascii_upper_str(line) == line && std.text.ascii_lower_str(line) != line { "# ${line.trim()}" } else { line.clone() } for line in text.trim().split("\n")]
                 step = stay_home(show_page(fd, mut v, Page { title: "FILE", lines, keys: "Esc back" })?)
             }
-            .Settings => step = show_settings(fd, mut v, clinic.profile.rank, mut options)?
+            .Settings => step = show_settings(fd, mut v, mut clinic, mut options)?
             .Options => step = show_menu(fd, mut v, mut clinic, mut options)?
             .Out => return .None
         }
@@ -608,29 +622,40 @@ priv fn show_preview(fd: std.os.Fd, mut v: View) -> Step
 }
 
 /// The settings. Each change shows at once and is remembered.
-priv fn show_settings(fd: std.os.Fd, mut v: View, rank: u64, mut options: Options) -> Step
+priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let row: u64 = 0
     loop {
-        let l = settings(options.settings, v.kit.is_calm, v.can_scale, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, row)
+        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, row)
         let step = show_list(fd, mut v, mut l)?
-        if step != .Next { return step }
+        if step != .Next && step != .Less { return step }
         row = l.row
         match row {
             0 => {
+                let form = Form { text: clinic.name.clone() }
+                if show_form(fd, mut v, mut form)? == .Leave { return .Leave }
+                clinic.name = form.answer()
+                options.settings.name = clinic.name.clone()
+            }
+            1 => {
                 v.kit.is_calm = !v.kit.is_calm
                 options.settings.effects = .Some(!v.kit.is_calm)
             }
-            1 => {
+            2 => {
                 if !v.jukebox.can_play() { continue }
                 v.jukebox.is_on = !v.jukebox.is_on
                 options.settings.music = .Some(v.jukebox.is_on)
             }
-            2 => {
-                options.settings.theme = after(themes(rank), options.settings.theme)
+            3 => {
+                if !v.jukebox.can_play() { continue }
+                options.settings.volume = if step == .Less { batatui.sub(options.settings.volume, 10) } else { batatui.min(options.settings.volume + 10, 100) }
+                v.jukebox.set_volume(options.settings.volume, std.sys.Clock.now())
+            }
+            4 => {
+                options.settings.theme = after(themes(clinic.profile.rank), options.settings.theme)
                 v.kit.palette = (bl00dtype.theme.Look.from_name(options.settings.theme) ?? .Auto).palette(v.ground)
             }
-            3 => {
+            5 => {
                 options.settings.glyphs = after(["auto", "nerd", "unicode", "ascii"], options.settings.glyphs)
                 v.kit.glyphs = (bl00dtype.theme.GlyphSet.from_name(options.settings.glyphs) ?? options.guessed).glyphs()
             }
@@ -648,6 +673,22 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, rank: u64, mut options: Option
 priv fn stay_home(step: Step) -> Step { if step == .Next { .Back } else { step } }
 
 /// A list, until a line is chosen.
+/// The admission form, until it is signed.
+priv fn show_form(fd: std.os.Fd, mut v: View, mut form: Form) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let now = std.sys.Clock.now()
+        v.rest(now)
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.form(mut f, form, v.monitor, v.kit, now)
+        v.present(move f, v.kit.rim(v.monitor, now))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            let step = form.handle(event)
+            if step != .Stay { return step }
+        }
+    }
+}
+
 priv fn show_list(fd: std.os.Fd, mut v: View, mut list: List) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     // The splash has already bled for a second.
@@ -740,11 +781,11 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
 priv enum Ending { Done(Card), Left, Quit, Again, Same }
 
 /// One passage, typed on the live screen.
-priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str, hands: bl00dtype.orders.Hands) -> Ending
+priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str, rank: str, hands: bl00dtype.orders.Hands) -> Ending
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
-    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), field: visit.field.clone(), rank: rank.clone(), lesson: visit.lesson }
+    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), field: visit.field.clone(), name: name.clone(), rank: rank.clone(), lesson: visit.lesson }
     screen.run.limit_ns = visit.limit_ns
     screen.run.hands = hands
     v.track = if visit.outcome is .None && visit.race is .Some(race) { if race.rival is .None { bl00dtype.music.Track.boss(race.who.slug) } else { .Rush } } else { .Rush }

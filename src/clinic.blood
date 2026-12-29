@@ -2,6 +2,8 @@
 namespace bl00dtype.clinic
 
 pub struct Clinic {
+    /// What the patient goes by. Empty until they have said.
+    pub name: str = ""
     pub packs: Vec<bl00dtype.packs.Pack>
     pub orders: bl00dtype.orders.Orders = bl00dtype.orders.Orders {}
     /// What the user asked for. Either one beats escalating treatment.

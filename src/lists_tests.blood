@@ -98,3 +98,15 @@ test "the loudspeaker always fits a normal window, and takes turns" {
         assert l.tannoy == bl00dtype.tannoy.LINES[i] && plain_list(l, kit(.Unicode, .Full, false), 80, 24).contains(l.tannoy)
     }
 }
+test "chapters stand out: headings in capitals, news on its own line" {
+    let fights = [bl00dtype.boss.Fight { time: 1, case_number: 1, slug: "nick", mine: 63, spo2: 95, is_win: true, is_plain: false }, bl00dtype.boss.Fight { time: 2, case_number: 2, slug: "scab", mine: 50, spo2: 95, is_win: false, is_plain: false }]
+    let p = bl00dtype.ui.Page { title: "T", lines: bl00dtype.story.so_far(fights) }
+    let (m, now) = monitor_at(48)
+    for (w, h) in [(80u64, 60u64), (MIN_COLS, 60)] {
+        let f = frame(w, h)
+        let _ = page(mut f, p, m, kit(.Unicode, .Full, false), now)
+        let shown = f.buffer.plain()
+        for part in ["1  SNICK ──", "── 50 BPM", "You won, at 63 BPM.", "2  SCABBARD ──", "Still there.", "TO BE CONTINUED ──"] { assert shown.contains(part) }
+        assert !shown.contains("# ") && !shown.contains("+ You")
+    }
+}

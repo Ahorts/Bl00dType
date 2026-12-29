@@ -117,7 +117,7 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     for y in 0..notes.len() { let _ = f.buffer.write(inside.row(y), notes[y].content, notes[y].style) }
 
     let shake: u64 = if !k.is_calm && m.is_trembling(now_ns) { 1 } else { 0 }
-    let room = passage_room(area, shake)
+    let room = passage_room(area, shake, s)
     let wanted: Option<u8> = if s.run.typed.len() < s.run.passage.text.len() { .Some(s.run.passage.text.byte(s.run.typed.len())) } else { .None }
     if s.lesson is .Some(n) {
         if has_keyboard(area, k) {
@@ -125,8 +125,8 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
             draw_keyboard(mut f, k, batatui.rect((area.w - KEYBOARD_COLS) / 2, room.bottom() + 1, KEYBOARD_COLS, KEYBOARD_ROWS), n, wanted, accent, k.ink(k.palette.text, heat), quiet)
         }
     }
-    if k.size == 1 && s.field is .None { draw_passage(mut f, k, room, s, heat, back) }
-    if s.field is .Some(field) { draw_corridor(mut f, k, inside, s, field, bpm, accent, label, quiet, heat, back) }
+    if letter_size(k, room) == 1 { draw_passage(mut f, k, room, s, heat, back) }
+    if s.field is .Some(field) { draw_corridor(mut f, k, inside, s, field, bpm, accent, label, quiet, heat) }
     else if s.race is .Some(race) { draw_race(mut f, k, inside, s, race, bpm, accent, label, quiet, heat) } else { draw_drip(mut f, k, inside.row(area.h - 9), s, accent, quiet) }
     draw_ecg(mut f, k, area, m, back, border)
 
@@ -276,7 +276,15 @@ priv fn draw_vitals(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, bpm: u64
     f.buffer.label(left.row(2), "SpO2 $spo2%", .Right, label)
 }
 
-priv fn passage_room(area: batatui.Rect, shake: u64) -> batatui.Rect { batatui.rect(area.x + 3 + shake, 5, area.w - 6, area.h - 14) }
+/// Where the passage goes: the middle, or in a bed race whatever the lanes leave.
+priv fn passage_room(area: batatui.Rect, shake: u64, s: bl00dtype.ui.Screen) -> batatui.Rect {
+    if s.field is .None { return batatui.rect(area.x + 3 + shake, 5, area.w - 6, area.h - 14) }
+    let top = batatui.min(11, area.h - 8)
+    batatui.rect(area.x + 3 + shake, top, area.w - 6, area.h - 7 - top)
+}
+
+/// How big the letters can be there.
+priv fn letter_size(k: Kit, room: batatui.Rect) -> u64 { std.num.clamp(room.h, 1, k.size) }
 
 /// Which part of the passage shows, and where.
 priv struct Page { at: batatui.Rect, lines: Vec<(u64, u64)> }
@@ -343,21 +351,23 @@ priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, s: bl00dt
 /// The passage in big letters, as codes to send after the frame, and a name for where they are.
 /// Both empty when there are none: at size 1, or while a box covers the passage.
 pub fn big_letters(area: batatui.Rect, s: bl00dtype.ui.Screen, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) -> (str, str) {
-    if k.size == 1 || s.field is .Some(_) || s.is_leaving || s.run.is_flat || s.run.is_lost || area.w < MIN_COLS || area.h < MIN_ROWS { return ("", "") }
-    let page = page_of(s.run, passage_room(area, 0), k.size)
+    if s.is_leaving || s.run.is_flat || s.run.is_lost || area.w < MIN_COLS || area.h < MIN_ROWS { return ("", "") }
+    let size = letter_size(k, passage_room(area, 0, s))
+    if size == 1 { return ("", "") }
+    let page = page_of(s.run, passage_room(area, 0, s), size)
     if page.lines.is_empty() { return ("", "") }
     let inks = k.inks(s, m.heat, k.background(m, now_ns))
     let out = ""
     for y in 0..page.lines.len() {
         let (from, to) = page.lines[y]
-        out.push("\x1b[${page.at.y + y * k.size + 1};${page.at.x + 1}H")
+        out.push("\x1b[${page.at.y + y * size + 1};${page.at.x + 1}H")
         let start = from
         while start < to {
             // Letters that look the same go in one piece.
             let style = inks.of(s.run, start)
             let end = start + 1
             while end < to { if inks.of(s.run, end) != style { break }; end += 1 }
-            out.push("${style.ansi()}\x1b]66;s=${k.size};${s.run.passage.text[start..end]}\x07")
+            out.push("${style.ansi()}\x1b]66;s=${size};${s.run.passage.text[start..end]}\x07")
             start = end
         }
     }
@@ -437,7 +447,7 @@ priv fn draw_race(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dty
         if !s.run.log.is_empty() { f.buffer.label(line, "${(limit - s.spent_ns + 999999999) / 1000000000}s left", .Right, quiet) }
     }
     // They speak above the passage, if it leaves a row free, and watch from beside it if there is room.
-    if s.spent_ns < s.said_until_ns && page_of(s.run, passage_room(f.buffer.area, 0), k.size).at.y > inside.y + 4 {
+    if s.spent_ns < s.said_until_ns && page_of(s.run, passage_room(f.buffer.area, 0, s), k.size).at.y > inside.y + 4 {
         let _ = f.buffer.write(inside.row(4), quoted(s.said), k.ink(k.palette.text, heat))
     }
     if f.buffer.area.w >= TEXT_WIDTH + 2 * bl00dtype.cast.PIXELS + 8 && f.buffer.area.h >= ART_ROWS + 16 && k.size == 1 {
@@ -445,25 +455,23 @@ priv fn draw_race(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dty
     }
     // Against the clock, the lanes are as long as the rival will get.
     let total = race.lands_ns.len()
-    let lanes = [("YOU", s.run.correct(), bpm, label), (std.text.ascii_upper_str(race.who.short), theirs, bl00dtype.metrics.live_bpm(theirs, s.spent_ns), quiet)]
+    let lanes = [(you(s), s.run.correct(), bpm, label), (std.text.ascii_upper_str(race.who.short), theirs, bl00dtype.metrics.live_bpm(theirs, s.spent_ns), quiet)]
     for y in 0..2u64 {
         let row = inside.row(inside.h - 8 + y)
         let (who, done, speed, ink) = lanes[y]
-        let _ = f.buffer.write(row, who, ink)
+        let _ = f.buffer.write(batatui.rect(row.x, row.y, 13, 1), who, ink)
         f.buffer.label(row, "$speed BPM", .Right, ink)
         draw_bar(mut f, k, batatui.rect(row.x + 14, row.y, row.w - 14 - 9, 1), done, total, if y == 0 { accent } else { k.ink(k.palette.mistake, heat) }, quiet)
     }
 }
 
-/// A bed, a patient, and wheels that turn. Then the same in ASCII.
-const BED: [str; 3] = ["●▄▄▄▌", "o▔▔▔o", "°▔▔▔°"]
-const BED_ASCII: [str; 3] = ["@___|", "o---o", "O---O"]
+/// A patient in a bed, and the same in ASCII.
+const BED: str = "●▄▄▄▌"
+const BED_ASCII: str = "@___|"
 const BED_COLS: u64 = 5
-/// Letters between one turn of the wheels and the next.
-const WHEEL: u64 = 2
 
-/// Five lanes down the corridor to the lift, and the words on one line that slides past.
-priv fn draw_corridor(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dtype.ui.Screen, field: bl00dtype.rival.Field, bpm: u64, accent: batatui.Style, label: batatui.Style, quiet: batatui.Style, heat: f64, back: bl00dtype.heat.Rgb) {
+/// Five lanes down the corridor to the lift, above the passage.
+priv fn draw_corridor(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dtype.ui.Screen, field: bl00dtype.rival.Field, bpm: u64, accent: batatui.Style, label: batatui.Style, quiet: batatui.Style, heat: f64) {
     let mine = s.run.correct()
     let places = field.places(mine, s.spent_ns)
     let text = k.ink(k.palette.text, heat)
@@ -477,46 +485,41 @@ priv fn draw_corridor(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl0
     if s.run.limit_ns is .Some(limit) {
         if !s.run.log.is_empty() { f.buffer.label(line, "${(limit - s.spent_ns + 999999999) / 1000000000}s left", .Right, quiet) }
     }
-    // Beds take two rows a lane, and one where there is no room.
-    let words = inside.h - 7
-    let tall: u64 = if words > 4 + 5 * 2 { 2 } else { 1 }
-    let name_cols: u64 = if inside.w >= 70 { 21 } else { 6 }
+    let name_cols: u64 = if inside.w >= 70 { 21 } else { 9 }
     let track = batatui.rect(inside.x + 4 + name_cols, inside.y + 4, inside.w - 4 - name_cols - 14, 1)
-    // You last, so that nobody covers you while lanes cross.
-    for n in 0..places.len() {
-        let i = places.len() - 1 - n
-        let slot = if i < s.lanes.len() { s.lanes[i] } else { places[i].to_f64() }
-        let top = track.y + (slot * tall.to_f64() + 0.5).to_u64()
-        let bottom = top + tall - 1
-        let done = if i == 0 { mine } else { field.beds[i - 1].letters_at(s.spent_ns) }
+    for i in 0..places.len() {
+        // Lanes swap as they pass each other, so every one always has a row to itself.
+        let slot: u64 = 0
+        for j in 0..places.len() {
+            let (theirs, here) = (lane_at(s, places, j), lane_at(s, places, i))
+            if theirs < here || (theirs == here && j < i) { slot += 1 }
+        }
+        let y = track.y + slot
+        let done = batatui.min(if i == 0 { mine } else { field.beds[i - 1].letters_at(s.spent_ns) }, field.length)
         let speed = if i == 0 { bpm } else { bl00dtype.metrics.live_bpm(done, s.spent_ns) }
-        let name = if i == 0 { "YOU" } else { field.beds[i - 1].who.name.clone() }
+        let name = if i == 0 { you(s) } else { field.beds[i - 1].who.name.clone() }
         let ink = if i == 0 { label } else { text }
-        let blood = if i == 0 { accent } else { red }
-        let row = batatui.rect(inside.x, bottom, inside.w, 1)
-        f.buffer.clear(batatui.rect(inside.x, top, inside.w, tall))
-        f.buffer.paint(batatui.rect(inside.x, top, inside.w, tall), batatui.Style { bg: k.depth.ink(back) })
+        let row = batatui.rect(inside.x, y, inside.w, 1)
         let _ = f.buffer.write(row, bl00dtype.rival.ordinal(places[i] + 1), ink)
-        let _ = f.buffer.write(batatui.rect(row.x + 4, row.y, name_cols - 1, 1), name, ink)
-        f.buffer.label(row, "${batatui.min(done, field.length) * 100 / field.length}% ${batatui.repeat(" ", batatui.sub(3, "$speed".len()))}$speed BPM", .Right, ink)
+        let _ = f.buffer.write(batatui.rect(row.x + 4, y, name_cols - 1, 1), name, ink)
+        f.buffer.label(row, "${done * 100 / field.length}% ${batatui.repeat(" ", batatui.sub(3, "$speed".len()))}$speed BPM", .Right, ink)
         // The trail it leaves, fresh at the bed and old at the door.
-        let x = track.x + batatui.min(done, field.length) * (track.w - BED_COLS - 1) / field.length
+        let x = track.x + done * (track.w - BED_COLS - 1) / field.length
         for c in track.x..track.right() - 1 {
             let mark = if c >= x { k.glyphs.rule } else if x - c <= 4 { k.glyphs.full } else if x - c <= 10 { k.glyphs.half } else { k.glyphs.empty }
-            f.buffer.set(c, bottom, mark, if c >= x { quiet } else { blood })
+            f.buffer.set(c, y, mark, if c >= x { quiet } else if i == 0 { accent } else { red })
         }
-        for y in top..=bottom { f.buffer.set(track.right() - 1, y, if is_ascii { "]" } else { "▐" }, quiet) }
-        let art = if is_ascii { BED_ASCII } else { BED }
-        if tall == 2 { let _ = f.buffer.write(batatui.rect(x, top, BED_COLS, 1), art[0], ink) }
-        let _ = f.buffer.write(batatui.rect(x, bottom, BED_COLS, 1), art[1 + done / WHEEL % 2], ink)
-        if i > 0 && field.beds[i - 1].is_slipping(s.spent_ns) { f.buffer.set(batatui.sub(x, 1), top, "!", bold(k.ink(k.palette.warning, heat))) }
+        f.buffer.set(track.right() - 1, y, if is_ascii { "]" } else { "▐" }, quiet)
+        let _ = f.buffer.write(batatui.rect(x, y, BED_COLS, 1), if is_ascii { BED_ASCII } else { BED }, ink)
+        if i > 0 && field.beds[i - 1].is_slipping(s.spent_ns) { f.buffer.set(batatui.sub(x, 1), y, "!", bold(k.ink(k.palette.warning, heat))) }
     }
-    // The words come to the cursor, a third of the way along.
-    let at = s.run.typed.len()
-    let from = batatui.sub(at, inside.w / 3)
-    let inks = k.inks(s, heat, back)
-    for i in from..batatui.min(from + inside.w, s.run.passage.text.len()) { f.buffer.set(inside.x + i - from, inside.y + words, s.run.passage.text[i..i + 1].clone(), inks.of(s.run, i)) }
 }
+
+/// How far down lane `i` is at the moment.
+priv fn lane_at(s: bl00dtype.ui.Screen, places: [u64], i: u64) -> f64 { if i < s.lanes.len() { s.lanes[i] } else { places[i].to_f64() } }
+
+/// What to call the patient beside a rival's name.
+priv fn you(s: bl00dtype.ui.Screen) -> str { if s.name.is_empty() { "YOU" } else { std.text.ascii_upper_str(s.name) } }
 
 /// The ECG: four rows, newest on the right, fading with age like phosphor. Drawn in braille dots, two
 /// frames and four heights to a cell; in ASCII, a frame and four heights to a cell.

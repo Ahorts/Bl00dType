@@ -33,6 +33,10 @@ pub fn config_path() -> Option<str> needs { std.sys.Env } {
 /// What the program remembers. The look goes by name, and "auto" means guess.
 @derive(Eq, Show)
 pub struct Settings {
+    /// What the patient goes by. Empty means not asked yet.
+    pub name: str = ""
+    /// How loud the music is, 0 to 100.
+    pub volume: u64 = 60
     pub theme: str = "auto"
     pub glyphs: str = "auto"
     /// How many cells tall and wide the letters to type are.
@@ -52,6 +56,18 @@ pub struct Settings {
     pub extra: Vec<str> = []
 }
 
+pub const MAX_NAME: u64 = 16
+
+/// A name we can keep and show: plain letters, not too many, and nothing that would break the file.
+pub fn clean_name(name: str) -> str {
+    let out = ""
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c >= 32 && c < 127 && c != '=' && out.len() < MAX_NAME { out.push(name[i..i + 1]) }
+    }
+    out.trim().clone()
+}
+
 pub const MAX_SIZE: u64 = 3
 
 /// The number, if it is one from 1 to `max`.
@@ -68,6 +84,8 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
         let value = parts[1].trim().clone()
         // A value we cannot use leaves the default.
         match parts[0].trim() {
+            "name" => s.name = clean_name(value)
+            "volume" => s.volume = if value == "0" { 0 } else { within(value, 100) ?? s.volume }
             "theme" => s.theme = move value
             "glyphs" => s.glyphs = move value
             "size" => s.size = within(value, MAX_SIZE) ?? s.size
@@ -91,7 +109,7 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
 pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
     let o = s.orders
-    let look = "theme=${s.theme}\nglyphs=${s.glyphs}\nsize=${s.size}\n"
+    let look = "name=${s.name}\nvolume=${s.volume}\ntheme=${s.theme}\nglyphs=${s.glyphs}\nsize=${s.size}\n"
     let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\neffects=${if s.effects is .Some(wants) { if wants { "full" } else { "calm" } } else { "ask" }}\nmusic=${if s.music is .Some(wants) { if wants { "on" } else { "off" } } else { "ask" }}\nstory=${if s.knows_story { "read" } else { "new" }}\nguide=${if s.knows_guide { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
     std.sys.Fs.write_atomic(path, std.bytes.of_str("$look$typing${lines(s.extra)}"))?
 }

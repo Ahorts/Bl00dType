@@ -124,3 +124,8 @@ test "a profile from a later version loses nothing" {
         assert profile("/d")? == (bl00dtype.rank.Profile { xp: 5 }, false)
     }
 }
+
+test "names stay on one line of the settings" {
+    assert clean_name("  Ama\n=x\x1b ") == "Amax" && clean_name("") == ""
+    assert clean_name("abcdefghijklmnopqrstuvwxyz").len() == MAX_NAME
+}

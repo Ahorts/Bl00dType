@@ -101,13 +101,15 @@ priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: bat
 /// Text to read, wrapped to the window. Returns the furthest it can scroll.
 pub fn page(mut f: batatui.Frame, p: bl00dtype.ui.Page, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) -> u64 {
     let .Some(inks) = draw_ward(mut f, k, m, p.title, .Rain, batatui.sub(f.buffer.area.h, 1), now_ns) else { return 0 }
-    let (_, text, quiet) = inks
+    let (accent, text, quiet) = inks
     let area = f.buffer.area
     let width = batatui.min(area.w - 8, 72)
     let rows: Vec<str> = []
     for line in p.lines {
         // Lines that fit keep their own spacing.
-        if batatui.width(line) <= width { rows.push(line.clone()) } else { for row in bl00dtype.line.wrap(line, width).split("\n") { rows.push(row.clone()) } }
+        if batatui.width(line) <= width { rows.push(line.clone()) }
+        else if line.starts_with("  ") { for row in bl00dtype.line.wrap(line.trim(), width - 2).split("\n") { rows.push("  $row") } }
+        else { for row in bl00dtype.line.wrap(line, width).split("\n") { rows.push(row.clone()) } }
     }
     // A gap at the end is nothing to scroll for.
     while rows.len() > 0 && rows[rows.len() - 1].is_empty() { let _ = rows.pop() ?? "" }
@@ -115,9 +117,41 @@ pub fn page(mut f: batatui.Frame, p: bl00dtype.ui.Page, m: bl00dtype.monitor.Mon
     let most = batatui.sub(rows.len(), room)
     let top = batatui.min(p.top, most)
     let left = (area.w - width) / 2
-    for y in 0..batatui.min(room, rows.len()) { let _ = f.buffer.write(batatui.rect(left, 2 + y, width, 1), rows[top + y], text) }
+    for y in 0..batatui.min(room, rows.len()) {
+        let at = batatui.rect(left, 2 + y, width, 1)
+        let row = rows[top + y].clone()
+        if row.starts_with("# ") {
+            let (name, side) = heading(row)
+            let used = f.buffer.write(at, "${std.text.ascii_upper_str(name)} ", accent)
+            let end = if side.is_empty() { 0 } else { side.len() + 1 }
+            for x in used..batatui.sub(width, end) { f.buffer.set(left + x, at.y, k.glyphs.rule, quiet) }
+            if end > 0 { f.buffer.label(at, side, .Right, accent) }
+        } else if row.starts_with("+ ") { let _ = f.buffer.write(at, "  ${row[2..]}", bold(k.ink(k.palette.good, m.heat))) }
+        else if row.starts_with("- ") { let _ = f.buffer.write(at, "  ${row[2..]}", bold(k.ink(k.palette.mistake, m.heat))) }
+        else { let _ = f.buffer.write(at, row, text) }
+    }
     let foot = batatui.rect(left, area.h - 2, width, 1)
     let _ = f.buffer.write(foot, p.keys, quiet)
     if most > 0 { f.buffer.label(foot, if top < most { "Down for more" } else { "The end" }, .Right, quiet) }
     most
+}
+
+/// The two sides of a heading, `# left<tab>right`.
+priv fn heading(row: str) -> (str, str) {
+    let gap = row.find("\t") ?? row.len()
+    (row[2..gap].clone(), row[batatui.min(gap + 1, row.len())..].clone())
+}
+
+/// The admission form.
+pub fn form(mut f: batatui.Frame, form: bl00dtype.ui.Form, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) {
+    let .Some(inks) = draw_ward(mut f, k, m, "ADMISSION FORM", .Rain, batatui.sub(f.buffer.area.h, 1), now_ns) else { return }
+    let (accent, text, quiet) = inks
+    let inside = f.buffer.area.inner(3, 1)
+    let y: u64 = 1
+    for row in bl00dtype.line.wrap("Name, or whatever you answer to. It goes on your chart, your races and, if things go badly, the certificate.", batatui.min(inside.w, 72)).split("\n") { let _ = f.buffer.write(inside.row(y), row, text); y += 1 }
+    let line = inside.row(y + 1)
+    let used = f.buffer.write(line, "Name  ${form.text}", accent)
+    f.buffer.set(line.x + used, line.y, " ", accent.patch(batatui.mods(batatui.REVERSED)))
+    for x in 6..6 + bl00dtype.store.MAX_NAME { if x > used { f.buffer.set(line.x + x, line.y, "_", quiet) } }
+    let _ = f.buffer.write(inside.row(inside.h - 1), "Enter sign it", quiet)
 }

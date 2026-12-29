@@ -13,9 +13,10 @@ priv fn red(text: str, k: bl00dtype.draw.Kit) -> str {
 priv fn field(name: str, value: str) -> str { "  $name${batatui.repeat(" ", batatui.sub(18, name.len()))}$value\n" }
 
 /// The patient's medical record.
-pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], fights: [bl00dtype.boss.Fight], readings: u64, k: bl00dtype.draw.Kit) -> str {
+pub fn profile(name: str, p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], fights: [bl00dtype.boss.Fight], readings: u64, k: bl00dtype.draw.Kit) -> str {
     let clot_wins = bl00dtype.rival.wins(races, .Clot)
     let out = "\n${red("MEDICAL RECORD", k)}\n\n"
+    if !name.is_empty() { out.push(field("Patient", name)) }
     out.push(field("Rank", p.title()))
     let (done, total) = p.progress()
     let width = 30u64
