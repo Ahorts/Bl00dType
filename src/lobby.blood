@@ -5,6 +5,9 @@ namespace bl00dtype.draw
 const LOBBY_COLS: u64 = 110
 const LOBBY_ROWS: u64 = 34
 
+/// Rows kept clear around the entries, half of them above the heartbeat.
+const SPACE: u64 = 6
+
 /// How big everything is, and where the entries start.
 priv struct Lobby {
     /// Cells per block of the title, and per letter of the entries.
@@ -21,14 +24,14 @@ priv fn lobby_of(area: batatui.Rect, l: bl00dtype.ui.List) -> Option<Lobby> {
     let n = l.items.len()
     let floor = area.h - 7
     let scale: u64 = 1
-    // Up to three times, as long as every entry still gets a row.
-    while scale < 3 && area.w >= art[0].len() * (scale + 1) + 12 && floor >= title_rows(scale + 1) + n { scale += 1 }
-    let room = floor - title_rows(scale)
+    // Never more than half as wide as the window, or it drowns the rest.
+    while scale < 3 && area.w >= art[0].len() * (scale + 1) * 2 && floor >= title_rows(scale + 1) + n * 2 + SPACE { scale += 1 }
+    let room = floor - title_rows(scale) - SPACE
     let letters: u64 = 0
     for item in l.items { letters = std.num.max(letters, item.label.len() + 4) }
     let size = if l.can_scale { std.num.clamp(std.num.min(room / n, area.w / 2 / letters), 1, 3) } else { 1 }
     let step = std.num.clamp(room / n, size, size + 1)
-    .Some(Lobby { scale, size, x: 6, y: floor - n * step, step, letters })
+    .Some(Lobby { scale, size, x: 6, y: floor - SPACE / 2 - n * step, step, letters })
 }
 
 /// The title with its drips, and the space around it.
