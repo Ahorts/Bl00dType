@@ -1,0 +1,79 @@
+/// One typing run and the patient's record. No terminal code.
+namespace bl00dtype.session
+
+/// Correct characters and mistakes in what was typed.
+@derive(Copy, Eq, Show)
+pub struct Tally { pub correct: u64, pub mistakes: u64 }
+
+/// Scores a whole typed line against its passage. The two are lined up with as few edits as
+/// possible, so one missed letter is one mistake and not a wrong rest of the line.
+pub fn score_line(expected: str, typed: str) -> Tally {
+    // above[j]: the best tally for the passage so far against the first j typed characters.
+    let above = [Tally { correct: 0, mistakes: j } for j in 0..=typed.len()]
+    for i in 0..expected.len() {
+        let row: Vec<Tally> = [Tally { correct: 0, mistakes: i + 1 }]
+        for j in 0..typed.len() {
+            let pair = if expected.byte(i) == typed.byte(j) {
+                Tally { correct: above[j].correct + 1, mistakes: above[j].mistakes }
+            } else { above[j].add_mistake() }
+            row.push(better(pair, better(above[j + 1].add_mistake(), row[j].add_mistake())))
+        }
+        above = move row
+    }
+    above[typed.len()]
+}
+
+priv fn Tally.add_mistake(t: Tally) -> Tally { Tally { correct: t.correct, mistakes: t.mistakes + 1 } }
+
+priv fn better(a: Tally, b: Tally) -> Tally {
+    if a.mistakes < b.mistakes || (a.mistakes == b.mistakes && a.correct >= b.correct) { a } else { b }
+}
+
+/// A finished run, as kept in the history file.
+@derive(Eq, Show)
+pub struct Reading {
+    pub case_number: u64
+    /// Seconds since 1970, UTC.
+    pub time: i64
+    pub passage: str
+    pub difficulty: u64
+    pub bpm: u64
+    pub spo2: u64
+    pub mistakes: u64
+}
+
+pub fn Reading.to_row(r: Reading) -> str {
+    "${r.case_number}\t${r.time}\t${r.passage}\t${r.difficulty}\t${r.bpm}\t${r.spo2}\t${r.mistakes}"
+}
+
+/// Reads one history row, or none if it is damaged.
+pub fn Reading.from_row(row: str) -> Option<Reading> {
+    let cells = row.split("\t")
+    if cells.len() != 7 { return .None }
+    let reading = try {
+        Reading {
+            case_number: std.num.parse_u64(cells[0])?
+            time: std.num.parse_i64(cells[1])?
+            passage: cells[2].clone()
+            difficulty: std.num.parse_u64(cells[3])?
+            bpm: std.num.parse_u64(cells[4])?
+            spo2: std.num.parse_u64(cells[5])?
+            mistakes: std.num.parse_u64(cells[6])?
+        }
+    } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    .Some(reading)
+}
+
+pub fn next_case(history: [Reading]) -> u64 {
+    let last: u64 = 0
+    for r in history { last = std.num.max(last, r.case_number) }
+    last + 1
+}
+
+/// After two Stage 2 or crisis readings in a row: the next difficulty up, or none.
+pub fn escalation(history: [Reading]) -> Option<u64> {
+    let n = history.len()
+    if n < 2 { return .None }
+    if !bl00dtype.verdict.is_severe(history[n - 1].bpm) || !bl00dtype.verdict.is_severe(history[n - 2].bpm) { return .None }
+    .Some(std.num.min(history[n - 1].difficulty + 1, 3))
+}

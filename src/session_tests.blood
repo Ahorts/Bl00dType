@@ -1,0 +1,43 @@
+namespace bl00dtype.session
+
+priv fn reading(bpm: u64, difficulty: u64) -> Reading {
+    Reading { case_number: 7, time: 1700000000, passage: "triage/1", difficulty, bpm, spo2: 97, mistakes: 3 }
+}
+
+test "a perfect line has no mistakes" {
+    assert score_line("Nurse!", "Nurse!") == Tally { correct: 6, mistakes: 0 }
+}
+test "one slip is one mistake, wherever it is" {
+    assert score_line("check the pulse", "chck the pulse") == Tally { correct: 14, mistakes: 1 }
+    assert score_line("check the pulse", "cheeck the pulse") == Tally { correct: 15, mistakes: 1 }
+    assert score_line("check the pulse", "chexk the pulse") == Tally { correct: 14, mistakes: 1 }
+}
+test "missing and extra text are mistakes" {
+    assert score_line("abc", "") == Tally { correct: 0, mistakes: 3 }
+    assert score_line("", "abc") == Tally { correct: 0, mistakes: 3 }
+    assert score_line("abcdef", "abc") == Tally { correct: 3, mistakes: 3 }
+}
+test "history rows survive a round trip" {
+    let r = reading(88, 2)
+    assert Reading.from_row(r.to_row()) == Option.Some(r)
+}
+test "damaged history rows are skipped" {
+    assert Reading.from_row("") is .None
+    assert Reading.from_row("1\t2\t3") is .None
+    assert Reading.from_row("x\t1700000000\ttriage/1\t1\t60\t99\t1") is .None
+    assert Reading.from_row("1\t1700000000\ttriage/1\t1\t-60\t99\t1") is .None
+    assert Reading.from_row("1\t1700000000\ttriage/1\t1\t99999999999999999999\t99\t1") is .None
+}
+test "case numbers carry on from the highest" {
+    assert next_case([]) == 1
+    assert next_case([reading(50, 1)]) == 8
+}
+test "two severe readings in a row escalate one step, up to 3" {
+    assert escalation([]) is .None
+    assert escalation([reading(150, 1)]) is .None
+    assert escalation([reading(150, 1), reading(109, 1)]) is .None
+    assert escalation([reading(109, 1), reading(150, 1)]) is .None
+    assert escalation([reading(110, 1), reading(140, 1)]) is .Some(2)
+    assert escalation([reading(150, 1), reading(150, 2)]) is .Some(3)
+    assert escalation([reading(150, 3), reading(150, 3)]) is .Some(3)
+}
