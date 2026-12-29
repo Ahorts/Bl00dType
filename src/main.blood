@@ -122,7 +122,7 @@ priv fn admit(args: Args) -> u8
         let .Some(visit) = clinic.admit() else { return complain(NO_PASSAGE) }
         if bl00dtype.line.run(visit.passage, visit.case_number, visit.escalated)? is .Some(reading) {
             std.sys.Stdio.write_out(bl00dtype.line.checkup(reading, visit.passage))?
-            clinic.file(reading)?
+            clinic.file(reading, visit)?
         } else {
             std.sys.Stdio.write_out("\nNo reading taken.\n")?
         }

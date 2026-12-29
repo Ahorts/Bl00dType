@@ -72,7 +72,7 @@ test "settings are saved, and default to auto" {
         std.sys.write_text(path, "nonsense\ntheme = dark \nother=1\n")?
         assert load_settings(path)? == Settings { theme: "dark" }
         let all = Settings {
-            theme: "dark", glyphs: "nerd", size: 2
+            theme: "dark", glyphs: "nerd", size: 2, rival: .Some(.Embolus)
             orders: bl00dtype.orders.Orders { kind: .Time, words: 50, seconds: 120, punctuation: true, numbers: true }
         }
         save_settings(path, all)?

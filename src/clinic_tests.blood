@@ -15,7 +15,7 @@ test "runs in one sitting count up, skip recent passages and are saved" {
             let .Some(v) = c.admit() else { fail std.NotFound {} }
             assert v.case_number == n
             assert !seen.contains(v.passage.id)
-            c.file(reading_of(v, 50))?
+            c.file(reading_of(v, 50), v)?
             seen.push(v.passage.id.clone())
         }
         assert c.recent.len() == 5
@@ -27,7 +27,7 @@ test "a retry is the same passage as a new case" {
     provide { std.sys.MemFs } {
         let c = open_clinic(.None)?
         let .Some(v) = c.admit() else { fail std.NotFound {} }
-        c.file(reading_of(v, 50))?
+        c.file(reading_of(v, 50), v)?
         let again = c.readmit(v.passage)
         assert again.passage.id == v.passage.id
         assert again.case_number == 2
@@ -55,8 +55,8 @@ test "random words are kept on record but not skipped later, and a retry keeps t
         c.orders = bl00dtype.orders.Orders { kind: .Time, seconds: 15 }
         let .Some(v) = c.admit() else { fail std.NotFound {} }
         assert v.limit_ns == Option.Some(15000000000)
-        c.file(reading_of(v, 150))?
-        c.file(reading_of(v, 150))?
+        c.file(reading_of(v, 150), v)?
+        c.file(reading_of(v, 150), v)?
         assert c.recent == ["triage/1"]
         assert bl00dtype.store.history("/data")?[0].passage == "time/15"
         assert c.readmit(v.passage).passage.text == v.passage.text
@@ -64,5 +64,42 @@ test "random words are kept on record but not skipped later, and a retry keeps t
         let .Some(next) = c.admit() else { fail std.NotFound {} }
         assert !next.escalated
         assert next.passage.text != v.passage.text
+    }
+}
+
+test "each race aims at your speed, learns from the result and can be run again" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.Some("/data"))?
+        assert bl00dtype.store.last_race("/data")? is .None
+        c.rival = .Some(.Ivy)
+        c.slug = .Some("triage")
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        let .Some(first) = v.race else { fail std.NotFound {} }
+        // 35 BPM and 5% on top.
+        assert first.target_bpm == 37 && first.rival == .Ivy
+        c.file(reading_of(v, 100), v)?
+        assert bl00dtype.store.races("/data")? == c.races
+        assert c.races.len() == 1 && c.races[0].is_win()
+        let .Some(next) = c.admit() else { fail std.NotFound {} }
+        assert (next.race ?? { fail std.NotFound {} }).target_bpm == 107
+
+        let .Some(saved) = bl00dtype.store.last_race("/data")? else { fail std.NotFound {} }
+        let again = c.replay(saved)
+        assert again.passage.text == v.passage.text && again.case_number == 2
+        let .Some(race) = again.race else { fail std.NotFound {} }
+        assert race.lands_ns == first.lands_ns && race.is_replay
+        // Practice changes nothing, and can itself be replayed.
+        c.file(reading_of(again, 10), again)?
+        assert bl00dtype.rival.margin(c.races, .Ivy) == 7
+        assert bl00dtype.store.last_race("/data")? == Option.Some(saved.clone())
+    }
+}
+test "a damaged last race is no race" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/data")?
+        for text in ["", "clot\n1\n50\n0\n0\nx/1\nX\n1\n\n", "clot\n1\n0\n0\n0\nx/1\nX\n1\nabc\n", "nobody\n1\n50\n0\n0\nx/1\nX\n1\nabc\n", "clot\n1\n50\n0\n0\nx/1\nX\n1\na\u{e9}c\n"] {
+            std.sys.write_text("/data/last-race", text)?
+            assert bl00dtype.store.last_race("/data")? is .None
+        }
     }
 }

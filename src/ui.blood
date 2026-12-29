@@ -213,7 +213,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
                 continue
             }
         }
-        clinic.file(card.reading)?
+        clinic.file(card.reading, visit)?
         loop {
             match show_card(fd, mut view, mut card)? {
                 .Copy => {
