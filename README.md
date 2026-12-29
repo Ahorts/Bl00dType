@@ -82,6 +82,9 @@ they ease off. The line under the passage is where they are.
 | Embolthazar (`embolus`) | Fast, until he gets stuck. Three times. |
 | Intravina (`ivy`) | Starts slow. Does not stay slow. |
 
+There is a band, too: three arcade tunes, played with whatever your computer already has (`pw-play`,
+`paplay`, `aplay`, `afplay`, `ffplay`, `mpv` or Windows itself). It asks before it starts.
+
 Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to Omnegative (200 BPM),
 each with a trick and a weak spot. They see you strictly in order. Beat one, get within 10 BPM of the
 next, and that one comes looking for you. `bl00dtype --bosses` lists who is waiting.
@@ -140,7 +143,8 @@ Assisted with Claude.
 
 The portraits are original pixel art. They lean on anime faces and old monster films: Nosferatype is
 a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
-Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*.
+Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*. The boss tune opens with J. S. Bach's Toccata
+in D minor; the rest of the music is the program's own.
 
 This is a joke and not medical advice. If you are worried about your heart, see someone who is not a
 typing test.
