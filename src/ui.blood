@@ -164,6 +164,7 @@ pub fn Mood.caption(m: Mood) -> str {
 /// A comment on your results, and who made it.
 pub struct Said {
     pub who: str
+    pub slug: str = ""
     /// Their portrait, if they have one.
     pub art: Vec<str> = []
     pub words: str
@@ -292,6 +293,8 @@ pub struct Options {
     pub is_calm: bool
     /// Plays the music, if anything here can.
     pub jukebox: bl00dtype.jukebox.Jukebox
+    /// What the terminal calls itself.
+    pub terminal: str
     /// The symbols "auto" stands for here.
     pub guessed: bl00dtype.theme.GlyphSet
     /// What was remembered, and the file to remember changes in.
@@ -309,6 +312,9 @@ priv struct View {
     /// Whether the margin around the cells follows the heat too.
     tints_margin: bool
     can_scale: bool
+    /// The terminal can show real pictures, and which it has: number, columns, rows.
+    can_show: bool
+    sent: Vec<(u64, u64, u64)> = []
     term: batatui.Terminal
     monitor: bl00dtype.monitor.Monitor
     /// Where the big letters on the screen are, so they can be wiped when they move.
@@ -326,7 +332,8 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     // Second screen, bracketed paste on, cursor hidden; then all of it back again.
     defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l") ?? () }
     std.sys.Stdio.write_out("\x1b[?1049h\x1b[?2004h\x1b[?25l")?
-    let Answers { ground, can_scale, wants_out } = ask_terminal()?
+    let Answers { ground, can_scale, can_show, wants_out } = ask_terminal(options.terminal)?
+    can_show = can_show && options.depth == .Full
     if wants_out { return copied }
     // A terminal that told us its background gets the same one back.
     defer { if ground is .Some(g) { std.sys.Stdio.write_out(set_background(g.back)) ?? () } }
@@ -338,8 +345,10 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             // Nothing flashes until someone has said it may.
             is_calm: options.is_calm || !(options.settings.effects ?? false)
             size: if can_scale { options.settings.size } else { 1 }
+            has_pictures: can_show && options.settings.pictures
         }
         can_scale
+        can_show
         ground
         jukebox: options.jukebox.clone()
         tints_margin: ground.is_some() && options.depth == .Full
@@ -347,6 +356,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         monitor: bl00dtype.monitor.Monitor.new(std.sys.Clock.now())
     }
     defer { view.jukebox.stop() }
+    defer { std.sys.Stdio.write_out(view.unsend()) ?? () }
     view.jukebox.set_volume(options.settings.volume, 0)
     view.jukebox.is_on = !options.is_calm && (options.settings.music ?? false)
     if options.settings.effects is .None && !options.is_calm {
@@ -467,11 +477,11 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             if show_promotion(fd, mut view, clinic.profile, before)? == .Leave { return copied }
         }
         let challenger = clinic.challenger(card.reading, visit)
-        if challenger is .Some(boss) { if card.said is .None { card.said = .Some(Said { who: boss.name.clone(), art: boss.portrait.clone(), words: boss.starts[boss.starts.len() - 1].clone(), mood: .Waiting }) } }
+        if challenger is .Some(boss) { if card.said is .None { card.said = .Some(Said { who: boss.name.clone(), slug: boss.slug.clone(), art: boss.portrait.clone(), words: boss.starts[boss.starts.len() - 1].clone(), mood: .Waiting }) } }
         if visit.race is .None && card.said is .None {
             if bl00dtype.boss.heckle(bl00dtype.cast.bosses(), clinic.fights, card.reading.bpm, card.reading.case_number) is .Some(said) {
                 let is_dead = bl00dtype.boss.wins(clinic.fights, said.0.slug) > 0
-                card.said = .Some(Said { who: said.0.short.clone(), art: said.0.portrait.clone(), words: said.1.clone(), mood: if is_dead { .Dead } else { .Rude } })
+                card.said = .Some(Said { who: said.0.short.clone(), slug: said.0.slug.clone(), art: said.0.portrait.clone(), words: said.1.clone(), mood: if is_dead { .Dead } else { .Rude } })
             }
         }
         loop {
@@ -666,7 +676,7 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let row: u64 = 0
     loop {
-        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, row)
+        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, if !v.can_show { "needs kitty or Ghostty" } else if v.kit.has_pictures { "on" } else { "off" }, row)
         let step = show_list(fd, mut v, mut l)?
         if step != .Next && step != .Less { return step }
         row = l.row
@@ -679,6 +689,8 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
             }
             1 => {
                 v.kit.is_calm = !v.kit.is_calm
+                // Pictures move only when the rest does.
+                std.sys.Stdio.write_out(v.unsend())?
                 options.settings.effects = .Some(!v.kit.is_calm)
             }
             2 => {
@@ -698,6 +710,11 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
             5 => {
                 options.settings.glyphs = after(["auto", "nerd", "unicode", "ascii"], options.settings.glyphs)
                 v.kit.glyphs = (bl00dtype.theme.GlyphSet.from_name(options.settings.glyphs) ?? options.guessed).glyphs()
+            }
+            7 => {
+                if !v.can_show { continue }
+                v.kit.has_pictures = !v.kit.has_pictures
+                options.settings.pictures = v.kit.has_pictures
             }
             _ => {
                 if !v.can_scale { continue }
@@ -871,7 +888,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
                         is_win = o.is_win
                         outcome = .Some(o)
                     }
-                    said = .Some(Said { who: them.who.short.clone(), art: them.who.portrait.clone(), words: if is_win { them.who.loses.clone() } else { them.who.wins.clone() }, mood: .Rival })
+                    said = .Some(Said { who: them.who.short.clone(), slug: them.who.slug.clone(), art: them.who.portrait.clone(), words: if is_win { them.who.loses.clone() } else { them.who.wins.clone() }, mood: .Rival })
                     // Every letter of the text is theirs only once they are done.
                     let finished_first = them.letters_at(r.elapsed_ns()) < r.passage.text.len()
                     let words = if outcome is .Some(o) { o.reason.clone() } else { them.ending(reading.bpm, finished_first, r.limit_ns.is_some()) }
@@ -977,6 +994,14 @@ priv fn View.present(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.
 
 /// The same, with big letters on top. Batatui knows nothing of those, so the screen starts afresh
 /// whenever `place`, which says where they are, changes.
+/// Takes back every picture, for good or to send them again another way.
+priv fn View.unsend(mut v: View) -> str {
+    let out = ""
+    for p in v.sent { out.push(bl00dtype.pictures.forget(p.0)) }
+    v.sent.clear()
+    out
+}
+
 priv fn View.present_big(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb, place: str, letters: str) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let wipe = ""
     if place != v.big {
@@ -984,9 +1009,19 @@ priv fn View.present_big(mut v: View, move f: batatui.Frame, margin: bl00dtype.h
         v.term = batatui.Terminal {}
         wipe = "\x1b[0m\x1b[2J"
     }
+    let pictures = ""
+    if v.kit.has_pictures {
+        for p in bl00dtype.draw.pictures_in(f) {
+            if v.sent.contains(p) { continue }
+            // One it has already only needs its new size.
+            if v.sent.find_index({ s => s.0 == p.0 }) is .Some(i) { v.sent[i] = p; pictures.push(bl00dtype.pictures.place(p.0, p.1, p.2)); continue }
+            v.sent.push(p)
+            pictures.push(bl00dtype.pictures.upload(p.0, p.1, p.2, v.kit.is_calm))
+        }
+    }
     v.jukebox.tend(v.track, std.sys.Clock.now())
     let tint = if v.tints_margin { set_background(margin) } else { "" }
-    std.sys.Stdio.write_out("\x1b[?2026h$tint$wipe${v.term.flush(move f)}$letters\x1b[?2026l")?
+    std.sys.Stdio.write_out("\x1b[?2026h$tint$wipe$pictures${v.term.flush(move f)}$letters\x1b[?2026l")?
 }
 
 /// The code that asks the terminal to put text on the clipboard.
@@ -1019,6 +1054,7 @@ priv struct Answers {
     ground: Option<bl00dtype.theme.Ground> = .None
     /// It can draw letters several cells tall (kitty's text sizing).
     can_scale: bool = false
+    can_show: bool = false
     /// Ctrl-C came instead.
     wants_out: bool = false
 }
@@ -1026,8 +1062,8 @@ priv struct Answers {
 /// Asks for the text and background colours, and whether a double-size space moves the cursor two
 /// columns. The last question is one every terminal answers, so there is no wait on those that
 /// skip the others.
-priv fn ask_terminal() -> Answers needs { std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[H\x1b]66;s=2; \x07\x1b[6n\x1b[c")?
+priv fn ask_terminal(terminal: str) -> Answers needs { std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[H\x1b]66;s=2; \x07\x1b[6n${bl00dtype.pictures.QUESTION}\x1b[c")?
     let reply = std.bytes.Bytes.new()
     let until = std.sys.Clock.now() + 300000000
     loop {
@@ -1037,7 +1073,7 @@ priv fn ask_terminal() -> Answers needs { std.sys.Stdio, std.os.Libc, bl00dtype.
         let text = reply.to_str() ?? ""
         if text.contains("\x03") { return Answers { wants_out: true } }
         if text.contains("\x1b[?") && text.ends_with("c") {
-            return Answers { ground: bl00dtype.theme.Ground.from_reply(text), can_scale: text.contains("\x1b[1;3R") }
+            return Answers { ground: bl00dtype.theme.Ground.from_reply(text), can_scale: text.contains("\x1b[1;3R"), can_show: bl00dtype.pictures.can_show(text, terminal) }
         }
     }
 }

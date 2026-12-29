@@ -1,0 +1,83 @@
+/// Real pictures, for terminals with kitty's graphics protocol. A picture is sent once. From then on it
+/// is shown by ordinary cells, each holding a placeholder letter with marks for its row and column, in a
+/// colour that says which picture. No terminal code: only what to send.
+namespace bl00dtype.pictures
+
+/// How long each frame shows. The last is a blink.
+const FRAME_MS: u64 = 550
+const BLINK_MS: u64 = 160
+/// The picture numbers, which must not clash with other programs' in the same window.
+const FIRST_ID: u64 = 0xB10D00
+/// The most base64 the protocol takes at once.
+const CHUNK: u64 = 4096
+const HOLDER: str = "\u{10eeee}"
+
+/// The marks that stand for 0, 1, 2 and so on, from kitty's own list.
+const MARKS: [str; 112] = [
+    "\u{0305}", "\u{030d}", "\u{030e}", "\u{0310}", "\u{0312}", "\u{033d}", "\u{033e}", "\u{033f}", "\u{0346}", "\u{034a}", "\u{034b}", "\u{034c}", "\u{0350}", "\u{0351}"
+    "\u{0352}", "\u{0357}", "\u{035b}", "\u{0363}", "\u{0364}", "\u{0365}", "\u{0366}", "\u{0367}", "\u{0368}", "\u{0369}", "\u{036a}", "\u{036b}", "\u{036c}", "\u{036d}"
+    "\u{036e}", "\u{036f}", "\u{0483}", "\u{0484}", "\u{0485}", "\u{0486}", "\u{0487}", "\u{0592}", "\u{0593}", "\u{0594}", "\u{0595}", "\u{0597}", "\u{0598}", "\u{0599}"
+    "\u{059c}", "\u{059d}", "\u{059e}", "\u{059f}", "\u{05a0}", "\u{05a1}", "\u{05a8}", "\u{05a9}", "\u{05ab}", "\u{05ac}", "\u{05af}", "\u{05c4}", "\u{0610}", "\u{0611}"
+    "\u{0612}", "\u{0613}", "\u{0614}", "\u{0615}", "\u{0616}", "\u{0617}", "\u{0657}", "\u{0658}", "\u{0659}", "\u{065a}", "\u{065b}", "\u{065d}", "\u{065e}", "\u{06d6}"
+    "\u{06d7}", "\u{06d8}", "\u{06d9}", "\u{06da}", "\u{06db}", "\u{06dc}", "\u{06df}", "\u{06e0}", "\u{06e1}", "\u{06e2}", "\u{06e4}", "\u{06e7}", "\u{06e8}", "\u{06eb}"
+    "\u{06ec}", "\u{0730}", "\u{0732}", "\u{0733}", "\u{0735}", "\u{0736}", "\u{073a}", "\u{073d}", "\u{073f}", "\u{0740}", "\u{0741}", "\u{0743}", "\u{0745}", "\u{0747}"
+    "\u{0749}", "\u{074a}", "\u{07eb}", "\u{07ec}", "\u{07ed}", "\u{07ee}", "\u{07ef}", "\u{07f0}", "\u{07f1}", "\u{07f3}", "\u{0816}", "\u{0817}", "\u{0818}", "\u{0819}"
+]
+pub const MAX_COLS: u64 = 112
+
+/// The number of a picture such as `face-nick`, `grey-nick` or `level-nick`.
+pub fn id_of(name: str) -> Option<u64> { if NAMES.find_index({ n => n == name }) is .Some(i) { .Some(FIRST_ID + i) } else { .None } }
+
+pub fn is_place(id: u64) -> bool { NAMES[id - FIRST_ID].starts_with("level-") }
+
+/// What to write in the cell that shows this part of a picture.
+pub fn holder(row: u64, col: u64) -> str { "$HOLDER${MARKS[row]}${MARKS[col]}" }
+
+/// The picture a cell shows part of, if it does.
+pub fn shown_by(symbol: str, color: u64) -> Option<u64> {
+    if symbol.starts_with(HOLDER) && color >= FIRST_ID && color < FIRST_ID + NAMES.len() { .Some(color) } else { .None }
+}
+
+/// Asks whether the terminal can do all this. Its answers come before the one to `\x1b[c`.
+pub const QUESTION: str = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\"
+
+/// Whether it can. Placeholders cannot be asked about before kitty 0.50, so the terminal's name decides.
+pub fn can_show(reply: str, terminal: str) -> bool {
+    reply.contains("_Gi=31;OK") && (terminal.contains("kitty") || terminal.contains("ghostty"))
+}
+
+/// One command, in as many pieces as it takes.
+priv fn send(mut out: str, keys: str, data: str) {
+    let at: u64 = 0
+    while at < data.len() {
+        let end = std.num.min(at + CHUNK, data.len())
+        let more: u64 = if end < data.len() { 1 } else { 0 }
+        // Later pieces of a frame still have to say that they are one.
+        out.push("\x1b_G${if at == 0 { keys } else if keys.starts_with("a=f") { "a=f,q=2" } else { "q=2" }},m=$more;${data[at..end]}\x1b\\")
+        at = end
+    }
+}
+
+/// Sends a picture, to be `cols` by `rows` cells big, and starts it moving unless it should keep still.
+pub fn upload(id: u64, cols: u64, rows: u64, is_still: bool) -> str {
+    let frames = frames_of(NAMES[id - FIRST_ID])
+    let out = ""
+    send(mut out, "a=t,f=100,t=d,i=$id,q=2", frames[0].2)
+    if !is_still && frames.len() > 1 {
+        for n in 1..frames.len() {
+            let (x, y, data) = frames[n]
+            let ms = if n + 1 == frames.len() { BLINK_MS } else { FRAME_MS }
+            // On top of the first frame, replacing what is there.
+            send(mut out, "a=f,f=100,t=d,i=$id,x=$x,y=$y,c=1,X=1,z=$ms,q=2", data)
+        }
+        out.push("\x1b_Ga=a,i=$id,r=1,z=$FRAME_MS,q=2\x1b\\\x1b_Ga=a,i=$id,s=3,v=1,q=2\x1b\\")
+    }
+    out.push(place(id, cols, rows))
+    out
+}
+
+/// Says how many cells a picture covers.
+pub fn place(id: u64, cols: u64, rows: u64) -> str { "\x1b_Ga=p,U=1,i=$id,p=1,c=$cols,r=$rows,q=2\x1b\\" }
+
+/// Frees a picture's memory.
+pub fn forget(id: u64) -> str { "\x1b_Ga=d,d=I,i=$id,q=2\x1b\\" }

@@ -71,7 +71,7 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
     if has_faces {
         if l.items[l.row].who is .Some(who) {
             let side = batatui.rect(inside.right() - bl00dtype.cast.PIXELS, 2, bl00dtype.cast.PIXELS, ART_ROWS)
-            portrait(mut f, k, side, who.portrait, m.heat, !l.items[l.row].is_open)
+            portrait(mut f, k, side, who.slug, who.portrait, m.heat, !l.items[l.row].is_open)
             f.buffer.label(batatui.rect(side.x, side.bottom() + 1, side.w, 1), who.name, .Center, accent)
             f.buffer.label(batatui.rect(side.x, side.bottom() + 2, side.w, 1), who.about, .Center, text)
         }

@@ -172,7 +172,7 @@ pub fn themes(rank: u64) -> Vec<str> {
 }
 
 /// The settings, as they are now.
-pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, glyphs: bl00dtype.theme.Glyphs, music: str, row: u64) -> List {
+pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, glyphs: bl00dtype.theme.Glyphs, music: str, pictures: str, row: u64) -> List {
     List {
         title: "SETTINGS"
         items: [
@@ -183,6 +183,7 @@ pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, gly
             Item { label: "Colours", note: s.theme.clone() }
             Item { label: "Symbols", note: s.glyphs.clone() }
             Item { label: "Letter size", note: if can_scale { "${s.size}" } else { "needs kitty 0.40 or later" }, is_open: can_scale }
+            Item { label: "Pictures", note: pictures.clone(), is_open: pictures == "on" || pictures == "off" }
         ]
         row
         dial: .Some(3)

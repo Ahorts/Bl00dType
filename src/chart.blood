@@ -141,7 +141,7 @@ priv fn visitor(mut f: batatui.Frame, k: Kit, at: batatui.Rect, said: bl00dtype.
         let _ = f.buffer.write(batatui.rect(at.x + 2, y + 1 + i, at.w - 4, 1), rows[i][0..n], text)
         left = batatui.sub(left, rows[i].len() + 1)
     }
-    portrait(mut f, k, batatui.rect(at.x + (at.w - bl00dtype.cast.PIXELS) / 2, bubble.bottom() + 1, bl00dtype.cast.PIXELS, face), said.art, heat, said.mood == .Dead)
+    portrait(mut f, k, batatui.rect(at.x + (at.w - bl00dtype.cast.PIXELS) / 2, bubble.bottom() + 1, bl00dtype.cast.PIXELS, face), said.slug, said.art, heat, said.mood == .Dead)
     f.buffer.label(batatui.rect(at.x, bubble.bottom() + 1 + face, at.w, 1), std.text.ascii_upper_str(said.who), .Center, accent)
     f.buffer.label(batatui.rect(at.x, bubble.bottom() + 2 + face, at.w, 1), said.mood.caption(), .Center, quiet)
 }

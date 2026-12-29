@@ -244,6 +244,7 @@ priv fn admit(args: Args) -> u8
         return 0
     }
     let options = bl00dtype.ui.Options {
+        terminal: "${std.sys.Env.var("TERM") ?? ""} ${std.sys.Env.var("TERM_PROGRAM") ?? ""}"
         look
         depth: bl00dtype.theme.depth()
         glyphs
