@@ -1,0 +1,98 @@
+# BL00DTYPE
+
+**PATIENT INFORMATION LEAFLET. Read all of this before you start typing.**
+
+A typing test for your terminal that reads your speed as a heart rate and then worries about you.
+Written in [Blood](https://blood-lang.org).
+
+## 1. What it is for
+
+You type. It takes your pulse in BPM, which is the same number as words per minute, and gives a
+diagnosis. The faster you go, the redder everything gets.
+
+| BPM | Diagnosis | Advice |
+|---|---|---|
+| under 20 | Bradycardia | Check for a pulse. |
+| 20 to 39 | Low blood pressure | Drink some water and try again. |
+| 40 to 59 | Normal | Healthy. Boring, but healthy. |
+| 60 to 79 | Elevated | Cut down on the energy drinks. |
+| 80 to 109 | Stage 1 Hypertension | Your keyboard is worried about you. |
+| 110 to 139 | Stage 2 Hypertension | See a doctor. |
+| 140 and over | Hypertensive crisis | Call an ambulance. For the keyboard. |
+
+SpO2 is your accuracy. Irregular beats are your mistakes. Under 90% you have an arrhythmia.
+
+## 2. Before you take it
+
+You need Linux, Blood 0.0.26 and Clang 16 or later. A window of at least 50x18.
+
+    blood build -o bl00dtype
+    ./bl00dtype
+
+**Do not take it if** flashing lights trouble you. Take `--calm` instead: nothing flashes, glows or
+trembles.
+
+## 3. How to take it
+
+    bl00dtype                                  a passage from the ward
+    bl00dtype --pack night-shift               from one pack; --packs lists them
+    bl00dtype --difficulty 3                   1 to 3
+    bl00dtype --time 30                        random words for 30 seconds
+    bl00dtype --words 50 --punctuation --numbers
+
+Or press Tab before you type, or on the results, and choose there. Those choices are remembered.
+Options on the command line are for one sitting, except the three below.
+
+| Option | Choices |
+|---|---|
+| `--theme` | `auto`, `dark`, `light`, `terminal` (starts from your terminal's own colours) |
+| `--glyphs` | `auto`, `nerd`, `unicode`, `ascii` |
+| `--size` | `1`, `2`, `3`: bigger letters to type. Needs kitty 0.40 or later |
+
+In other terminals, make everything bigger with the terminal's own zoom, often Ctrl and +.
+`NO_COLOR` is respected. `--line` is a plain mode for terminals that cannot do any of this.
+
+| Key | While typing | On the results |
+|---|---|---|
+| Esc | leave (asks first) | leave (asks first) |
+| Backspace | undo a letter | |
+| Ctrl+Backspace, Ctrl+W | undo a word | |
+| Tab | options, before the first key | options |
+| Enter, r, s, q | letters, mostly | next, retry, copy the report, quit |
+
+Ctrl+C is the emergency exit.
+
+## 4. Possible side effects
+
+- **Common:** sitting up straight, blaming the keyboard.
+- **Uncommon:** two readings of 110 or more in a row, which moves you up a difficulty.
+- **Rare:** no key for eight seconds. You flatline. Press any key to be resuscitated.
+
+## 5. Bring your own passages
+
+Put `.pack` files in `~/.local/share/bl00dtype/packs`:
+
+    @pack My Ward
+    @difficulty 1
+
+    A passage to type. It may wrap over
+    several lines.
+    > A fact for the results card.
+
+    Another passage, after a blank line.
+
+## 6. How to store it
+
+Readings are kept in `~/.local/share/bl00dtype`, choices in `~/.config/bl00dtype/config`. Nothing
+leaves your computer.
+
+## 7. Contents
+
+Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `vendor/batatui` with its
+licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
+Assisted with Claude.
+
+This is a joke and not medical advice. If you are worried about your heart, see someone who is not a
+typing test.
+
+*Dr. B. Lood (not a doctor)*
