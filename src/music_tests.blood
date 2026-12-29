@@ -16,13 +16,21 @@ test "notes" {
 }
 test "a tune is a proper WAV file: audible, never clipped, as long as it says" {
     for t in [Track.Ward, Track.Rush, Track.Boss] {
-        let wav = t.render()
+        let wav = t.render(2)
         assert (std.text.from_utf8_slice(wav.slice(0, 4)) ?? "") == "RIFF"
         let size = wav[40].to_u64() + wav[41].to_u64() * 256 + wav[42].to_u64() * 65536 + wav[43].to_u64() * 16777216
         assert size == wav.len() - HEADER
-        assert size / RATE == t.length_ms() / 1000
+        assert size == t.samples() * 2
+        // It ends in the silence it starts with.
+        assert wav[HEADER] == 128 && wav[HEADER + t.samples() - 1] == 128 && wav[HEADER + t.samples()] == 128
         let (low, high) = (255u8, 0u8)
-        for i in HEADER..HEADER + size / TIMES { low = std.num.min(low, wav[i]); high = std.num.max(high, wav[i]) }
+        for i in HEADER..HEADER + size / 2 { low = std.num.min(low, wav[i]); high = std.num.max(high, wav[i]) }
         assert low > 5 && low < 90 && high < 250 && high > 165
+    }
+}
+test "only whole bars are deep" {
+    for t in [Track.Ward, Track.Rush, Track.Boss] {
+        let tune = tune_of(t)
+        assert tune.deep.is_empty() || tune.deep.len() == tune.chords.split(" ").len()
     }
 }
