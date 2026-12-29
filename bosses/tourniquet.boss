@@ -4,7 +4,7 @@
 @quirk freezes
 @about Your mistakes tighten the strap.
 
-move: Tighten
+move: The Spanish Constriction
 does: Each of your mistakes is worth 0.3 seconds to him.
 weak: Slow hands that never slip.
 story: The Count left a door open behind him, and you cut your arm on it. Down in the chapel sits a man wrapped in his own straps. He says he can fix that. He does not say how.

@@ -4,7 +4,7 @@
 @quirk rush
 @about Hurries when dinner is ready.
 
-move: Dinner Is Ready
+move: The Last Supper
 does: Two fifths faster for the last quarter of the text.
 weak: The first three quarters. Get well clear.
 story: The twins went and told their mother.

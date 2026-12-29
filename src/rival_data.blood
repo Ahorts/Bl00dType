@@ -57,7 +57,7 @@ loses: A fluke. I shall be writing that down as a fluke.
 @short Embolthazar
 @about Fast, until he gets stuck.
 
-move: Blockage
+move: Thou Shalt Not Pass
 does: Races ahead, then stops dead. On long texts, three times.
 weak: Whenever he stops to stroke the beard.
 start: In my day we typed uphill, and we were grateful.
@@ -79,7 +79,7 @@ loses: I was held up. I am always held up. It is a condition.
 ..........kVVVVVVVVVVV..........
 ..........VVVVVVVVVVVVk.........
 .........VVVVVVVVVVVVVV.........
-........kVVVyyHrrHyyVVVk........
+........kVVVyyHrrHyyVVVV........
 .......kyyyyyyorroyyyyyyk.......
 .......kyyykkwHhhHwkyyyyk.......
 ..........NVVVwVVwVVVy..........
@@ -106,7 +106,7 @@ loses: I was held up. I am always held up. It is a condition.
 @short Intravina
 @about Starts slow. Does not stay slow.
 
-move: Slow Release
+move: Drip, Drip, Doom
 does: Starts a fifth below her speed and ends a quarter above it.
 weak: The first half. Build your lead there.
 start: No rush, love. I have got all night.

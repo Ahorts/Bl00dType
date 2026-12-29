@@ -4,7 +4,7 @@
 @quirk mimic
 @about Copies you, then pulls ahead.
 
-move: Look Into My Eyes
+move: Squeak and Destroy
 does: Copies your speed for 15 seconds, then goes a tenth faster than his own.
 weak: Start slow and so does he. Then run.
 story: The corridor ends at the laboratory. Every cage is open but one, and the rat inside it has your typing on a chart.

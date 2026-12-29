@@ -4,7 +4,7 @@
 @quirk dims
 @about Puts the lights out.
 
-move: Lights Out
+move: A Symphony of Blackout
 does: The words fade to almost nothing over ten seconds.
 weak: Read ahead while you still can.
 story: The lights go out on the last landing. Up here the windows are painted black, and someone is typing in the dark.

@@ -4,7 +4,7 @@
 @quirk headstart
 @about Starts two words ahead.
 
-move: Old Money
+move: Bloodline Privilege
 does: Starts the race two words ahead of you.
 weak: Never hurries. Not for anyone.
 story: Your sample goes up to a gentleman on the top floor. He sends it back with a note: "Adequate. Come up."
