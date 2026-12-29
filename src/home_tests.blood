@@ -23,22 +23,22 @@ test "the menu leads everywhere, goes round, and asks before leaving" {
     assert list_keys(mut l, "q") == .Stay && l.is_leaving
     assert list_keys(mut l, "n") == .Stay && !l.is_leaving
     assert list_keys(mut l, "\x1by") == .Leave
-    assert l.items[1].note == "Ivy Drip"
+    assert l.items[1].note == "Intravina"
 }
 test "the menu says who is next" {
-    assert home(clinic(0), .Clot).items[2].note == "Little Nick is waiting"
+    assert home(clinic(0), .Clot).items[2].note == "Snick is waiting"
     let c = clinic(0)
     c.fights = [won("nick")]
-    assert home(c, .Clot).items[2].note == "Sir Scab opens at 50 BPM"
+    assert home(c, .Clot).items[2].note == "Scabbard opens at 50 BPM"
     c.fights = [won(b.slug) for b in bl00dtype.cast.bosses()]
     assert home(c, .Clot).items[2].note == "All 16 beaten"
 }
-test "locked bosses cannot be picked, and the next one is ready" {
+test "locked bosses can only be read about, and the next one is ready" {
     let c = clinic(55)
     c.fights = [won("nick")]
     let l = bosses(c)
     assert l.row == 1 && l.items[0].note == "beaten" && l.items[1].is_open
-    assert list_keys(mut l, "j\r") == .Stay && !l.items[l.row].is_open
+    assert list_keys(mut l, "j\r") == .Next && !l.items[l.row].is_open
     assert list_keys(mut l, "\x1b") == .Back
     assert rivals(.Ivy).row == 2
 }
@@ -46,7 +46,7 @@ test "the story grows with your fights, and ends" {
     let fresh = bl00dtype.story.so_far([])
     assert fresh[0].starts_with("You only came in") && fresh[fresh.len() - 1] == "To be continued."
     let some = bl00dtype.story.so_far([won("nick")])
-    assert some.contains("1. Little Nick") && some.len() == fresh.len() + 3
+    assert some.contains("1. Snick") && some.len() == fresh.len() + 3
     let done = bl00dtype.story.so_far([won(b.slug) for b in bl00dtype.cast.bosses()])
-    assert done.contains("16. O Negative") && !done.contains("To be continued.")
+    assert done.contains("16. Omnegative") && !done.contains("To be continued.")
 }

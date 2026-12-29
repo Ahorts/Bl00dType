@@ -101,7 +101,7 @@ test "XP alone is not enough where a rank asks for more" {
     assert still_needed(p, 9) == ["1 more win against Dr. Clot"]
     let _ = p.earn(effort(1, 50, 100), 10)
     assert p.rank == BLOODHOUND
-    assert still_needed(p, 10) == ["one run at 120 BPM or more with 97% SpO2, or a win over Count Systolic"]
+    assert still_needed(p, 10) == ["one run at 120 BPM or more with 97% SpO2, or a win over the Count of Monte Cruor"]
     let other = p.clone()
     other.has_beaten_count = true
     let _ = other.earn(effort(1, 50, 100), 10)

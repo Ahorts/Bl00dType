@@ -10,7 +10,7 @@ pub const ALL: [Rival; 3] = [Rival.Clot, Rival.Embolus, Rival.Ivy]
 /// The short name, for commands and files.
 pub fn Rival.slug(r: Rival) -> str { match r { .Clot => "clot", .Embolus => "embolus", .Ivy => "ivy" } }
 
-pub fn Rival.name(r: Rival) -> str { match r { .Clot => "Dr. Clot", .Embolus => "Prof. Embolus", .Ivy => "Ivy Drip" } }
+pub fn Rival.name(r: Rival) -> str { match r { .Clot => "Dr. Clot", .Embolus => "Embolthazar", .Ivy => "Intravina" } }
 
 pub fn Rival.from_name(name: str) -> Option<Rival> {
     let key = std.text.ascii_lower_str(name)
@@ -102,6 +102,10 @@ const MIMIC_NS: u64 = 15000000000
 const MIMIC_BPM_PERCENT: u64 = 110
 /// What each of your mistakes costs you against a boss who punishes them.
 const FREEZE_NS: u64 = 300000000
+/// What the first one costs against a paper cut.
+const STING_NS: u64 = 500000000
+/// Two words, in letters.
+const HEAD_START: u64 = 10
 /// How often a boss who skips words does it, and how many letters that is.
 const SKIP_NS: u64 = 15000000000
 const SKIP_LETTERS: u64 = 6
@@ -118,7 +122,12 @@ const PATIENCE_NS: u64 = 1000000000
 /// Sets up a boss fight over their own passage. Without a disturbance they end exactly on their speed.
 pub fn Race.duel(who: bl00dtype.cast.Character, seed: u64, has_quirk: bool) -> Race {
     let boss = who.clone()
-    if !has_quirk && boss.quirk != .None { boss.quirk = .None; boss.about = "No tricks, as you asked." }
+    if !has_quirk {
+        boss.quirk = .None
+        boss.about = "No tricks, as you asked."
+        boss.move_name = "Plain Duel"
+        boss.move_does = "No tricks, as you asked."
+    }
     let count = boss.passage.len()
     let style = Style { wobble: 0.04, slips: 1.0, from: 1.0, to: 1.0, clots: 0 }
     match boss.quirk {
@@ -126,6 +135,7 @@ pub fn Race.duel(who: bl00dtype.cast.Character, seed: u64, has_quirk: bool) -> R
         .Early => { style.burst = 1.25; style.burst_for = count / 4 }
         .Sprint => { style.burst = 1.2; style.burst_for = boss.bpm }
         .Rush => style.rush = 1.4
+        .Legacy => { style.burst = 1.15; style.burst_for = count / 4; style.rush = 1.15 }
         .Perfect => { style.wobble = 0.0; style.slips = 0.0 }
         // One starts fast and the other ends fast.
         .Twins => { style.from = 1.1; style.to = 0.9 }
@@ -146,6 +156,7 @@ pub fn Race.duel(who: bl00dtype.cast.Character, seed: u64, has_quirk: bool) -> R
 pub fn Race.watch(mut r: Race, run: bl00dtype.session.Run, elapsed_ns: u64) {
     match r.who.quirk {
         .Freezes => r.gained_ns = run.mistakes * FREEZE_NS
+        .Sting => r.gained_ns = if run.mistakes > 0 { STING_NS } else { 0 }
         .Pauses => {
             let gained: u64 = 0
             let last: u64 = 0
@@ -211,6 +222,7 @@ pub fn Race.letters_at(r: Race, elapsed_ns: u64) -> u64 {
         return std.num.min(r.copied + since, r.lands_ns.len())
     }
     if r.who.quirk == .Skips { return std.num.min(landed(r.lands_ns, elapsed_ns) + elapsed_ns / SKIP_NS * SKIP_LETTERS, r.lands_ns.len()) }
+    if r.who.quirk == .HeadStart { return std.num.min(landed(r.lands_ns, elapsed_ns) + HEAD_START, r.lands_ns.len()) }
     if r.who.quirk == .Surges { return landed(r.lands_ns, surged(elapsed_ns)) }
     std.num.max(landed(r.lands_ns, elapsed_ns + r.gained_ns), landed(r.twin_ns, elapsed_ns))
 }

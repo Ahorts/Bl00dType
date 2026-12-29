@@ -55,7 +55,7 @@ pub struct Profile {
     pub streak_days: u64 = 0
     /// Days since 1970, UTC, of the last run that earned XP.
     pub last_day: u64 = 0
-    /// Count Systolic opens another way to become a vampire. Worked out from the fights, not saved.
+    /// The Count opens another way to become a vampire. Worked out from the fights, not saved.
     pub has_beaten_count: bool = false
     /// How many different bosses you have beaten. Worked out the same way.
     pub bosses_beaten: u64 = 0
@@ -116,7 +116,7 @@ priv fn Profile.missing(p: Profile, step: Step, clot_wins: u64) -> Vec<str> {
     if p.xp < step.xp { out.push("${step.xp - p.xp} XP") }
     let best = if step.spo2 >= 97 { p.best_bpm_97 } else if step.spo2 >= 95 { p.best_bpm_95 } else { p.best_bpm }
     if best < step.bpm && !(p.has_beaten_count && step.xp == VAMPIRE_XP) {
-        out.push("one run at ${step.bpm} BPM or more${if step.spo2 > 0 { " with ${step.spo2}% SpO2" } else { "" }}${if step.xp == VAMPIRE_XP { ", or a win over Count Systolic" } else { "" }}")
+        out.push("one run at ${step.bpm} BPM or more${if step.spo2 > 0 { " with ${step.spo2}% SpO2" } else { "" }}${if step.xp == VAMPIRE_XP { ", or a win over the Count of Monte Cruor" } else { "" }}")
     }
     if clot_wins < step.clot_wins {
         let left = step.clot_wins - clot_wins

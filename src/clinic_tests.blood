@@ -165,7 +165,7 @@ test "a boss fight is logged, pays once, and brings the next boss" {
         assert c.races.is_empty()
     }
 }
-test "beating Count Systolic is remembered" {
+test "beating the Count is remembered" {
     provide { std.sys.MemFs } {
         let c = open_clinic(.None)?
         c.is_fighting = true

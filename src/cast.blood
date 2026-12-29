@@ -3,7 +3,7 @@
 namespace bl00dtype.cast
 
 /// Portraits are this many pixels each way.
-pub const PIXELS: u64 = 20
+pub const PIXELS: u64 = 32
 
 /// What a boss does besides typing.
 @derive(Copy, Eq, Show)
@@ -35,6 +35,12 @@ pub enum Quirk {
     Surges
     /// The passage fades from view.
     Dims
+    /// Your first mistake costs you half a second.
+    Sting
+    /// Starts two words ahead.
+    HeadStart
+    /// Fast at the start and at the end.
+    Legacy
 }
 
 pub struct Character {
@@ -44,6 +50,10 @@ pub struct Character {
     pub short: str = ""
     /// What to expect, in one line.
     pub about: str = ""
+    /// Their move: its name, what it does, and how to get round it.
+    pub move_name: str = ""
+    pub move_does: str = ""
+    pub weakness: str = ""
     /// Bosses only: their speed, their trick and what they make you type.
     pub bpm: u64 = 0
     pub quirk: Quirk = .None
@@ -89,6 +99,9 @@ pub fn parse(slug: str, source: str) -> Character fails { BadCharacter } {
             "@about" => c.about = value
             "@bpm" => c.bpm = std.num.parse_u64(value) ?? 0
             "@quirk" => c.quirk = quirk_of(value) ?? { fail BadCharacter { slug: slug.clone(), line: number } }
+            "move:" => c.move_name = value
+            "does:" => c.move_does = value
+            "weak:" => c.weakness = value
             "story:" => c.story = value
             "start:" => c.starts.push(value)
             "lead:" => c.leads.push(value)
@@ -117,6 +130,9 @@ priv fn quirk_of(name: str) -> Option<Quirk> {
         "provoked" => .Some(.Provoked)
         "surges" => .Some(.Surges)
         "dims" => .Some(.Dims)
+        "sting" => .Some(.Sting)
+        "headstart" => .Some(.HeadStart)
+        "legacy" => .Some(.Legacy)
         _ => .None
     }
 }
@@ -169,6 +185,15 @@ pub fn color(letter: u8) -> Option<bl00dtype.heat.Rgb> {
         'C' => 0xA88F5E
         't' => 0x8CA05A
         'T' => 0x4E5F30
+        'a' => 0xFFE3D0
+        'n' => 0x1C2A4A
+        'N' => 0x10182C
+        'e' => 0xC8E8F4
+        'E' => 0x7FB4C8
+        'u' => 0x3FC8C0
+        'U' => 0x1E6E78
+        'h' => 0x7A3B2A
+        'H' => 0x4A1E18
         _ => return .None
     }
     .Some(bl00dtype.heat.Rgb { r: (hex >> 16).to_u8(), g: (hex >> 8 & 255).to_u8(), b: (hex & 255).to_u8() })

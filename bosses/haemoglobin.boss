@@ -1,9 +1,12 @@
-@name Mother Haemoglobin
-@short Haemoglobin
+@name Mother of All Globins
+@short Mother
 @bpm 140
 @quirk rush
-@about Speeds up for the last quarter, when dinner is nearly ready.
+@about Hurries when dinner is ready.
 
+move: Dinner Is Ready
+does: Two fifths faster for the last quarter of the text.
+weak: The first three quarters. Get well clear.
 story: The twins went and told their mother.
 start: You look pale. Sit. Eat. Then I will destroy you.
 start: I carried oxygen for nine months for those twins. Do not test me.
@@ -15,29 +18,41 @@ loses: I am not angry. I am just out of breath.
 
 @passage
 I make three trips a minute, lungs to toes and back, and nobody carries my bags.
-Do I complain? I mention it. The twins never ring. The Baron rings, but only to
+Do I complain? I mention it. The twins never ring. Plasmadeus rings, but only to
 sing. All I ask is that people eat something green now and then, and wear a
 vest. You are wearing one, are you? Let me see. That is not a vest, that is a
 decision.
 
 @portrait
-....................
-.......DDDDDD.......
-.......DDDDDD.......
-......DDDDDDDD......
-.....DDDDDDDDDD.....
-....DDDDDDDDDDDD....
-....DDDDDDDDDDDD....
-...DDDDrrrrDDDDDD...
-...DDrrrrrrrrRRDD...
-...DDkkkrrkkkRRDD...
-....DrwkrrwkrRRD....
-....DrrrrrrrrRRD....
-....ypprrrrrppRy....
-.....rrkkkkkkRR.....
-......rrwwwwrR......
-.....RwRrrrrRwR.....
-...RRRwwwwwwwwRRR...
-..RRRRwwDDDDwwRRRR..
-.RRRRRwwwDDwwwRRRRR.
-.RRRRRwwwwwwwwRRRRR.
+................................
+................................
+.............DDDDDD.............
+...DDRRDDD.DDDDDDDDDD.DDDRRDD...
+..DRRrRRRDDDDDDRDDDDDDDRRRrrRD..
+..DRrrrRRDDDRRRRDDDDDDDDRrrrRD..
+..DRRrRRDDDRRRRDDDDDDDDDRRrrRRD.
+..DRRRRDDDDRRRDDDDDDDDDDDRRRRDD.
+..DDRRRDDDDDDDDDDDDDDDDDDDRRDD..
+..DDDDDDDDDDssssssssDDDDDDDDDD..
+...DDDDDDDDssssssssssDDDDDDwD...
+.....DDDDDssssssssssssDDDDD..w..
+......DDDsssssssssssssSDDD.w....
+....DDDDDsDDDDssssDDDDSSDDgggg..
+...DRRDDDsssssssssssssSSDgrrrrg.
+..DRRRRDDskkkksssskkkkSSDgrrrrr.
+..DRRRRDDksyyksssskyyskSDgrrrrgg
+..DRRRRRDssyyssssssyySSSDgggggg.
+..DDRRRDDPPPssssssssPPPDDRgggg..
+..DDDDDDDsssssssssssSSSDDDDDgg..
+...DDDDyy.sskRRRRRRkSSSyyDDDgg..
+.......yy.sssRwwwwRsSS.yy...gg..
+............ssRRRRssS.......gg..
+...........RRRsssssRR.......gg..
+........RRRwwwSSsSwwWRRR....gg..
+......RRRRRwwwSSSSwwWWRRRR...g..
+....RRRRRRRwwwwwwwwwWWRRRRRRgg..
+...RRRRRRRwwwwRRwRRwWWRRRRRRRg..
+...RRRRRRRwwwwRRRRRwWWRRRRRRRg..
+..RRRRRRRRwwwwwRRRwwWWWRRRRRRg..
+..RRRRRRRRwwwwwwRwwwWWWRRRRRRg..
+.RRRRRRRRwwwwwwwwwwwWWWRRRRRRgR.

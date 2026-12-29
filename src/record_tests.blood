@@ -28,7 +28,7 @@ test "trophies and the list of bosses" {
     let p = bl00dtype.rank.Profile { best_bpm: 55 }
     let won = bl00dtype.boss.Fight { time: 0, case_number: 1, slug: "nick", mine: 63, spo2: 95, is_win: true, is_plain: false }
     assert profile(p, [], [], 1, kit(.Ascii)).contains("Empty jars.")
-    assert profile(p, [], [won.clone()], 1, kit(.Ascii)).contains("Little Nick       outtyped at 63 BPM")
+    assert profile(p, [], [won.clone()], 1, kit(.Ascii)).contains("Snick                     outtyped at 63 BPM")
     let rows = bosses(p, [won]).split("\n")
     assert rows[0].ends_with("beaten") && rows[1].ends_with("waiting for you") && rows[2].ends_with("opens when your best is 60 BPM")
 }

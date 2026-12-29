@@ -401,6 +401,11 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             .Boss => {
                 let choice = bosses(clinic)
                 step = show_list(fd, mut v, mut choice)?
+                // The ones out of reach can still be read about.
+                while step == .Next && !choice.items[choice.row].is_open {
+                    if choice.items[choice.row].who is .Some(who) { step = show_scene(fd, mut v, bl00dtype.draw.dossier(who), RESTING_BPM)? }
+                    if step != .Leave { step = show_list(fd, mut v, mut choice)? }
+                }
                 if step == .Next {
                     clinic.is_fighting = true
                     clinic.boss = if choice.items[choice.row].who is .Some(who) { .Some(who.slug.clone()) } else { .None }
@@ -432,11 +437,13 @@ priv fn stay_home(step: Step) -> Step { if step == .Next { .Back } else { step }
 /// A list, until a line is chosen.
 priv fn show_list(fd: std.os.Fd, mut v: View, mut list: List) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    // The splash has already bled for a second.
+    let opened = std.sys.Clock.now() - std.num.min(std.sys.Clock.now(), SPLASH_NS)
     loop {
         let now = std.sys.Clock.now()
         v.rest(now)
         let f = v.term.frame(screen_area(fd)?)
-        bl00dtype.draw.list(mut f, list, v.monitor, v.kit, now)
+        bl00dtype.draw.list(mut f, list, v.monitor, v.kit, now, (now - opened) / 1000000)
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             let step = list.handle(event)
@@ -498,7 +505,7 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
         v.monitor.pace = .None
         v.monitor.advance(std.sys.Clock.now(), 0)
         let f = v.term.frame(screen_area(fd)?)
-        bl00dtype.draw.menu(mut f, menu, v.monitor, v.kit)
+        bl00dtype.draw.menu(mut f, menu, v.monitor, v.kit, std.sys.Clock.now())
         v.present(move f, v.kit.edge(v.kit.palette.background.at(v.monitor.heat)))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             let step = menu.handle(event)

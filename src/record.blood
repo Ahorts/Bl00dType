@@ -39,7 +39,7 @@ pub fn profile(p: bl00dtype.rank.Profile, races: [bl00dtype.rival.Record], fight
     for b in bl00dtype.cast.bosses() {
         let best: u64 = 0
         for fight in fights { if fight.is_win && fight.slug == b.slug { best = std.num.max(best, fight.mine) } }
-        if best > 0 { trophies += 1; out.push(field(b.name, "outtyped at $best BPM")) }
+        if best > 0 { trophies += 1; out.push("  ${b.name}${batatui.repeat(" ", batatui.sub(26, b.name.len()))}outtyped at $best BPM\n") }
     }
     if trophies == 0 { out.push("  Empty jars. See ${bl00dtype.meta.COMMAND} boss.\n") }
     if p.rank >= bl00dtype.rank.DONOR {
@@ -56,7 +56,7 @@ pub fn bosses(p: bl00dtype.rank.Profile, fights: [bl00dtype.boss.Fight]) -> str 
         let state = if bl00dtype.boss.wins(fights, b.slug) > 0 { "beaten" }
             else if bl00dtype.boss.is_open(b, p.best_bpm, fights) { "waiting for you" }
             else { "opens when your best is ${b.bpm - 10} BPM" }
-        out.push("${if b.bpm < 100 { " " } else { "" }}${b.bpm} BPM  ${b.name}${batatui.repeat(" ", batatui.sub(19, b.name.len()))}$state\n")
+        out.push("${if b.bpm < 100 { " " } else { "" }}${b.bpm} BPM  ${b.name}${batatui.repeat(" ", batatui.sub(26, b.name.len()))}$state\n")
     }
     out
 }

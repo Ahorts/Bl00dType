@@ -284,11 +284,11 @@ test "the options menu shows its choices, at any size" {
     let menu_state = bl00dtype.ui.Menu { orders: bl00dtype.orders.Orders { kind: .Words }, size: 1, can_scale: false }
     let m = monitor_at(0).0
     let f = frame(MIN_COLS, MIN_ROWS)
-    menu(mut f, menu_state, m, kit(.Ascii, .Full, false))
+    menu(mut f, menu_state, m, kit(.Ascii, .Full, false), 0)
     let shown = f.buffer.plain()
     for part in ["DOCTOR'S ORDERS", "> Text", "[words]", "[25]", "100", "[off]", "needs kitty", "Enter start"] { assert shown.contains(part) }
     assert is_ascii(shown)
-    for w in [0u64, 1, 20, 300] { for h in [0u64, 1, 8, 100] { let g = frame(w, h); menu(mut g, menu_state, m, kit(.Nerd, .Full, false)) } }
+    for w in [0u64, 1, 20, 300] { for h in [0u64, 1, 8, 100] { let g = frame(w, h); menu(mut g, menu_state, m, kit(.Nerd, .Full, false), 0) } }
 }
 
 priv fn race_of(rival: bl00dtype.rival.Rival, text: str) -> bl00dtype.rival.Race { bl00dtype.rival.Race.new(rival, 1, 60, 0, text, .None) }
