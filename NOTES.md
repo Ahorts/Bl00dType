@@ -16,6 +16,9 @@ Blood 0.0.26 (pinned in `workspace.blood`) and Clang 16+.
 - **Checkpoint 3:** a playable line mode with `--pack`, `--packs` and `--difficulty`; case numbers,
   history, skipping recent passages, escalating treatment, and the user's own packs. Two passages
   per pack so far.
+- **Checkpoint 4:** the live screen. Each key colours its letter, backspace works, Esc asks before
+  leaving with the clock paused, and pasted text is ignored. `--line` keeps line mode, which is also
+  used when input or output is not a terminal.
 
 ## Packs
 `packs/*.pack` are the source. Run `tools/embed_packs.sh` after editing one: it copies them into
@@ -63,5 +66,5 @@ reading. `src/ui.blood` has our own loop instead.
 - A kill signal (SIGTERM) skips our cleanup, so the terminal would need `reset`.
 
 ## Next
-Checkpoint 4: raw single-key input with live colouring, backspace and the quit prompt. Line mode
-moves behind `--line`.
+Checkpoint 5: the bedside monitor. Heat tint, pulse, ECG, borders, splash, `--theme`, `--glyphs`,
+`--calm`, NO_COLOR and 256 colours. The live screen uses the calm dark palette until then.
