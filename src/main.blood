@@ -1,0 +1,9 @@
+namespace bl00dtype
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc } {
+        try { bl00dtype.ui.spike()?; 0 } catch {
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("terminal I/O failed"); 1 }
+        }
+    }
+}

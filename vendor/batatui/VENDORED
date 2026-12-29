@@ -1,0 +1,5 @@
+Copy of src/, LICENSE and package.blood from
+https://github.com/orhun/batatui at commit 95bb3ad728ccc5aeb2da0637367935da30db513e
+
+One change: the gallery's `pub fn main()` is removed from src/main.blood, because
+Blood 0.0.26 lets only the root project provide std.sys.Host (batatui issue #8).

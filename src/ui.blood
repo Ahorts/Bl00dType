@@ -1,0 +1,63 @@
+namespace bl00dtype.ui
+
+/// Frame budget: about 30 fps.
+const FRAME_NS: u64 = 33000000
+
+/// Waits up to `wait_ms` for input and decodes it. An empty list means the wait ran out.
+/// End of input reads as Ctrl-C, so a closed terminal ends the program.
+priv fn read_keys(wait_ms: i32) -> Vec<batatui.Event> needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
+    let ready = std.os.term_poll(0, std.os.POLLIN, wait_ms)
+    if ready == 0 || ready == -std.os.EINTR { return [] }
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        if ready < 0 || std.sys.Stdio.read_in(mut bytes)? == 0 { return [.Key("\x03")] }
+        // An escape sequence or UTF-8 character can arrive in pieces: give the rest 25 ms.
+        let text = bytes.to_str() ?? ""
+        let partial = text.is_empty() || text.ends_with("\x1b") || text.ends_with("\x1b[") || text.ends_with("\x1bO")
+        if !partial || std.os.term_poll(0, std.os.POLLIN, 25) <= 0 { return batatui.decode_events(text) }
+    }
+}
+
+/// Spike screen: shows each key, the frame rate and a truecolor ramp. Esc quits.
+pub fn spike() needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    let fd = std.os.from_raw(0)
+    defer { let _ = std.os.into_raw(move fd) }
+    let saved = std.sys.Tty.raw_mode(fd)?
+    defer { std.sys.Tty.restore(fd, saved) ?? () }
+    std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l")?
+    defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?1049l") ?? () }
+    let term = batatui.Terminal {}
+    let start = std.sys.Clock.now()
+    let next = start
+    let frames: u64 = 0
+    let keys: u64 = 0
+    let last = "none"
+    loop {
+        let now = std.sys.Clock.now()
+        if now >= next {
+            frames += 1
+            next = now + FRAME_NS
+            let size = std.sys.Tty.winsize(fd)?
+            let area = batatui.rect(0, 0, size.cols.to_u64(), size.rows.to_u64())
+            let f = term.frame(area)
+            for x in area.x..area.right() {
+                let red = ((x + frames) % 128).to_u8() + 18
+                f.buffer.paint(area.column(x), batatui.Style { bg: .Rgb(red, 10, 12) })
+            }
+            let secs = max_one((now - start) / 1000000)
+            let info = "keys=$keys last=$last frames=$frames fps=${frames * 1000 / secs}"
+            f.render_widget(batatui.Bordered { block: batatui.Block { title: "spike" }, content: info }, area)
+            std.sys.Stdio.write_out(term.flush(move f))?
+        }
+        let left = batatui.sub(next, std.sys.Clock.now()) / 1000000
+        for event in read_keys(left.to_i32())? {
+            if event is .Key(k) {
+                if k == "\x1b" || k == "\x03" { return }
+                keys += 1
+                last = k.clone()
+            }
+        }
+    }
+}
+
+priv fn max_one(n: u64) -> u64 { batatui.max(n, 1) }
