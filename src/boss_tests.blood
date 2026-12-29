@@ -170,3 +170,19 @@ test "the Count starts two words ahead, and still has to finish" {
     assert race.letters_at(0) == 10
     assert !race.has_finished(race.lands_ns[race.lands_ns.len() - 12])
 }
+test "bosses out of reach are rude, beaten ones are sore, and near ones keep quiet" {
+    let all = bl00dtype.cast.bosses()
+    let seen: Vec<str> = []
+    for n in 0..200u64 {
+        let .Some((who, words)) = heckle(all, [], 92, n) else { fail std.NotFound {} }
+        assert all.any({ b => b.short == who && b.bpm > 102 && b.grudge != words }) && !words.contains("{")
+        if !seen.contains(words) { seen.push(words.clone()) }
+    }
+    assert seen.len() > 20
+    assert heckle(all, [], 190, 1) is .None
+    let beaten = [fight(b.slug, true) for b in all]
+    let .Some((_, sore)) = heckle(all, beaten, 60, 3) else { fail std.NotFound {} }
+    assert all.any({ b => b.grudge == sore })
+    // The same case gets the same answer.
+    assert heckle(all, [], 60, 7) == heckle(all, [], 60, 7)
+}

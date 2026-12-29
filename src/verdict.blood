@@ -5,20 +5,27 @@ pub struct Band {
     /// Lowest BPM in the band; it ends where the next one starts.
     pub from: u64
     pub name: str
-    pub line: str
+    /// What the doctor says. The first is the usual one.
+    pub lines: [str; 6]
 }
 
 /// Every threshold, lowest first.
 pub fn bands() -> [Band; 7] {
     [
-        Band { from: 0, name: "Bradycardia", line: "Check for a pulse." },
-        Band { from: 20, name: "Low blood pressure", line: "Drink some water and try again." },
-        Band { from: 40, name: "Normal", line: "Healthy. Boring, but healthy." },
-        Band { from: 60, name: "Elevated", line: "Cut down on the energy drinks." },
-        Band { from: 80, name: "Stage 1 Hypertension", line: "Your keyboard is worried about you." },
-        Band { from: 110, name: "Stage 2 Hypertension", line: "See a doctor." },
-        Band { from: 140, name: "Hypertensive crisis", line: "Call an ambulance. For the keyboard." },
+        Band { from: 0, name: "Bradycardia", lines: ["Check for a pulse.", "The keys are the raised bits.", "We have started the paperwork, just in case.", "Moss has overtaken you. It sends its best.", "The patient may be a photograph.", "Time of death: pending. It is loading."] },
+        Band { from: 20, name: "Low blood pressure", lines: ["Drink some water and try again.", "A biscuit would help. Take two.", "Your blood is here, but it is not in a hurry.", "We have seen faster drips.", "Raise your legs. Then raise your standards.", "The keyboard thinks you have left."] },
+        Band { from: 40, name: "Normal", lines: ["Healthy. Boring, but healthy.", "Nothing wrong with you. We looked twice.", "A perfectly good heart. Shame about the plot.", "You may go home. Nobody will write a song about it.", "Textbook. Page four, the dull bit.", "The students were hoping for something worse."] },
+        Band { from: 60, name: "Elevated", lines: ["Cut down on the energy drinks.", "Something has upset you. Was it a semicolon?", "Your fingers are writing cheques your heart must cash.", "Warm to the touch. The keys, we mean.", "Have you tried sitting down? You are sitting? Oh.", "Promising. In medicine that is not a compliment."] },
+        Band { from: 80, name: "Stage 1 Hypertension", lines: ["Your keyboard is worried about you.", "The space bar has asked for a day off.", "We can hear you from the car park.", "Your fingers left without you.", "Nurse, the big plasters.", "Several letters have filed complaints. Mostly E."] },
+        Band { from: 110, name: "Stage 2 Hypertension", lines: ["See a doctor.", "See two doctors. Race them.", "The keys are now a skin condition.", "We are out of ice. You did that.", "Please stop. The other patients are taking bets.", "Your fingerprints have been found in tomorrow."] },
+        Band { from: 140, name: "Hypertensive crisis", lines: ["Call an ambulance. For the keyboard.", "The ambulance could not keep up.", "This is no longer typing. This is weather.", "The fire brigade would like a word. You have already typed it.", "Medically, you are a hummingbird.", "We have named a condition after you. It is not flattering."] },
     ]
+}
+
+/// The doctor's words for case number `n`: always the same for the same case.
+pub fn Band.line(b: Band, n: u64) -> str {
+    let rng = std.rand.Rng { state: n + 1 }
+    b.lines[rng.below(b.lines.len())].clone()
 }
 
 /// SpO2 below this adds the arrhythmia note.

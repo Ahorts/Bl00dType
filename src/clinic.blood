@@ -20,6 +20,8 @@ pub struct Clinic {
     /// The typing lesson being taught, if any, and how all of them went.
     pub lesson: Option<u64> = .None
     pub lessons: Vec<bl00dtype.lessons.Result> = []
+    /// Every blood test so far.
+    pub bloodwork: Vec<bl00dtype.bloodwork.Result> = []
     /// Dr. Clot's margin stays at its highest.
     pub no_mercy: bool = false
     pub profile: bl00dtype.rank.Profile = bl00dtype.rank.Profile {}
@@ -123,6 +125,23 @@ pub fn Clinic.replay(c: Clinic, again: bl00dtype.store.Rerun) -> Visit {
         limit_ns: again.limit_ns
         race: .Some(move race)
     }
+}
+
+/// Types the blood of a run that is not on file yet.
+pub fn Clinic.type_blood(mut c: Clinic, reading: bl00dtype.session.Reading, log: [bl00dtype.session.Keystroke], wait_ns: u64) -> bl00dtype.bloodwork.Result
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let (kind, measure, value) = bl00dtype.bloodwork.Sample.take(log, wait_ns, reading.bpm, reading.spo2, c.history).diagnose()
+    let result = bl00dtype.bloodwork.Result { time: reading.time, case_number: reading.case_number, kind, measure, value }
+    if c.dir is .Some(d) { bl00dtype.store.save_bloodwork(d, result)? }
+    c.bloodwork.push(result.clone())
+    result
+}
+
+/// The rank and the usual blood type, for the header. Empty for someone new.
+pub fn Clinic.badge(c: Clinic) -> str {
+    let rank = if c.profile.rank == 0 { "" } else { c.profile.title() }
+    let .Some(kind) = bl00dtype.bloodwork.dominant(c.bloodwork) else { return rank }
+    if rank.is_empty() { "Type ${kind.short()}" } else { "$rank, ${kind.short()}" }
 }
 
 /// Files a lesson. It is practice, so it never touches the history, the average or the XP. A pass

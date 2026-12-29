@@ -108,6 +108,10 @@ and leaving early earn nothing.
 | Bloodhound | 16,000 | 10 wins against Dr. Clot | `--theme blood-moon` |
 | Vampire | 25,000 | a run at 120 BPM and 97% SpO2 | `--theme nocturne` |
 
+Every run also gets your blood tested. There are eight types, from Universal Donor to Backspace Negative,
+and `bl00dtype --bloodwork` shows which ones you have had. Bosses you have not beaten may comment on your
+results. They are not kind.
+
 `bl00dtype --profile` shows your medical record. Records need a run of at least ten words.
 
 ## 6. Possible side effects

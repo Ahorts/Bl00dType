@@ -210,7 +210,7 @@ test "the card shows every result, even on the smallest screen and with a long f
             let shown = card_drawn(card_of(bpm, batatui.repeat("fact ", 200)), kit(.Unicode, .Full, false), w, h).buffer.plain()
             for part in ["CHECKUP RESULTS · CASE #0142", "o options", "SpO2", "88%", "Irregular beats", "Problem keys: R x3, space x2, E x1", "Arrhythmia detected",
                 "Flatlined, then resuscitated", "Chronic inflammation of the letter R", "Dr. B. Lood (not a doctor)", "Enter next", "q menu",
-                bl00dtype.verdict.diagnose(bpm).name, bl00dtype.verdict.diagnose(bpm).line, "╔", "╝"] { assert shown.contains(part) }
+                bl00dtype.verdict.diagnose(bpm).name, if w < 80 { bl00dtype.verdict.diagnose(bpm).lines[0].clone() } else { bl00dtype.verdict.diagnose(bpm).line(142) }, "╔", "╝"] { assert shown.contains(part) }
         }
     }
 }
@@ -480,5 +480,20 @@ test "the preview shows a crisis and both answers" {
             let shown = f.buffer.plain()
             assert w == 10 || shown.contains("CRISIS") && shown.contains("Enter keep them") && shown.contains("s keep it still")
         }
+    }
+}
+test "the blood type slides onto the card, and never pushes anything off it" {
+    for kind in bl00dtype.bloodwork.ALL {
+        let c = card_of(85, "A fact.")
+        c.blood = .Some(bl00dtype.bloodwork.Result { time: 0, case_number: 142, kind, measure: "Pauses", value: "3 long ones" })
+        let early = card_drawn(c, kit(.Unicode, .Full, false), 80, 24).buffer.plain()
+        c.shown_ms = 450
+        let late = card_drawn(c, kit(.Unicode, .Full, false), 80, 24).buffer.plain()
+        assert early != late && card_drawn(c, kit(.Unicode, .Full, true), 80, 24).buffer.plain() == late
+        for part in ["Blood type ${kind.short()}, ${kind.name()}", "Pauses: 3 long ones", "Dr. B. Lood", "Enter next", "Irregular beats", "Problem keys"] { assert late.contains(part) }
+        assert card_drawn(c, kit(.Unicode, .Full, false), MIN_COLS, MIN_ROWS).buffer.plain().contains("Dr. B. Lood")
+        assert is_ascii(card_drawn(c, kit(.Ascii, .None, false), 80, 24).buffer.plain())
+        let sizes = [batatui.width(row) for row in bl00dtype.letters.blood(kind.short(), false)]
+        assert sizes[0] == sizes[1] && sizes[1] == sizes[2]
     }
 }

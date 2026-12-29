@@ -17,7 +17,7 @@ test "a typed line becomes a reading" {
         assert out.contains("BL00DTYPE -- CASE #0142 - TEST WARD")
         assert !out.contains("Escalating")
         let results = checkup(r, passage())
-        assert results.contains("Healthy. Boring, but healthy.")
+        assert results.contains(bl00dtype.verdict.diagnose(48).line(142))
         assert results.contains("A fact.")
         assert results.contains("Dr. B. Lood (not a doctor)")
         assert !report(r).contains("A fact.")
@@ -46,7 +46,7 @@ test "case numbers pad to four digits" {
 test "low accuracy adds the arrhythmia note" {
     let r = bl00dtype.session.Reading { case_number: 1, time: 0, passage: "t/1", difficulty: 1, bpm: 150, spo2: 89, mistakes: 20 }
     assert checkup(r, passage()).contains("Arrhythmia detected")
-    assert checkup(r, passage()).contains("Call an ambulance. For the keyboard.")
+    assert checkup(r, passage()).contains(bl00dtype.verdict.diagnose(150).line(1))
 }
 test "every built-in passage wraps to fit 80 columns" {
     for pack in bl00dtype.packs.built_in()? {

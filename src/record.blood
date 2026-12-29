@@ -88,3 +88,25 @@ pub fn history(readings: [bl00dtype.session.Reading], k: bl00dtype.draw.Kit) -> 
     out.push("      Last ${shown.len()}: best $top, average ${sum / shown.len()}. The newest is on the right.\n")
     out
 }
+
+/// The blood tests: a bar for each type over the last fifty, and when you first had it.
+pub fn bloodwork(results: [bl00dtype.bloodwork.Result], k: bl00dtype.draw.Kit) -> str {
+    let out = "\n${red("BLOODWORK", k)}\n\n"
+    if results.is_empty() { return "$out  The laboratory is still waiting for a sample.\n" }
+    let late = results[batatui.sub(results.len(), 50)..]
+    for kind in bl00dtype.bloodwork.ALL {
+        let n = bl00dtype.bloodwork.count(late, kind)
+        let first = ""
+        if results.find_index({ r => r.kind == kind }) is .Some(i) { first = "  since ${day(results[i].time)}" }
+        let short = kind.short()
+        let name = kind.name()
+        out.push("  $short${batatui.repeat(" ", 5 - short.len())}$name${batatui.repeat(" ", 21 - name.len())}${red(batatui.repeat(k.glyphs.full, (n + 1) / 2), k)}${if n > 0 { " " } else { "" }}$n$first\n")
+    }
+    out.push("\n")
+    if bl00dtype.bloodwork.dominant(results) is .Some(kind) { out.push("  Usually ${kind.short()}, ${kind.name()}. ${kind.note()}\n") }
+    if bl00dtype.bloodwork.is_universal(results) { out.push("  UNIVERSAL RECIPIENT. You have had all eight. The leeches are very excited.\n") }
+    out
+}
+
+/// The date, UTC, such as 2026-12-29. A nonsense time gives the nearest date that makes sense.
+priv fn day(time: i64) -> str { std.time.format_date(std.time.civil_from_days(std.num.clamp(time / 86400, 0, 2932896))) }

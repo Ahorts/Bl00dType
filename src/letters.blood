@@ -77,3 +77,18 @@ pub fn number(n: u64, is_ascii: bool) -> Vec<str> {
     }
     rows
 }
+
+/// A blood type such as `AB-`, in the size of the digits.
+pub fn blood(kind: str, is_ascii: bool) -> Vec<str> {
+    let rows: Vec<str> = ["", "", ""]
+    for i in 0..kind.len() {
+        let art: [str; 3] = match (kind.byte(i), is_ascii) {
+            ('A', false) => ["█▀█", "█▀█", "▀ ▀"], ('B', false) => ["█▀▄", "█▀▄", "▀▀ "], ('O', false) => ["█▀█", "█ █", "▀▀▀"]
+            ('+', false) => [" ▄ ", "▀█▀", "   "], (_, false) => ["   ", "▀▀▀", "   "]
+            ('A', true) => [" _ ", "|_|", "| |"], ('B', true) => [" _ ", "|_)", "|_)"], ('O', true) => [" _ ", "| |", "|_|"]
+            ('+', true) => ["   ", "-+-", "   "], (_, true) => ["   ", "---", "   "]
+        }
+        for y in 0..3u64 { if i > 0 { rows[y].push(" ") }; rows[y].push(art[y]) }
+    }
+    rows
+}

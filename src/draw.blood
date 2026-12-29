@@ -139,7 +139,7 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
         f.buffer.label(foot, "Start typing. Tab, Enter restarts.", .Left, quiet)
     } else {
         let used = f.buffer.write(foot, band.name, label)
-        let _ = f.buffer.write(batatui.rect(foot.x + used, foot.y, batatui.sub(foot.w, used + 12), 1), ". ${band.line}", quiet)
+        let _ = f.buffer.write(batatui.rect(foot.x + used, foot.y, batatui.sub(foot.w, used + 12), 1), ". ${band.lines[0]}", quiet)
     }
     f.buffer.label(foot, "Esc menu", .Right, quiet)
     if s.run.is_flat { draw_box(mut f, k, heat, accent, ["Flatlined.", "Press any key to resuscitate."]) }
@@ -153,6 +153,14 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
 const LEAVING: [str; 3] = ["Discharge yourself against", "medical advice?", "y leave    n stay"]
 
 /// The checkup card, with the heart still beating at the speed just typed.
+const SLIDE_MS: u64 = 450
+
+/// Each letter has its colour, and a minus is a little closer to the text.
+priv fn blood_ink(k: Kit, kind: bl00dtype.bloodwork.Kind, heat: f64) -> batatui.Style {
+    let ramp = match kind.letters() { "O" => k.palette.good, "A" => k.palette.accent, "B" => k.palette.mistake, _ => k.palette.warning }
+    batatui.fg(k.depth.ink(bl00dtype.heat.mix(ramp.at(heat), k.palette.text.at(heat), if kind.is_positive() { 0.15 } else { 0.5 })))
+}
+
 pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) {
     let area = f.buffer.area
     let heat = m.heat
@@ -174,7 +182,7 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     }
     let width = batatui.min(area.w - 2, 68)
     let band = bl00dtype.verdict.diagnose(r.bpm)
-    let lines: Vec<batatui.Span> = [batatui.span(band.name, label), batatui.span(band.line, text)]
+    let lines: Vec<batatui.Span> = [batatui.span(band.name, label), batatui.span(if width < 68 { band.lines[0].clone() } else { band.line(r.case_number) }, text)]
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { lines.push(batatui.span("${k.glyphs.warning} Arrhythmia detected", warning)) }
     if r.flatlined { lines.push(batatui.span("${k.glyphs.warning} Flatlined, then resuscitated", warning)) }
     if !card.problem_keys.is_empty() {
@@ -186,6 +194,16 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     if card.race is .Some(race) {
         let ink = bold(k.ink(if race.1 { k.palette.good } else { k.palette.mistake }, heat))
         for row in bl00dtype.line.wrap(race.0, width - 6).split("\n") { lines.push(batatui.span(row, ink)) }
+    }
+    // The laboratory, as far as there is room.
+    if card.blood is .Some(blood) {
+        let kind = blood.kind
+        let lab = [
+            batatui.span("Blood type ${kind.short()}, ${kind.name()}", bold(blood_ink(k, kind, heat))), batatui.span("${blood.measure}: ${blood.value}", quiet)
+            batatui.span(kind.note(), text), batatui.span("Compatible with: ${kind.compatible()}", quiet)
+        ]
+        if !card.news.is_empty() && lines.len() + 10 <= area.h { lines.push(batatui.span(card.news, warning)) }
+        for span in lab { if lines.len() + 10 <= area.h { lines.push(span.clone()) } }
     }
     if !card.quote.is_empty() {
         let said = bl00dtype.line.wrap(card.quote, width - 6).split("\n")
@@ -219,6 +237,16 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     for y in 0..2u64 {
         let _ = f.buffer.write(table.row(y), cells[y].0, quiet)
         f.buffer.label(table.row(y), cells[y].1, .Right, label)
+    }
+    if card.blood is .Some(blood) {
+        let label_art = bl00dtype.letters.blood(blood.kind.short(), k.glyphs.set == .Ascii)
+        let wide = batatui.width(label_art[0])
+        let rest = inside.x + used + 10
+        if rest + wide < table.x {
+            // It slides in from the right.
+            let away = if k.is_calm { 0 } else { batatui.sub(SLIDE_MS, card.shown_ms) * (inside.right() - rest) / SLIDE_MS }
+            for y in 0..3u64 { let _ = f.buffer.write(batatui.rect(rest + away, inside.y + y + 1, inside.right() - rest - away, 1), label_art[y], bold(blood_ink(k, blood.kind, heat))) }
+        }
     }
     for y in 0..lines.len() { let _ = f.buffer.write(inside.row(y + 5), lines[y].content, lines[y].style) }
     if card.lesson is .None { let _ = f.buffer.write(inside.row(inside.h - 1), "+${card.xp} XP", label) }

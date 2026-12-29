@@ -34,3 +34,12 @@ test "trophies and the list of bosses" {
     let slow = bl00dtype.rank.Profile { best_bpm: 45 }
     assert bosses(slow, [won.clone()]).split("\n")[1].ends_with("opens when your best is 50 BPM")
 }
+test "bloodwork shows every type, the usual one, dates and the badge" {
+    let r = [bl00dtype.bloodwork.Result { time: 1798502400, case_number: 1, kind: .BNegative, measure: "Backspace", value: "14% of all keys" } for _ in 0..6u64]
+    let out = bloodwork(r, kit(.Ascii))
+    for kind in bl00dtype.bloodwork.ALL { assert out.contains(kind.name()) }
+    assert out.contains("### 6  since 2026-12-29") && out.contains("Usually B-, Backspace Negative.") && !out.contains("UNIVERSAL")
+    assert bloodwork([], kit(.Ascii)).contains("still waiting")
+    let all = [bl00dtype.bloodwork.Result { time: 9223372036854775807, case_number: 1, kind, measure: "", value: "" } for kind in bl00dtype.bloodwork.ALL]
+    assert bloodwork(all, kit(.Ascii)).contains("UNIVERSAL RECIPIENT")
+}

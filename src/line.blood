@@ -36,7 +36,7 @@ pub fn report(r: bl00dtype.session.Reading) -> str {
     out.push("  Diagnosis        ${band.name}\n")
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { out.push("  Arrhythmia detected\n") }
     if r.flatlined { out.push("  Flatlined, then resuscitated\n") }
-    out.push("\n${band.line}\n${bl00dtype.meta.DOCTOR}\n")
+    out.push("\n${band.line(r.case_number)}\n${bl00dtype.meta.DOCTOR}\n")
     out
 }
 
