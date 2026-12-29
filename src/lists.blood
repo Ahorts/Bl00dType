@@ -32,8 +32,9 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
     let inside = area.inner(3, 1)
     let foot = inside.row(inside.h - 1)
     let top: u64 = 1
+    let big = lobby_of(area, l)
     if l.is_home {
-        top = home_title(mut f, k, area, accent, k.background(m, now_ns), floor, ms)
+        top = home_title(mut f, k, area, accent, k.background(m, now_ns), floor, big, ms)
         draw_ecg(mut f, k, batatui.rect(0, 0, area.w, area.h), m, k.background(m, now_ns), quiet)
         // On the line above the ECG, if all of it fits.
         if !l.tannoy.is_empty() && l.tannoy.len() + 14 <= area.w { let _ = f.buffer.write(batatui.rect(8, area.h - 7, area.w - 10, 1), " ${l.tannoy} ", quiet) }
@@ -42,12 +43,19 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
         for row in bl00dtype.line.wrap(l.about, batatui.min(inside.w, 72)).split("\n") { let _ = f.buffer.write(batatui.rect(inside.x, top, inside.w, 1), row, text); top += 1 }
         top += 1
     }
+    let _ = f.buffer.write(foot, if l.is_home { l.status } else { l.keys }, quiet)
+    if l.is_home && l.status.len() + 26 < foot.w { f.buffer.label(foot, "Arrows and Enter", .Right, quiet) }
+    if big is .Some(at) {
+        lobby(mut f, l, at, m, k, now_ns, text)
+        if l.is_leaving { draw_box(mut f, k, m.heat, accent, LEAVING) }
+        return
+    }
     let widest: u64 = 0
     for item in l.items { widest = std.num.max(widest, item.label.len()) }
     // The list scrolls to keep the picked line in view.
     let room = batatui.min(l.items.len(), if l.is_home { area.h - 7 - top } else { foot.y - 1 - top })
     let first = batatui.min(batatui.sub(l.row, room / 2), l.items.len() - room)
-    let has_faces = l.items[l.row].who.is_some() && area.w >= 78 && area.h >= ART_ROWS + 8
+    let has_faces = !l.is_home && l.items[l.row].who.is_some() && area.w >= 78 && area.h >= ART_ROWS + 8
     let left = if l.is_home { inside.x + batatui.sub(inside.w, widest + 38) / 2 } else { inside.x }
     let right = inside.right() - if has_faces { bl00dtype.cast.PIXELS + 2 } else { 0 }
     for y in 0..room {
@@ -68,30 +76,30 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
             f.buffer.label(batatui.rect(side.x, side.bottom() + 2, side.w, 1), who.about, .Center, text)
         }
     }
-    let _ = f.buffer.write(foot, if l.is_home { l.status } else { l.keys }, quiet)
-    if l.is_home && l.status.len() + 26 < foot.w { f.buffer.label(foot, "Arrows and Enter", .Right, quiet) }
     if l.is_leaving { draw_box(mut f, k, m.heat, accent, LEAVING) }
 }
 
 /// The name of the place as on the splash, still bleeding: now and then a drop comes loose and falls to
 /// `floor`. In a small window, just the name. Returns the row for what follows.
-priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: batatui.Style, back: bl00dtype.heat.Rgb, floor: u64, ms: u64) -> u64 {
+priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: batatui.Style, back: bl00dtype.heat.Rgb, floor: u64, lobby: Option<Lobby>, ms: u64) -> u64 {
     let art = bl00dtype.letters.title(bl00dtype.meta.TITLE) ?? []
     if art.is_empty() || area.w < art[0].len() + 6 || area.h < 24 {
         f.buffer.label(area.row(1), bl00dtype.meta.TITLE, .Center, accent)
         return 2
     }
-    let at = batatui.rect((area.w - art[0].len()) / 2, 1, art[0].len(), 5)
-    draw_bleeding(mut f, k, art, at, 2, if k.is_calm { 60000 } else { ms }, back)
+    let scale = if lobby is .Some(l) { l.scale } else { 1 }
+    let wide = art[0].len() * scale
+    let at = batatui.rect(if lobby is .Some(l) { l.x } else { (area.w - wide) / 2 }, if lobby is .Some(_) { 2 } else { 1 }, wide, 5 * scale)
+    draw_bleeding(mut f, k, art, at, scale, 2, if k.is_calm { 60000 } else { ms }, back)
     if !k.is_calm {
         let drop = batatui.fg(k.depth.ink(bl00dtype.heat.mix(k.palette.accent.at(1.0), back, 0.45)))
         for x in 0..at.w {
-            let length = batatui.min(DRIPS[x % DRIPS.len()], 2)
-            if length == 0 || art[4].byte(x) != '#' { continue }
+            let length = batatui.min(DRIPS[x / scale % DRIPS.len()], 2)
+            if length == 0 || x % scale != 0 || art[4].byte(x / scale) != '#' { continue }
             // Each drip lets go in its own time, and the drop speeds up as it falls.
             let since = (ms + scatter(x, 11) % 7000) % 7000
             let half = since * since / 28000
-            let y = 6 + length + half / 2
+            let y = at.bottom() + length * scale + half / 2
             if ms > 1500 && y < floor { f.buffer.set(at.x + x, y, if k.glyphs.set == .Ascii { "'" } else if half % 2 == 0 { "▀" } else { "▄" }, drop) }
         }
     }
