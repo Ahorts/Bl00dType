@@ -1,9 +1,85 @@
 namespace bl00dtype
 
+/// A typing speed test that reads you like a patient.
+@derive(cli.Command)
+struct Args {
+    /// Only use this pack
+    pack: Option<str> = .None
+    /// List the packs and stop
+    packs: bool = false
+    /// Only use passages of this difficulty, 1 to 3
+    difficulty: Option<u64> = .None
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, std.os.Libc } {
-        try { bl00dtype.ui.spike()?; 0 } catch {
-            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("terminal I/O failed"); 1 }
+        cli.run_as<Args>(bl00dtype.meta.COMMAND, bl00dtype.meta.VERSION) { args =>
+            try { admit(args)? } catch {
+                std.sys.IoError { path, .. } => complain("cannot read or write $path")
+                bl00dtype.packs.BadPack { line, problem } => complain("broken built-in pack, line $line: $problem")
+            }
         }
     }
+}
+
+priv fn complain(problem: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("${bl00dtype.meta.COMMAND}: $problem")
+    1
+}
+
+priv fn admit(args: Args) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Random }
+    fails { std.sys.IoError, bl00dtype.packs.BadPack } {
+    let packs = bl00dtype.packs.built_in()?
+    let dir = bl00dtype.store.data_dir()
+    let history: Vec<bl00dtype.session.Reading> = []
+    let recent: Vec<str> = []
+    if dir is .Some(d) {
+        let (own, warnings) = bl00dtype.store.user_packs(d, packs)?
+        for w in warnings { std.sys.Stdio.eprintln("Skipped $w") }
+        packs.append_move(move own)
+        history = bl00dtype.store.history(d)?
+        recent = bl00dtype.store.recent(d)?
+    }
+    if args.packs {
+        std.sys.Stdio.write_out(pack_list(packs))?
+        return 0
+    }
+    if args.difficulty is .Some(d) {
+        if d < 1 || d > 3 { return complain("difficulty must be 1, 2 or 3") }
+    }
+    let slug: Option<str> = .None
+    if args.pack is .Some(wanted) {
+        slug = bl00dtype.packs.find(packs, wanted)
+        if slug is .None { return complain("no pack called \"$wanted\". Try --packs") }
+    }
+    // An explicit choice beats the doctor's.
+    let step_up: Option<u64> = if args.pack is .None && args.difficulty is .None { bl00dtype.session.escalation(history) } else { .None }
+    let difficulty = if step_up is .Some(_) { step_up } else { args.difficulty }
+    let rng = std.rand.Rng { state: seed() }
+    let .Some(passage) = bl00dtype.packs.choose(packs, slug, difficulty, recent, mut rng) else {
+        return complain("no passage matches that pack and difficulty")
+    }
+    let .Some(reading) = bl00dtype.line.run(passage, bl00dtype.session.next_case(history), step_up.is_some())? else {
+        std.sys.Stdio.write_out("\nNo reading taken.\n")?
+        return 0
+    }
+    if dir is .Some(d) { bl00dtype.store.save(d, reading)? }
+    0
+}
+
+priv fn seed() -> u64 needs { std.sys.Random, std.sys.Clock } {
+    let n: u64 = 0
+    for byte in std.sys.Random.bytes(8) ?? [] { n = n << 8 | byte.to_u64() }
+    if n == 0 { std.sys.Clock.now() } else { n }
+}
+
+priv fn pack_list(packs: [bl00dtype.packs.Pack]) -> str {
+    let out = ""
+    for pack in packs {
+        let gap = batatui.repeat(" ", batatui.sub(16, pack.slug.len()))
+        let n = pack.passages.len()
+        out.push("${pack.slug}$gap${pack.name}, $n ${if n == 1 { "passage" } else { "passages" }}, difficulty ${pack.difficulty}\n")
+    }
+    out
 }
