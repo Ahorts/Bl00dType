@@ -154,7 +154,8 @@ In kitty and Ghostty the cast and their rooms are real, moving pictures, painted
 
 The portraits are original pixel art. They lean on anime faces and old monster films: Nosferatype is
 a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
-Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*. The music borrows
+Voltaire, Hippocrates, Xerxes, Lucrezia Borgia, Torquemada, Lewis Carroll's
+*Jabberwocky* and Dumas's *The Count of Monte Cristo*. The music borrows
 from J. S. Bach's Toccata in D minor (Nosferatype), W. A. Mozart's Symphony No. 40 (Plasmadeus), the
 chant *Dies irae* (O Negative) and the chords of *La Folia* (Leucrezia); the rest is the program's own.
 

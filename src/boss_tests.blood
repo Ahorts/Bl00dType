@@ -52,7 +52,7 @@ test "Scabbard stops after a sentence" {
     assert race.lands_ns[stop + 1] - race.lands_ns[stop] > 700000000
     assert plain.lands_ns[stop + 1] - plain.lands_ns[stop] < 700000000
 }
-test "Hypodermia and Plasmadeus start fast" {
+test "Jabberwock and Plasmadeus start fast" {
     for slug in ["needle", "plasma"] {
         let race = bl00dtype.rival.Race.duel(boss(slug), 3, true)
         let early = race.their_bpm(8 * SEC)
@@ -69,7 +69,7 @@ test "Lou gains while you stop, and only then" {
     let gained = race.letters_at(9 * SEC) - steady
     assert gained >= 22 && gained <= 36
 }
-test "Constricta makes mistakes cost 0.3 seconds" {
+test "Torniquemada makes mistakes cost 0.3 seconds" {
     let race = bl00dtype.rival.Race.duel(boss("tourniquet"), 1, true)
     let later = race.letters_at(13 * SEC)
     race.watch(run_of(race, [0], 10), 10 * SEC)

@@ -443,33 +443,34 @@ WWVvv....vvvgggggGGGvvv...WWVvv.
 ...kNNNNNNNNNNNNkkkkkkkkkkkkk...
 ...kNNNNNNNNNNNNkkkkkkkkkkkkk...
 "#),
-        ("needle", r#"@name Hypodermia
-@short Hypodermia
+        ("needle", r#"@name Jabberwock
+@short Jabberwock
 @bpm 90
 @quirk early
 @about Starts a quarter faster.
 
 move: First Jab
 does: A quarter faster for the first quarter of the text.
-weak: Everything after that. She goes cold.
-story: The chart says you are due a blood test. Hypodermia has been waiting behind the door with the lights off.
-start: Sharp scratch.
-start: Look at the poster of the kitten. Do not look at me.
-lead: There. That was the worst bit.
-lead: You have gone a funny colour, darling.
-passed: Oh, you are one of the brave ones.
-wins: All done. You may have a sticker, but not a good one.
-loses: Well, I never. I may need to sit down with a biscuit myself.
-sass: You will feel a small scratch. It is my opinion.
+weak: Afterwards. His lenses steam up.
+story: The chart says you are due a blood test. The doctor behind the door has not taken his mask off since the plague. Nobody has liked to tell him.
+start: Sharp scratch. They all say that. I mean it.
+start: Look at the kitten on the poster. It looked at me once.
+lead: There. That was the worst bit. For you.
+lead: A funny colour, that. I collect them.
+passed: Hm. The brave ones always taste of iron.
+wins: All done. You may have a sticker. It says SORRY.
+loses: Well. I may need to sit down with a biscuit. Through the mask, if I can.
+sass: You will feel a small scratch. That is my professional opinion of you.
 sass: {bpm}. I have seen drips with more drive.
-sass: Hold still. Oh, you were typing? I could not tell.
-grudge: I still have your chart. I drew a little frown on it.
+sass: I treated a whole village once. It was quieter afterwards. So are you.
+grudge: I still have your chart. I drew a little coffin on it, and then a nicer one.
 
 @passage
-Just pop your sleeve up for me, lovely. Have you had this done before? Did you
-faint? You can tell me, I will only write it on the board. Most people look
-away, and some of them sing. We had a rugby player in this morning who asked for
-his mum, and she was next, and she was worse. Now then. On three. One.
+Sleeve up, please. The hat stays on. People ask about the beak, and I tell them
+it is for the smell, and then they ask what smell. Most look away. Some of them
+sing. A rugby player came in this morning and asked for his mum, and she was
+next, and she was worse. I have done this for four hundred years and I have
+never once been offered a chair. On three. One.
 
 @portrait
 ................................
@@ -881,24 +882,24 @@ kkkkkkkkkkkkWWWWWWWWkkkkkkWkkkkk
 kkkkkkkkkkkggggggggggkkkkkWkkkkk
 kkkkkkkkkkkggggggggggkkkkWWWWkkk
 "#),
-        ("tourniquet", r#"@name Constricta
-@short Constricta
+        ("tourniquet", r#"@name Torniquemada
+@short Torniquemada
 @bpm 110
 @quirk freezes
 @about Your mistakes tighten the strap.
 
 move: Tighten
-does: Each of your mistakes is worth 0.3 seconds to her.
+does: Each of your mistakes is worth 0.3 seconds to him.
 weak: Slow hands that never slip.
-story: The Count left a door open behind him, and you cut your arm on it. A nun called Constricta says she can fix that. She does not say how.
-start: I run a tight ward. You will find out how tight.
+story: The Count left a door open behind him, and you cut your arm on it. Down in the chapel sits a man wrapped in his own straps. He says he can fix that. He does not say how.
+start: Nobody expects a ward round.
 start: One slip, and I squeeze. We understand each other.
-lead: Can you still feel your fingers? Pity.
-lead: I heard that typo from the corridor.
-passed: Loosen up, she says. To me. The nerve.
+lead: Still feel your fingers? Not finished.
+lead: I heard that typo through a hymn.
+passed: You wriggle well. A longer strap, then.
 wins: Circulation is a privilege. Yours has been withdrawn.
-loses: Very well. You may have your arm back.
-sass: Every mistake is a sin, child. You had quite a morning.
+loses: Released without charge. It has never happened before. I do not know where the form is.
+sass: Every mistake is a confession. You had a great deal to get off your chest.
 sass: I have tied knots faster than that, on people who were running.
 sass: {bpm} BPM. I shall pray for your ring fingers.
 grudge: I loosened the strap for you. Once.

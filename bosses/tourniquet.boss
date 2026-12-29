@@ -1,21 +1,21 @@
-@name Constricta
-@short Constricta
+@name Torniquemada
+@short Torniquemada
 @bpm 110
 @quirk freezes
 @about Your mistakes tighten the strap.
 
 move: Tighten
-does: Each of your mistakes is worth 0.3 seconds to her.
+does: Each of your mistakes is worth 0.3 seconds to him.
 weak: Slow hands that never slip.
-story: The Count left a door open behind him, and you cut your arm on it. A nun called Constricta says she can fix that. She does not say how.
-start: I run a tight ward. You will find out how tight.
+story: The Count left a door open behind him, and you cut your arm on it. Down in the chapel sits a man wrapped in his own straps. He says he can fix that. He does not say how.
+start: Nobody expects a ward round.
 start: One slip, and I squeeze. We understand each other.
-lead: Can you still feel your fingers? Pity.
-lead: I heard that typo from the corridor.
-passed: Loosen up, she says. To me. The nerve.
+lead: Still feel your fingers? Not finished.
+lead: I heard that typo through a hymn.
+passed: You wriggle well. A longer strap, then.
 wins: Circulation is a privilege. Yours has been withdrawn.
-loses: Very well. You may have your arm back.
-sass: Every mistake is a sin, child. You had quite a morning.
+loses: Released without charge. It has never happened before. I do not know where the form is.
+sass: Every mistake is a confession. You had a great deal to get off your chest.
 sass: I have tied knots faster than that, on people who were running.
 sass: {bpm} BPM. I shall pray for your ring fingers.
 grudge: I loosened the strap for you. Once.
