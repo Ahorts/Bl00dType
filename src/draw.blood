@@ -748,5 +748,7 @@ pub fn promotion_zoom(k: Kit, area: batatui.Rect, p: bl00dtype.rank.Profile, bef
     let art = bl00dtype.letters.banner(p.title()) ?? []
     let widest: u64 = 0
     for row in art { widest = std.num.max(widest, row.len()) }
-    k.times(area, std.num.max(widest + 4, MIN_COLS), art.len() + p.gains(before).len() + 11)
+    // The title, gaps and ECG, and a vampire's extra line.
+    let rest: u64 = if p.rank >= bl00dtype.rank.VAMPIRE && before < p.rank { 11 } else { 10 }
+    k.times(area, std.num.max(widest + 4, MIN_COLS), art.len() + p.gains(before).len() + rest)
 }

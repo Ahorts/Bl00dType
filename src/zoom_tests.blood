@@ -4,7 +4,12 @@ namespace bl00dtype.draw
 priv fn big_text(plain: str) -> str {
     let out = ""
     let parts = plain.split("\x1b]66;s=")
-    for i in 1..parts.len() { out.push(parts[i][2..3]); if parts[i].len() > 4 && parts[i].byte(4) == ' ' { out.push(" ") } }
+    for i in 1..parts.len() {
+        let rest = parts[i][2..].clone()
+        let letter = rest.split("\x07")
+        out.push(letter[0])
+        if letter.len() > 1 && letter[1].starts_with(" ") { out.push(" ") }
+    }
     out
 }
 priv fn big_kit(has_pictures: bool) -> Kit {
@@ -67,7 +72,10 @@ test "the results say what matters in big letters" {
     c.said = .Some(bl00dtype.ui.Said { who: lou.short.clone(), slug: lou.slug.clone(), art: lou.portrait.clone(), words: "Every time you rest, I spread.", mood: .Rude })
     let shown = card_drawn(c, big_kit(true), FULL.0, FULL.1).buffer.plain()
     for part in ["Hypertensive crisis", "Every time you"] { assert big_text(shown).contains(part) }
-    for part in ["DIAGNOSIS", "PROBLEM KEYS", "Dr. B. Lood", "Enter next"] { assert shown.contains(part) }
+    for part in ["DIAGNOSIS", "PROBLEM KEYS"] { assert shown.contains(part) }
+    for part in ["Dr. B. Lood", "Enter next", "SpO2 %"] { assert big_text(shown).contains(part) || shown.contains(part) }
+    // Whatever is on it, and however little room there is, nothing is left out.
+    for h in 26..60u64 { let some = card_drawn(c, big_kit(true), FULL.0, h).buffer.plain(); assert some.contains("PROBLEM KEYS") && (some.contains("Dr. B. Lood") || big_text(some).contains("Dr. B. Lood")) }
 }
 
 test "every boss has a room, which moves, keeps still when calm and leaves the words readable" {
@@ -101,4 +109,17 @@ test "every boss has a room, which moves, keeps still when calm and leaves the w
             } }
         }
     }
+}
+
+test "a promotion grows too, and keeps its block letters" {
+    let k = big_kit(true)
+    let p = bl00dtype.rank.Profile { xp: 150, rank: 1 }
+    let area = batatui.rect(0, 0, FULL.0, FULL.1)
+    assert promotion_zoom(k, area, p, 0) == 2
+    k.zoom = 2
+    let f = frame(FULL.0 / 2, FULL.1 / 2)
+    promotion(mut f, p, 0, k, 60000)
+    let shown = f.buffer.plain()
+    assert shown.contains("████") && shown.contains("Press any key.")
+    for gain in p.gains(0) { assert shown.contains(gain) }
 }
