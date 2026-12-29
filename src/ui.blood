@@ -560,7 +560,8 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
                 let text = bl00dtype.record.profile(clinic.profile, clinic.races, clinic.fights, clinic.history.len(), plain)
                 text.push(bl00dtype.record.league(clinic.finishes, plain))
                 text.push(bl00dtype.record.bloodwork(clinic.bloodwork, plain))
-                let lines = [line.clone() for line in text.trim().split("\n")]
+                // Its headings are the lines in capitals.
+                let lines = [if line.trim().len() > 3 && !line.contains("XP") && std.text.ascii_upper_str(line) == line && std.text.ascii_lower_str(line) != line { "# ${line.trim()}" } else { line.clone() } for line in text.trim().split("\n")]
                 step = stay_home(show_page(fd, mut v, Page { title: "FILE", lines, keys: "Esc back" })?)
             }
             .Settings => step = show_settings(fd, mut v, clinic.profile.rank, mut options)?

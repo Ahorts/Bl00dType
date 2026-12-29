@@ -44,11 +44,11 @@ test "locked bosses can only be read about, and the next one is ready" {
 }
 test "the story grows with your fights, and ends" {
     let fresh = bl00dtype.story.so_far([])
-    assert fresh[0].starts_with("You only came in") && fresh[fresh.len() - 1] == "To be continued."
+    assert fresh[0].starts_with("You only came in") && fresh[fresh.len() - 1] == "# To be continued"
     let some = bl00dtype.story.so_far([won("nick")])
-    assert some.contains("1. Snick") && some.len() == fresh.len() + 3
+    assert some.contains("# 1  Snick\t50 BPM") && some.len() == fresh.len() + 4
     let done = bl00dtype.story.so_far([won(b.slug) for b in bl00dtype.cast.bosses()])
-    assert done.contains("16. Omnegative") && !done.contains("To be continued.")
+    assert done.contains("# 16  Omnegative\t200 BPM") && !done.contains("# To be continued")
 }
 test "the lessons start where you left off" {
     let l = lessons([])

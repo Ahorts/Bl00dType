@@ -210,7 +210,8 @@ pub fn lesson_page(n: u64) -> Page {
     }
 }
 
-/// Something to read.
+/// Something to read. A line can start with a mark: `# ` for a heading, with anything after a tab on the
+/// right; `+ ` and `- ` for good and bad news; two spaces to indent all of it.
 pub struct Page {
     pub title: str
     pub lines: Vec<str>
