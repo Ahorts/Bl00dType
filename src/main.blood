@@ -43,7 +43,7 @@ struct Args {
     glyphs: Option<str> = .None
     /// Letter size, 1 to 3; above 1 needs kitty 0.40 or later. Remembered
     size: Option<u64> = .None
-    /// No flashing, glowing or trembling
+    /// No flashing, glowing or trembling, this time. Settings in the menu has it for good
     calm: bool = false
     /// Type the passage as one line, without the live screen
     line: bool = false
@@ -235,6 +235,7 @@ priv fn admit(args: Args) -> u8
         depth: bl00dtype.theme.depth()
         glyphs
         is_calm: args.calm
+        guessed: if settings.glyphs == "auto" { glyphs } else { bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() }) }
         settings
         config
     }

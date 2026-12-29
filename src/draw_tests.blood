@@ -471,3 +471,14 @@ test "a lesson shows the keyboard, the finger and no case number" {
         }
     }
 }
+test "the preview shows a crisis and both answers" {
+    provide { std.sys.Clock.Fixed } {
+        let (m, now) = monitor_at(170)
+        for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (10, 3)] {
+            let f = frame(w, h)
+            preview(mut f, screen_of(bl00dtype.story.PREVIEW), m, 170, kit(.Unicode, .Full, false), now)
+            let shown = f.buffer.plain()
+            assert w == 10 || shown.contains("CRISIS") && shown.contains("Enter keep them") && shown.contains("s keep it still")
+        }
+    }
+}

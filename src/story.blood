@@ -27,6 +27,9 @@ pub const GUIDE: [str; 7] = [
     "Doctor's orders has the choices: random words, a clock, numbers, bigger letters, and bloody hands, where one slip ends it."
 ]
 
+/// What types itself while showing off the effects.
+pub const PREVIEW: str = "This is what the ward looks like when you type very, very fast. The lights go, the walls go red, the bed starts to shake, and somewhere down the corridor a nurse puts down a cup of tea and sighs."
+
 /// The last boss. Beating them ends the story.
 pub const LAST: str = "donor"
 

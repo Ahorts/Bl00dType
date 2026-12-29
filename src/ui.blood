@@ -231,7 +231,10 @@ pub struct Options {
     pub look: bl00dtype.theme.Look
     pub depth: bl00dtype.theme.Depth
     pub glyphs: bl00dtype.theme.GlyphSet
+    /// No flashing, for this sitting, whatever the settings say.
     pub is_calm: bool
+    /// The symbols "auto" stands for here.
+    pub guessed: bl00dtype.theme.GlyphSet
     /// What was remembered, and the file to remember changes in.
     pub settings: bl00dtype.store.Settings
     pub config: Option<str>
@@ -240,6 +243,8 @@ pub struct Options {
 /// What a screen needs to show itself.
 priv struct View {
     kit: bl00dtype.draw.Kit
+    /// The terminal's own colours, if it told us.
+    ground: Option<bl00dtype.theme.Ground>
     /// Whether the margin around the cells follows the heat too.
     tints_margin: bool
     can_scale: bool
@@ -269,13 +274,30 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             palette: options.look.palette(ground)
             depth: options.depth
             glyphs: options.glyphs.glyphs()
-            is_calm: options.is_calm
+            // Nothing flashes until someone has said it may.
+            is_calm: options.is_calm || !(options.settings.effects ?? false)
             size: if can_scale { options.settings.size } else { 1 }
         }
         can_scale
+        ground: ground.clone()
         tints_margin: ground.is_some() && options.depth == .Full
         term: batatui.Terminal {}
         monitor: bl00dtype.monitor.Monitor.new(std.sys.Clock.now())
+    }
+    if options.settings.effects is .None && !options.is_calm {
+        let question = effects_question()
+        let answer = show_list(fd, mut view, mut question)?
+        if answer == .Leave { return copied }
+        let wants = answer == .Next && question.row == 0
+        if wants {
+            view.kit.is_calm = false
+            let verdict = show_preview(fd, mut view)?
+            if verdict == .Leave { return copied }
+            wants = verdict == .Next
+        }
+        options.settings.effects = .Some(wants)
+        view.kit.is_calm = !wants
+        if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
     }
     if show_splash(fd, mut view)? == .Leave { return copied }
     // Rivals introduce themselves once a sitting; bosses every time.
@@ -475,6 +497,7 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
                 let lines = [line.clone() for line in text.trim().split("\n")]
                 step = stay_home(show_page(fd, mut v, Page { title: "FILE", lines, keys: "Esc back" })?)
             }
+            .Settings => step = show_settings(fd, mut v, clinic.profile.rank, mut options)?
             .Options => step = show_menu(fd, mut v, mut clinic, mut options)?
             .Out => return .None
         }
@@ -484,6 +507,68 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             clinic.rival = .None
             return clinic.admit()
         }
+    }
+}
+
+/// How fast the preview types: a crisis, for the banner, the pulse and the shaking.
+const PREVIEW_BPM: u64 = 170
+
+/// The full effects, typing by themselves. Next keeps them, and Back means keep still.
+priv fn show_preview(fd: std.os.Fd, mut v: View) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    let text = bl00dtype.story.PREVIEW
+    let screen = Screen {
+        run: bl00dtype.session.Run.new(bl00dtype.packs.Passage { id: "preview", pack_name: "Preview", difficulty: 1, text: text.clone() })
+        case_number: 0, escalated: false
+    }
+    let opened = std.sys.Clock.now()
+    loop {
+        let now = std.sys.Clock.now()
+        // Five letters to a word, and round again at the end.
+        let typed = (now - opened) / 1000000 * PREVIEW_BPM * 5 / 60000 % text.len()
+        screen.run.typed = [text.byte(i) for i in 0..typed]
+        screen.run.presses = typed
+        v.monitor.advance(now, PREVIEW_BPM)
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.preview(mut f, screen, v.monitor, PREVIEW_BPM, v.kit, now)
+        v.present(move f, v.kit.rim(v.monitor, now))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            if event is .Key(key) {
+                match key { "\x03" => return .Leave, "\r" | "\n" => return .Next, "s" | "S" | "\x1b" => return .Back, _ => {} }
+            }
+        }
+    }
+}
+
+/// The settings. Each change shows at once and is remembered.
+priv fn show_settings(fd: std.os.Fd, mut v: View, rank: u64, mut options: Options) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    let row: u64 = 0
+    loop {
+        let l = settings(options.settings, v.kit.is_calm, v.can_scale, row)
+        let step = show_list(fd, mut v, mut l)?
+        if step != .Next { return step }
+        row = l.row
+        match row {
+            0 => {
+                v.kit.is_calm = !v.kit.is_calm
+                options.settings.effects = .Some(!v.kit.is_calm)
+            }
+            1 => {
+                options.settings.theme = after(themes(rank), options.settings.theme)
+                v.kit.palette = (bl00dtype.theme.Look.from_name(options.settings.theme) ?? .Auto).palette(v.ground)
+            }
+            2 => {
+                options.settings.glyphs = after(["auto", "nerd", "unicode", "ascii"], options.settings.glyphs)
+                v.kit.glyphs = (bl00dtype.theme.GlyphSet.from_name(options.settings.glyphs) ?? options.guessed).glyphs()
+            }
+            _ => {
+                if !v.can_scale { continue }
+                options.settings.size = options.settings.size % bl00dtype.store.MAX_SIZE + 1
+                v.kit.size = options.settings.size
+            }
+        }
+        if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
     }
 }
 

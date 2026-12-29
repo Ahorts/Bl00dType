@@ -518,6 +518,14 @@ priv fn draw_bleeding(mut f: batatui.Frame, k: Kit, title: [str], at: batatui.Re
     }
 }
 
+/// The live screen at its wildest, with the question whether to keep it that way.
+pub fn preview(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor.Monitor, bpm: u64, k: Kit, now_ns: u64) {
+    screen(mut f, s, m, bpm, k, now_ns)
+    if f.buffer.area.w < MIN_COLS || f.buffer.area.h < MIN_ROWS { return }
+    let accent = bold(k.ink(k.palette.accent, m.heat))
+    draw_box(mut f, k, m.heat, accent, ["These are the full effects.", "Enter keep them    s keep it still"])
+}
+
 /// The title in block letters, with blood running down from it for the first second.
 pub fn splash(mut f: batatui.Frame, k: Kit, ms: u64) {
     let area = f.buffer.area

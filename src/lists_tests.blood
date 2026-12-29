@@ -84,3 +84,10 @@ test "the scenery moves, keeps still when calm, and never hides the text" {
         for ink in [p.text, p.untyped, p.accent] { assert bl00dtype.theme.contrast(ink.at(0.15), behind) >= 3.9 }
     }
 }
+test "the flashing question is all there at the smallest size, and nothing in it moves" {
+    let calm = kit(.Unicode, .Full, true)
+    for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
+        let shown = plain_list(bl00dtype.ui.effects_question(), calm, w, h)
+        assert shown.contains("seizure") && shown.contains("> Show me the effects") && shown.contains("keep it still")
+    }
+}

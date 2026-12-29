@@ -40,6 +40,8 @@ pub struct Settings {
     pub orders: bl00dtype.orders.Orders = bl00dtype.orders.Orders {}
     /// Who you raced last.
     pub rival: Option<bl00dtype.rival.Rival> = .None
+    /// Flashing, shaking and moving scenery: yes, no, or not asked yet.
+    pub effects: Option<bool> = .None
     /// The opening of the story has been shown.
     pub knows_story: bool = false
     /// So has the page on how it all works.
@@ -72,6 +74,7 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
             "words" => s.orders.words = within(value, bl00dtype.orders.MAX_WORDS) ?? s.orders.words
             "seconds" => s.orders.seconds = within(value, bl00dtype.orders.MAX_SECONDS) ?? s.orders.seconds
             "hands" => s.orders.hands = bl00dtype.orders.Hands.from_name(value) ?? s.orders.hands
+            "effects" => s.effects = if value == "full" { .Some(true) } else if value == "calm" { .Some(false) } else { .None }
             "story" => s.knows_story = value == "read"
             "guide" => s.knows_guide = value == "read"
             "punctuation" => s.orders.punctuation = value == "true"
@@ -86,7 +89,7 @@ pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sy
     std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
     let o = s.orders
     let look = "theme=${s.theme}\nglyphs=${s.glyphs}\nsize=${s.size}\n"
-    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\nstory=${if s.knows_story { "read" } else { "new" }}\nguide=${if s.knows_guide { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
+    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\neffects=${if s.effects is .Some(wants) { if wants { "full" } else { "calm" } } else { "ask" }}\nstory=${if s.knows_story { "read" } else { "new" }}\nguide=${if s.knows_guide { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
     std.sys.Fs.write_atomic(path, std.bytes.of_str("$look$typing${lines(s.extra)}"))?
 }
 

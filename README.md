@@ -29,12 +29,17 @@ You need Linux, Blood 0.0.26 and Clang 16 or later. A window of at least 50x18.
     blood build -o bl00dtype
     ./bl00dtype
 
-**Do not take it if** flashing lights trouble you. Take `--calm` instead: nothing flashes, glows or
-trembles.
+**Do not take it if** flashing lights trouble you. It asks before it flashes, and shows
+you the effects only if you say so. Settings in the menu changes your mind, and `--calm` keeps
+one sitting still.
 
 ## 3. How to take it
 
-    bl00dtype                                  a passage from the ward
+`bl00dtype` on its own opens the menu. The first time, it tells you how you got here and how it works,
+and offers to teach you to type: 18 short lessons, from F and J to the numbers, with the keyboard on the
+screen and the right finger named for every key.
+
+    bl00dtype                                  the menu
     bl00dtype --pack night-shift               from one pack; --packs lists them
     bl00dtype --difficulty 3                   1 to 3
     bl00dtype --time 30                        random words for 30 seconds
@@ -76,6 +81,10 @@ they ease off. The line under the passage is where they are.
 | Dr. Clot (`clot`) | Your speed, and then some. |
 | Embolthazar (`embolus`) | Fast, until he gets stuck. Three times. |
 | Intravina (`ivy`) | Starts slow. Does not stay slow. |
+
+Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to Omnegative (200 BPM),
+each with a trick and a weak spot. They see you strictly in order. Beat one, get within 10 BPM of the
+next, and that one comes looking for you. `bl00dtype --bosses` lists who is waiting.
 
 ## 5. Your career
 
@@ -120,7 +129,8 @@ Put `.pack` files in `~/.local/share/bl00dtype/packs`:
 ## 8. How to store it
 
 Readings are kept in `~/.local/share/bl00dtype`, choices in `~/.config/bl00dtype/config`. Nothing
-leaves your computer.
+leaves your computer. They are plain text, and later versions will read them:
+[docs/SAVES.md](docs/SAVES.md).
 
 ## 9. Contents
 

@@ -58,3 +58,12 @@ test "the lessons start where you left off" {
     let page = lesson_page(0)
     assert page.handle(.Key("\x1b")) == .Back && page.handle(.Key("\r")) == .Next
 }
+test "nobody sees flashing without a warning, and settings go round" {
+    let q = effects_question()
+    assert q.about.contains("seizure") && q.items[1].label.contains("still")
+    assert bl00dtype.store.Settings {}.effects is .None
+    assert themes(0) == ["auto", "dark", "light", "terminal"] && themes(bl00dtype.rank.DRACULA).len() == 6
+    assert after(themes(0), "terminal") == "auto" && after(themes(0), "auto") == "dark" && after(themes(0), "nocturne") == "auto"
+    let l = settings(bl00dtype.store.Settings {}, true, false, 0)
+    assert l.items[0].note == "off" && !l.items[3].is_open
+}
