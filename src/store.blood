@@ -1,6 +1,9 @@
 /// The program's files: history, recent passages and the user's own packs.
 namespace bl00dtype.store
 
+/// Goes up when the meaning of something saved changes. See docs/SAVES.md before touching a format.
+pub const VERSION: u64 = 1
+
 const RECENT_KEPT: u64 = 5
 
 /// Where the program keeps its files, or none when there is no home folder.
@@ -39,6 +42,10 @@ pub struct Settings {
     pub rival: Option<bl00dtype.rival.Rival> = .None
     /// The opening of the story has been shown.
     pub knows_story: bool = false
+    /// So has the page on how it all works.
+    pub knows_guide: bool = false
+    /// Lines only a later version understands. They go back as they came.
+    pub extra: Vec<str> = []
 }
 
 pub const MAX_SIZE: u64 = 3
@@ -66,9 +73,10 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
             "seconds" => s.orders.seconds = within(value, bl00dtype.orders.MAX_SECONDS) ?? s.orders.seconds
             "hands" => s.orders.hands = bl00dtype.orders.Hands.from_name(value) ?? s.orders.hands
             "story" => s.knows_story = value == "read"
+            "guide" => s.knows_guide = value == "read"
             "punctuation" => s.orders.punctuation = value == "true"
             "numbers" => s.orders.numbers = value == "true"
-            _ => {}
+            _ => s.extra.push(row.trim().clone())
         }
     }
     s
@@ -78,8 +86,14 @@ pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sy
     std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
     let o = s.orders
     let look = "theme=${s.theme}\nglyphs=${s.glyphs}\nsize=${s.size}\n"
-    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\nstory=${if s.knows_story { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
-    std.sys.write_text(path, "$look$typing")?
+    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\nstory=${if s.knows_story { "read" } else { "new" }}\nguide=${if s.knows_guide { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
+    std.sys.Fs.write_atomic(path, std.bytes.of_str("$look$typing${lines(s.extra)}"))?
+}
+
+priv fn lines(rows: [str]) -> str {
+    let out = ""
+    for row in rows { out.push("$row\n") }
+    out
 }
 
 /// The file's text, or nothing if it does not exist yet or is not text.
@@ -132,24 +146,26 @@ pub fn profile(dir: str) -> (bl00dtype.rank.Profile, bool) needs { std.sys.Fs } 
     (bl00dtype.rank.Profile {}, true)
 }
 
-/// None if a line is not `key=number`, or if the XP or the rank is missing.
+/// The keys of a profile that hold a number.
+const NUMBERS: [str; 7] = ["xp", "best_bpm", "best_spo2", "best_bpm_95", "best_bpm_97", "streak_days", "last_day"]
+
+/// None if one of our own lines is not `key=number`, or if the XP or the rank is missing.
 priv fn read_profile(text: str) -> Option<bl00dtype.rank.Profile> {
     let p = bl00dtype.rank.Profile {}
-    let found: u64 = 0
+    let has_xp = false
+    let rank = ""
+    let version = VERSION
     for row in text.split("\n") {
         if row.trim().is_empty() { continue }
-        let parts = row.split("=")
-        if parts.len() != 2 { return .None }
-        let key = parts[0].trim()
-        if key == "rank" {
-            let steps = bl00dtype.rank.ladder()
-            p.rank = steps.find_index({ step => step.name == parts[1].trim() }) ?? return .None
-            found += 1
-            continue
-        }
-        let n = std.num.parse_u64(parts[1].trim()) ?? return .None
+        let at = row.find("=") ?? return .None
+        let key = row[0..at].trim()
+        let value = row[at + 1..].trim()
+        if key == "version" { version = std.num.parse_u64(value) ?? return .None; continue }
+        if key == "rank" { rank = value.clone(); continue }
+        if !NUMBERS.any({ known => known == key }) { p.extra.push(row.trim().clone()); continue }
+        let n = std.num.parse_u64(value) ?? return .None
         match key {
-            "xp" => { p.xp = n; found += 1 }
+            "xp" => { p.xp = n; has_xp = true }
             "best_bpm" => p.best_bpm = n
             "best_spo2" => p.best_spo2 = n
             "best_bpm_95" => p.best_bpm_95 = n
@@ -159,15 +175,19 @@ priv fn read_profile(text: str) -> Option<bl00dtype.rank.Profile> {
             _ => {}
         }
     }
-    if found == 2 { .Some(p) } else { .None }
+    if !has_xp { return .None }
+    let steps = bl00dtype.rank.ladder()
+    // New ranks go on top, so one from a later version is at least our highest.
+    p.rank = steps.find_index({ step => step.name == rank }) ?? if version > VERSION && !rank.is_empty() { steps.len() - 1 } else { return .None }
+    .Some(p)
 }
 
 /// Written in one step, so a crash cannot leave half a profile.
 pub fn save_profile(dir: str, p: bl00dtype.rank.Profile) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(dir)?
-    let ladder = "xp=${p.xp}\nrank=${bl00dtype.rank.ladder()[p.rank].name}\n"
+    let ladder = "version=$VERSION\nxp=${p.xp}\nrank=${bl00dtype.rank.ladder()[p.rank].name}\n"
     let bests = "best_bpm=${p.best_bpm}\nbest_spo2=${p.best_spo2}\nbest_bpm_95=${p.best_bpm_95}\nbest_bpm_97=${p.best_bpm_97}\n"
-    std.sys.Fs.write_atomic("$dir/profile", std.bytes.of_str("$ladder${bests}streak_days=${p.streak_days}\nlast_day=${p.last_day}\n"))?
+    std.sys.Fs.write_atomic("$dir/profile", std.bytes.of_str("$ladder${bests}streak_days=${p.streak_days}\nlast_day=${p.last_day}\n${lines(p.extra)}"))?
 }
 
 /// Every readable boss fight, oldest first.
@@ -182,6 +202,20 @@ pub fn fights(dir: str) -> Vec<bl00dtype.boss.Fight> needs { std.sys.Fs } fails 
 pub fn save_fight(dir: str, fight: bl00dtype.boss.Fight) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(dir)?
     append("$dir/bosses.tsv", fight.to_row())?
+}
+
+/// Every readable lesson result, oldest first.
+pub fn lessons(dir: str) -> Vec<bl00dtype.lessons.Result> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all: Vec<bl00dtype.lessons.Result> = []
+    for row in read_or_empty("$dir/lessons.tsv")?.split("\n") {
+        if bl00dtype.lessons.Result.from_row(row) is .Some(r) { all.push(r.clone()) }
+    }
+    all
+}
+
+pub fn save_lesson(dir: str, result: bl00dtype.lessons.Result) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    append("$dir/lessons.tsv", result.to_row())?
 }
 
 /// Every readable race, oldest first.

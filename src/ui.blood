@@ -17,6 +17,8 @@ pub struct Screen {
     /// Time typed so far, as of this frame.
     pub spent_ns: u64 = 0
     pub race: Option<bl00dtype.rival.Race> = .None
+    /// Which typing lesson this is.
+    pub lesson: Option<u64> = .None
     /// The patient's rank, for the header. Empty before the first promotion.
     pub rank: str = ""
     /// What the rival last said, and until when it shows.
@@ -137,6 +139,8 @@ pub struct Card {
     pub outcome: Option<bl00dtype.boss.Outcome> = .None
     /// XP earned.
     pub xp: u64 = 0
+    /// The typing lesson it was, if any. Those earn nothing.
+    pub lesson: Option<u64> = .None
     pub has_copied: bool = false
 }
 
@@ -284,6 +288,18 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         options.settings.knows_story = true
         if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
     }
+    if next is .None && !options.settings.knows_guide {
+        if show_page(fd, mut view, guide())? == .Leave { return copied }
+        let question = first_question()
+        let answer = show_list(fd, mut view, mut question)?
+        if answer == .Leave { return copied }
+        options.settings.knows_guide = true
+        if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
+        if answer == .Next && question.row == 1 {
+            clinic.lesson = .Some(bl00dtype.lessons.next(clinic.lessons))
+            next = clinic.admit()
+        }
+    }
     loop {
         if next is .None { next = show_home(fd, mut view, mut clinic, mut options)? }
         let visit = next.take() ?? { return copied }
@@ -299,12 +315,27 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             }
         }
         is_again = false
-        let card = match see(fd, mut view, visit, if clinic.profile.rank == 0 { "" } else { clinic.profile.title() }, clinic.orders.hands)? {
+        let card = match see(fd, mut view, visit, if clinic.profile.rank == 0 { "" } else { clinic.profile.title() }, if visit.lesson is .Some(_) { .Steady } else { clinic.orders.hands })? {
             .Done(c) => c.clone()
             .Quit => return copied
             .Left => continue
             .Again => { next = .Some(clinic.restart(visit)); is_again = true; continue }
             .Same => { next = .Some(clinic.readmit(visit)); is_again = true; continue }
+        }
+        if visit.lesson is .Some(n) {
+            let is_pass = clinic.teach(n, card.reading)?
+            let words = if !is_pass { "It takes ${bl00dtype.lessons.PASS_SPO2}% to pass. Slower is fine." }
+                else if clinic.lesson is .Some(then) { "Passed. Next: ${bl00dtype.lessons.ALL[then].title}." }
+                else { "Passed. That was the last one. You can type." }
+            card.race = .Some((words, is_pass))
+            card.lesson = .Some(n)
+            match show_lesson_card(fd, mut view, mut card)? {
+                .Leave => return copied
+                .Retry => { next = .Some(clinic.readmit(visit)); is_again = true }
+                .Next => if clinic.lesson is .Some(_) { next = clinic.admit(); is_again = !is_pass }
+                _ => {}
+            }
+            continue
         }
         // On record first: whatever is pressed from here on, nothing is lost.
         visit.outcome = card.outcome.clone()
@@ -353,9 +384,22 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     }
 }
 
+/// The results of a lesson. There is nothing to copy or to set.
+priv fn show_lesson_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let step = show_card(fd, mut v, mut card)?
+        if step != .Copy && step != .Options { return step }
+        card.has_copied = false
+    }
+}
+
+priv fn guide() -> Page { Page { title: "HOW THIS WORKS", lines: bl00dtype.story.told(bl00dtype.story.GUIDE) } }
+
 /// Whoever you are about to face, and how you came to meet them. Back means not now.
 priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, visit: bl00dtype.clinic.Visit, mut met: Vec<str>) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    if visit.lesson is .Some(n) { return show_page(fd, mut v, lesson_page(n))? }
     let .Some(race) = visit.race else { return .Next }
     let slug = race.who.slug
     let turn = visit.case_number
@@ -375,6 +419,7 @@ priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, v
 /// The main menu, until it leads to something to type. None means leave.
 priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Option<bl00dtype.clinic.Visit>
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    clinic.lesson = .None
     let row: u64 = 0
     loop {
         let rival = options.settings.rival ?? .Clot
@@ -386,6 +431,17 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
         let step: Step = .Back
         match place {
             .Test => step = .Next
+            .Learn => {
+                let choice = lessons(clinic.lessons)
+                step = show_list(fd, mut v, mut choice)?
+                if step == .Next {
+                    if choice.row > 0 {
+                        clinic.lesson = .Some(choice.row - 1)
+                        return clinic.admit()
+                    }
+                    step = stay_home(show_page(fd, mut v, guide())?)
+                }
+            }
             .Race => {
                 let choice = rivals(rival)
                 step = show_list(fd, mut v, mut choice)?
@@ -530,7 +586,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
-    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), rank: rank.clone() }
+    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), rank: rank.clone(), lesson: visit.lesson }
     screen.run.limit_ns = visit.limit_ns
     screen.run.hands = hands
     let next = std.sys.Clock.now()

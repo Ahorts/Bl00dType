@@ -72,7 +72,10 @@ test "settings are saved, and default to auto" {
         save_settings(path, Settings { theme: "light", glyphs: "ascii", knows_story: true, orders: bl00dtype.orders.Orders { hands: .Bloody } })?
         assert load_settings(path)? == Settings { theme: "light", glyphs: "ascii", knows_story: true, orders: bl00dtype.orders.Orders { hands: .Bloody } }
         std.sys.write_text(path, "nonsense\ntheme = dark \nother=1\n")?
-        assert load_settings(path)? == Settings { theme: "dark" }
+        // What a later version wrote is kept for it.
+        assert load_settings(path)? == Settings { theme: "dark", extra: ["other=1"] }
+        save_settings(path, load_settings(path)?)?
+        assert load_settings(path)?.extra == ["other=1"]
         let all = Settings {
             theme: "dark", glyphs: "nerd", size: 2, rival: .Some(.Embolus)
             orders: bl00dtype.orders.Orders { kind: .Time, words: 50, seconds: 120, punctuation: true, numbers: true }
@@ -89,7 +92,7 @@ test "a profile is saved, and a damaged one is set aside" {
         assert profile("/d")? == (bl00dtype.rank.Profile {}, false)
         let p = bl00dtype.rank.Profile { xp: 6100, rank: 6, best_bpm: 99, best_spo2: 100, best_bpm_95: 92, best_bpm_97: 88, streak_days: 3, last_day: 20000 }
         save_profile("/d", p)?
-        assert std.sys.Fs.read_text("/d/profile")?.starts_with("xp=6100\nrank=Surgeon\n")
+        assert std.sys.Fs.read_text("/d/profile")?.starts_with("version=1\nxp=6100\nrank=Surgeon\n")
         assert profile("/d")? == (p, false)
         for bad in ["", "hello", "xp=12", "xp=lots\nrank=Donor", "xp=5\nrank=King", "xp=5\nrank=Donor\nbest_bpm=-1", "xp=99999999999999999999\nrank=Donor"] {
             std.sys.write_text("/d/profile", bad)?
@@ -106,5 +109,18 @@ test "on Windows, files go to the local app data folder" {
         std.sys.Env.Test.set("LOCALAPPDATA", "C:/Users/pat/AppData/Local")
         assert data_dir() == Option.Some("C:/Users/pat/AppData/Local/bl00dtype")
         assert config_path() == Option.Some("C:/Users/pat/AppData/Local/bl00dtype/config")
+    }
+}
+test "a profile from a later version loses nothing" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/d")?
+        std.sys.write_text("/d/profile", "version=9\nxp=70000\nrank=Hospital Ghost\nbest_bpm=120\nblood_type=O=negative\n")?
+        let (p, was_damaged) = profile("/d")?
+        assert !was_damaged && p.xp == 70000 && p.rank == bl00dtype.rank.ladder().len() - 1
+        save_profile("/d", p)?
+        assert std.sys.Fs.read_text("/d/profile")?.contains("blood_type=O=negative\n")
+        // One from before there were versions still opens.
+        std.sys.write_text("/d/profile", "xp=5\nrank=Anaemic\n")?
+        assert profile("/d")? == (bl00dtype.rank.Profile { xp: 5 }, false)
     }
 }

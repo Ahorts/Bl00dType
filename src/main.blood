@@ -76,6 +76,7 @@ priv fn admit(args: Args) -> u8
     let recent: Vec<str> = []
     let races: Vec<bl00dtype.rival.Record> = []
     let fights: Vec<bl00dtype.boss.Fight> = []
+    let lessons: Vec<bl00dtype.lessons.Result> = []
     if dir is .Some(d) {
         let (own, warnings) = bl00dtype.store.user_packs(d, packs)?
         for w in warnings { std.sys.Stdio.eprintln("Skipped $w") }
@@ -84,6 +85,7 @@ priv fn admit(args: Args) -> u8
         recent = bl00dtype.store.recent(d)?
         races = bl00dtype.store.races(d)?
         fights = bl00dtype.store.fights(d)?
+        lessons = bl00dtype.store.lessons(d)?
     }
     if args.packs {
         std.sys.Stdio.write_out(pack_list(packs))?
@@ -207,7 +209,7 @@ priv fn admit(args: Args) -> u8
     }
     if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) || args.size is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     let clinic = bl00dtype.clinic.Clinic {
-        packs, orders, rival, is_fighting, boss: move boss, no_quirks: args.no_quirks, fights: move fights, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
+        packs, orders, rival, is_fighting, boss: move boss, no_quirks: args.no_quirks, fights: move fights, lessons: move lessons, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
         if args.mode is .Some(_) { return complain("a race needs the live screen") }

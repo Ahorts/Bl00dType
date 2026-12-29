@@ -455,3 +455,19 @@ test "the border's pulse is as plain on a pale screen as on a dark one" {
         }
     }
 }
+test "a lesson shows the keyboard, the finger and no case number" {
+    provide { std.sys.Clock.Fixed } {
+        for n in 0..bl00dtype.lessons.ALL.len() {
+            let rng = std.rand.Rng { state: 3 }
+            let text = bl00dtype.lessons.drill(n, mut rng).text
+            let s = screen_of(text)
+            s.lesson = .Some(n)
+            for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (200, 60)] {
+                let shown = drawn(s, 0, kit(.Unicode, .Full, false), w, h).buffer.plain()
+                assert shown.contains("LESSON ${n + 1}") && !shown.contains("CASE")
+                assert shown.contains("finger") && shown.contains("space") == (h >= 24)
+            }
+            assert is_ascii(drawn(s, 0, kit(.Ascii, .None, true), 80, 24).buffer.plain())
+        }
+    }
+}

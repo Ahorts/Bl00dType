@@ -1,0 +1,38 @@
+namespace bl00dtype.lessons
+
+test "every key is taught once, and every lesson has its own name" {
+    let all = known(ALL.len() - 1)
+    let keys = std.text.join([row.clone() for row in ROWS], "")
+    assert all.len() == keys.len() && has_only(keys, all)
+    for i in 0..ALL.len() { for j in 0..i { assert ALL[i].slug != ALL[j].slug } }
+}
+test "a drill only uses keys you have met, and always the new ones" {
+    for n in 0..ALL.len() {
+        for seed in 1..30u64 {
+            let rng = std.rand.Rng { state: seed }
+            let text = drill(n, mut rng).text
+            assert text.split(" ").len() == CHUNKS && text.len() < 160
+            assert has_only(std.text.ascii_lower_str(text), "${known(n)} ")
+            for i in 0..ALL[n].keys.len() { if n < 16 { assert text.contains(ALL[n].keys[i..i + 1]) } }
+        }
+    }
+    let rng = std.rand.Rng { state: 5 }
+    let capitals = drill(15, mut rng).text
+    for word in capitals.split(" ") { assert word.byte(0) >= 'A' && word.byte(0) <= 'Z' }
+}
+test "fingers" {
+    assert finger('f') == "left index finger" && finger('j') == "right index finger"
+    assert finger('A') == "left little finger, with the right Shift"
+    assert finger('P') == "right little finger, with the left Shift"
+    assert finger(' ') == "either thumb" && finger('0') == "right little finger"
+}
+test "lessons are passed on accuracy, and a later version may add columns" {
+    let miss = Result { time: 1, slug: "home-index", bpm: 90, spo2: 89 }
+    let pass = Result { time: 2, slug: "home-index", bpm: 9, spo2: 90 }
+    assert next([]) == 0 && next([miss.clone()]) == 0 && next([miss.clone(), pass.clone()]) == 1
+    assert passed([pass.clone(), pass.clone()]) == 1
+    assert Result.from_row(pass.to_row()) == Option.Some(pass.clone())
+    assert Result.from_row("${pass.to_row()}\tmore") == Option.Some(pass.clone())
+    for bad in ["", "1\ta\t2", "x\ta\t1\t2"] { assert Result.from_row(bad) is .None }
+    assert next([Result { time: 0, slug: l.slug.clone(), bpm: 1, spo2: 100 } for l in ALL]) == 0
+}

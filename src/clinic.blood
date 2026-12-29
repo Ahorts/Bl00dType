@@ -17,6 +17,9 @@ pub struct Clinic {
     pub fights: Vec<bl00dtype.boss.Fight> = []
     /// Bosses you have run from. They leave you alone until next time.
     pub fled: Vec<str> = []
+    /// The typing lesson being taught, if any, and how all of them went.
+    pub lesson: Option<u64> = .None
+    pub lessons: Vec<bl00dtype.lessons.Result> = []
     /// Dr. Clot's margin stays at its highest.
     pub no_mercy: bool = false
     pub profile: bl00dtype.rank.Profile = bl00dtype.rank.Profile {}
@@ -39,10 +42,15 @@ pub struct Visit {
     pub outcome: Option<bl00dtype.boss.Outcome> = .None
     /// The boss came to you.
     pub is_ambush: bool = false
+    /// Which typing lesson this is.
+    pub lesson: Option<u64> = .None
 }
 
 /// The next passage, or none if nothing fits what was asked for.
 pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
+    if c.lesson is .Some(n) {
+        return .Some(Visit { passage: bl00dtype.lessons.drill(n, mut c.rng), case_number: bl00dtype.session.next_case(c.history), lesson: .Some(n) })
+    }
     if c.is_fighting {
         let all = bl00dtype.cast.bosses()
         let chosen: Option<bl00dtype.cast.Character> = if c.boss is .Some(slug) { bl00dtype.boss.find(all, slug) } else { .None }
@@ -57,6 +65,7 @@ pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
 
 /// The same passage again, as a new case, and as a new race if there is a rival.
 pub fn Clinic.readmit(mut c: Clinic, last: Visit) -> Visit {
+    if last.lesson is .Some(_) { return Visit { passage: last.passage.clone(), case_number: last.case_number, lesson: last.lesson } }
     if last.race is .Some(race) { if race.rival is .None { return c.face(race.who) } }
     c.visit(last.passage.clone(), false, last.limit_ns)
 }
@@ -114,6 +123,17 @@ pub fn Clinic.replay(c: Clinic, again: bl00dtype.store.Rerun) -> Visit {
         limit_ns: again.limit_ns
         race: .Some(move race)
     }
+}
+
+/// Files a lesson. It is practice, so it never touches the history, the average or the XP. A pass
+/// moves on to the next lesson, and the last pass ends the course.
+pub fn Clinic.teach(mut c: Clinic, n: u64, reading: bl00dtype.session.Reading) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let result = bl00dtype.lessons.Result { time: reading.time, slug: bl00dtype.lessons.ALL[n].slug.clone(), bpm: reading.bpm, spo2: reading.spo2 }
+    if c.dir is .Some(d) { bl00dtype.store.save_lesson(d, result)? }
+    let is_pass = result.is_pass()
+    c.lessons.push(move result)
+    if is_pass { c.lesson = if n + 1 < bl00dtype.lessons.ALL.len() { .Some(n + 1) } else { .None } }
+    is_pass
 }
 
 /// Pays out XP for a run that is already on file.

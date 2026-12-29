@@ -23,15 +23,15 @@ test "the menu leads everywhere, goes round, and asks before leaving" {
     assert list_keys(mut l, "q") == .Stay && l.is_leaving
     assert list_keys(mut l, "n") == .Stay && !l.is_leaving
     assert list_keys(mut l, "\x1by") == .Leave
-    assert l.items[1].note == "Intravina"
+    assert l.items[2].note == "Intravina"
 }
 test "the menu says who is next" {
-    assert home(clinic(0), .Clot).items[2].note == "Snick is waiting"
+    assert home(clinic(0), .Clot).items[3].note == "Snick is waiting"
     let c = clinic(0)
     c.fights = [won("nick")]
-    assert home(c, .Clot).items[2].note == "Scabbard opens at 50 BPM"
+    assert home(c, .Clot).items[3].note == "Scabbard opens at 50 BPM"
     c.fights = [won(b.slug) for b in bl00dtype.cast.bosses()]
-    assert home(c, .Clot).items[2].note == "All 16 beaten"
+    assert home(c, .Clot).items[3].note == "All 16 beaten"
 }
 test "locked bosses can only be read about, and the next one is ready" {
     let c = clinic(55)
@@ -49,4 +49,12 @@ test "the story grows with your fights, and ends" {
     assert some.contains("1. Snick") && some.len() == fresh.len() + 3
     let done = bl00dtype.story.so_far([won(b.slug) for b in bl00dtype.cast.bosses()])
     assert done.contains("16. Omnegative") && !done.contains("To be continued.")
+}
+test "the lessons start where you left off" {
+    let l = lessons([])
+    assert l.row == 1 && l.items.len() == bl00dtype.lessons.ALL.len() + 1
+    let done = [bl00dtype.lessons.Result { time: 0, slug: "home-index", bpm: 20, spo2: 96 }]
+    assert lessons(done).row == 2 && lessons(done).items[1].note == "passed, 96%"
+    let page = lesson_page(0)
+    assert page.handle(.Key("\x1b")) == .Back && page.handle(.Key("\r")) == .Next
 }

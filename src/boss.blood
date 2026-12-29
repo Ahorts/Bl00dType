@@ -55,7 +55,8 @@ pub fn Fight.to_row(f: Fight) -> str {
 
 pub fn Fight.from_row(row: str) -> Option<Fight> {
     let cells = row.split("\t")
-    if cells.len() != 7 { return .None }
+    // More columns are from a later version.
+    if cells.len() < 7 { return .None }
     let fight = try {
         Fight {
             time: std.num.parse_i64(cells[0])?

@@ -46,6 +46,10 @@ def wait_for(what, done, seconds=20):
 
 wait_for("the story", lambda: "only came in" in seen)
 write("\r")
+wait_for("the guide", lambda: "Backspace mends" in seen or "flatline" in seen)
+write("\r")
+wait_for("the question", lambda: "without looking" in seen or "Teach me" in seen)
+write("\r")
 wait_for("the menu", lambda: "Take your pulse" in seen)
 write("\r")
 wait_for("the live screen", lambda: "Start typing" in seen)

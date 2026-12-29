@@ -100,7 +100,8 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     let border = k.border(edge, accent_color, 0.5, glow)
     f.render_widget(frame_block(k, heat, border), area)
     let rule = batatui.repeat(k.glyphs.rule, 2)
-    let used = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " ${bl00dtype.meta.TITLE} $rule ${bl00dtype.line.case_label(s.case_number)} ${k.glyphs.dot} ${std.text.ascii_upper_str(s.run.passage.pack_name)} ", label)
+    let what = if s.lesson is .Some(n) { "LESSON ${n + 1}" } else { bl00dtype.line.case_label(s.case_number) }
+    let used = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " ${bl00dtype.meta.TITLE} $rule $what ${k.glyphs.dot} ${std.text.ascii_upper_str(s.run.passage.pack_name)} ", label)
     // The rank goes in the other corner, if there is room.
     if !s.rank.is_empty() && used + s.rank.len() + 8 <= area.w {
         f.buffer.label(batatui.rect(2, 0, area.w - 4, 1), " ${std.text.ascii_upper_str(s.rank)} ", .Right, label)
@@ -116,7 +117,15 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     for y in 0..notes.len() { let _ = f.buffer.write(inside.row(y), notes[y].content, notes[y].style) }
 
     let shake: u64 = if !k.is_calm && m.is_trembling(now_ns) { 1 } else { 0 }
-    if k.size == 1 { draw_passage(mut f, k, passage_room(area, shake), s, heat, back) }
+    let room = passage_room(area, shake)
+    let wanted: Option<u8> = if s.run.typed.len() < s.run.passage.text.len() { .Some(s.run.passage.text.byte(s.run.typed.len())) } else { .None }
+    if s.lesson is .Some(n) {
+        if has_keyboard(area, k) {
+            room.h -= KEYBOARD_ROWS + 1
+            draw_keyboard(mut f, k, batatui.rect((area.w - KEYBOARD_COLS) / 2, room.bottom() + 1, KEYBOARD_COLS, KEYBOARD_ROWS), n, wanted, accent, k.ink(k.palette.text, heat), quiet)
+        }
+    }
+    if k.size == 1 { draw_passage(mut f, k, room, s, heat, back) }
     if s.race is .Some(race) { draw_race(mut f, k, inside, s, race, bpm, accent, label, quiet, heat) } else { draw_drip(mut f, k, inside.row(area.h - 9), s, accent, quiet) }
     draw_ecg(mut f, k, area, m, back, border)
 
@@ -124,6 +133,8 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     let foot = inside.row(area.h - 3)
     if s.is_restarting {
         f.buffer.label(foot, "Enter to start again.", .Left, accent)
+    } else if s.lesson.is_some() {
+        if wanted is .Some(key) { f.buffer.label(foot, "${key_label(key)}: ${bl00dtype.lessons.finger(key)}", .Left, label) }
     } else if s.run.log.is_empty() {
         f.buffer.label(foot, "Start typing. Tab, Enter restarts.", .Left, quiet)
     } else {
@@ -192,9 +203,10 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     let box = batatui.rect(whole.x, whole.y, whole.w, whole.h - 1)
     f.buffer.paint(box, batatui.Style { bg: k.depth.ink(back) })
     let border = k.border(edge, accent_color, 0.6, glow)
+    let heading = if card.lesson is .Some(n) { "LESSON ${n + 1} RESULTS" } else { "CHECKUP RESULTS ${k.glyphs.dot} ${bl00dtype.line.case_label(r.case_number)}" }
     // Always the double frame, whatever the heat.
     f.render_widget(frame_block(k, 1.0, border), box)
-    let _ = f.buffer.write(batatui.rect(box.x + 2, box.y, box.w - 4, 1), " CHECKUP RESULTS ${k.glyphs.dot} ${bl00dtype.line.case_label(r.case_number)} ", label)
+    let _ = f.buffer.write(batatui.rect(box.x + 2, box.y, box.w - 4, 1), " $heading ", label)
 
     let inside = box.inner(3, 1)
     let digits = bl00dtype.letters.number(batatui.min(r.bpm, 9999), k.glyphs.set == .Ascii)
@@ -209,10 +221,10 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
         f.buffer.label(table.row(y), cells[y].1, .Right, label)
     }
     for y in 0..lines.len() { let _ = f.buffer.write(inside.row(y + 5), lines[y].content, lines[y].style) }
-    let _ = f.buffer.write(inside.row(inside.h - 1), "+${card.xp} XP", label)
+    if card.lesson is .None { let _ = f.buffer.write(inside.row(inside.h - 1), "+${card.xp} XP", label) }
     f.buffer.label(inside.row(inside.h - 1), bl00dtype.meta.DOCTOR, .Right, quiet)
 
-    let keys = if card.has_copied { "Copied.  Enter next  r retry  o options  q menu" } else { "Enter next  r retry  s copy  o options  q menu" }
+    let keys = if card.lesson is .Some(_) { "Enter go on  r same text  q menu" } else if card.has_copied { "Copied.  Enter next  r retry  o options  q menu" } else { "Enter next  r retry  s copy  o options  q menu" }
     f.buffer.label(batatui.rect(area.x, whole.bottom() - 1, area.w, 1), keys, .Center, quiet)
 }
 
