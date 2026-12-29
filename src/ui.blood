@@ -1,10 +1,10 @@
-/// The live screen: draws the run and turns keys into typing.
+/// The live screen: opens the terminal, turns keys into typing and keeps the frames coming.
 namespace bl00dtype.ui
 
 const FRAME_NS: u64 = 33000000
-const MIN_COLS: u64 = 40
-const MIN_ROWS: u64 = 16
-const TEXT_WIDTH: u64 = 72
+const SPLASH_NS: u64 = 1000000000
+/// How long the finished passage stays up.
+const DONE_NS: u64 = 700000000
 
 pub struct Screen {
     pub run: bl00dtype.session.Run
@@ -40,8 +40,16 @@ pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sy
     .Stay
 }
 
+/// How the user wants the screen to look.
+pub struct Options {
+    pub look: bl00dtype.theme.Look
+    pub depth: bl00dtype.theme.Depth
+    pub glyphs: bl00dtype.theme.GlyphSet
+    pub is_calm: bool
+}
+
 /// Types a passage on the live screen. None if the patient left early.
-pub fn type_passage(move passage: bl00dtype.packs.Passage, case_number: u64, escalated: bool) -> Option<bl00dtype.session.Reading>
+pub fn type_passage(move passage: bl00dtype.packs.Passage, case_number: u64, escalated: bool, options: Options) -> Option<bl00dtype.session.Reading>
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     let fd = std.os.from_raw(0)
     defer { let _ = std.os.into_raw(move fd) }
@@ -50,27 +58,102 @@ pub fn type_passage(move passage: bl00dtype.packs.Passage, case_number: u64, esc
     // Second screen, bracketed paste on, cursor hidden; then all of it back again.
     defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l") ?? () }
     std.sys.Stdio.write_out("\x1b[?1049h\x1b[?2004h\x1b[?25l")?
-    let screen = Screen { run: bl00dtype.session.Run.new(move passage), case_number, escalated }
+    let ground = ask_ground()?
+    // A terminal that told us its background gets the same one back.
+    defer { if ground is .Some(g) { std.sys.Stdio.write_out(set_background(g.back)) ?? () } }
+    let kit = bl00dtype.draw.Kit {
+        palette: options.look.palette(ground)
+        depth: options.depth
+        glyphs: options.glyphs.glyphs()
+        is_calm: options.is_calm
+    }
+    let tints_margin = ground.is_some() && options.depth == .Full
     let term = batatui.Terminal {}
+
+    let opened = std.sys.Clock.now()
+    let splashing = true
+    while splashing {
+        let shown = std.sys.Clock.now() - opened
+        if shown >= SPLASH_NS { break }
+        let f = term.frame(screen_area(fd)?)
+        bl00dtype.draw.splash(mut f, kit, if options.is_calm { SPLASH_NS / 1000000 } else { shown / 1000000 })
+        present(term.flush(move f), if tints_margin { .Some(kit.palette.background.at(0.0)) } else { .None })?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            if event is .Key(key) {
+                if key == "\x03" { return .None }
+                splashing = false
+            }
+        }
+    }
+
+    let screen = Screen { run: bl00dtype.session.Run.new(move passage), case_number, escalated }
     let next = std.sys.Clock.now()
+    let monitor = bl00dtype.monitor.Monitor.new(next)
+    let done_at: Option<u64> = .None
     loop {
         let now = std.sys.Clock.now()
         if now >= next {
             next = now + FRAME_NS
-            let size = std.sys.Tty.winsize(fd)?
-            let f = term.frame(batatui.rect(0, 0, size.cols.to_u64(), size.rows.to_u64()))
-            screen.draw(mut f)
-            std.sys.Stdio.write_out(term.flush(move f))?
+            let bpm = bl00dtype.metrics.live_bpm(screen.run.correct(), screen.run.watch.elapsed_ns())
+            monitor.advance(now, bpm)
+            let f = term.frame(screen_area(fd)?)
+            bl00dtype.draw.screen(mut f, screen, monitor, bpm, kit, now)
+            let margin = kit.edge(kit.background(monitor, now))
+            present(term.flush(move f), if tints_margin { .Some(margin) } else { .None })?
+        }
+        if done_at is .Some(at) {
+            if now >= at + DONE_NS {
+                let r = screen.run
+                return .Some(bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.watch.elapsed_ns()))
+            }
         }
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {
+            // Once the last letter is in, only Ctrl-C still counts.
+            if done_at is .Some(_) { if event is .Key(key) { if key != "\x03" { continue } } }
             if screen.handle(event) == .Leave { return .None }
             // Show a key at once instead of on the next frame.
             next = 0
         }
-        if screen.run.is_done() {
-            let r = screen.run
-            return .Some(bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.watch.elapsed_ns()))
-        }
+        if done_at is .None && screen.run.is_done() { done_at = .Some(std.sys.Clock.now()) }
+    }
+}
+
+priv fn screen_area(fd: std.os.Fd) -> batatui.Rect needs { std.sys.Tty } fails { std.sys.IoError } {
+    let size = std.sys.Tty.winsize(fd)?
+    batatui.rect(0, 0, size.cols.to_u64(), size.rows.to_u64())
+}
+
+/// Shows a frame in one go, on terminals that can, and tints the margin around the cells.
+priv fn present(frame: str, margin: Option<bl00dtype.heat.Rgb>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let tint = if margin is .Some(c) { set_background(c) } else { "" }
+    std.sys.Stdio.write_out("\x1b[?2026h$tint$frame\x1b[?2026l")?
+}
+
+/// The code that changes the terminal's own background colour.
+priv fn set_background(c: bl00dtype.heat.Rgb) -> str {
+    let digits = "0123456789abcdef"
+    let out = "\x1b]11;rgb:"
+    let channels = [c.r, c.g, c.b]
+    for i in 0..3u64 {
+        if i > 0 { out.push("/") }
+        for nibble in [(channels[i] >> 4).to_u64(), (channels[i] & 15).to_u64()] { out.push(digits[nibble..nibble + 1]) }
+    }
+    out.push("\x1b\\")
+    out
+}
+
+/// Asks the terminal for its text and background colours. The last question is one every
+/// terminal answers, so there is no wait on those that skip the first two.
+priv fn ask_ground() -> Option<bl00dtype.theme.Ground> needs { std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[c")?
+    let reply = std.bytes.Bytes.new()
+    let until = std.sys.Clock.now() + 300000000
+    loop {
+        let left = batatui.sub(until, std.sys.Clock.now()) / 1000000
+        if left == 0 || std.os.term_poll(0, std.os.POLLIN, left.to_i32()) <= 0 { return .None }
+        if std.sys.Stdio.read_in(mut reply)? == 0 { return .None }
+        let text = reply.to_str() ?? ""
+        if text.contains("\x1b[?") && text.ends_with("c") { return bl00dtype.theme.Ground.from_reply(text) }
     }
 }
 
@@ -87,86 +170,10 @@ priv fn read_events(wait_ms: i32) -> Vec<batatui.Event> needs { std.sys.Stdio, s
         let text = bytes.to_str() ?? ""
         let partial = text.is_empty() || text.ends_with("\x1b") || text.ends_with("\x1b[") || text.ends_with("\x1bO")
             || (text.contains("\x1b[200~") && !text.contains("\x1b[201~"))
-        if !partial || std.os.term_poll(0, std.os.POLLIN, 25) <= 0 { return batatui.decode_events(text) }
-    }
-}
-
-priv fn color(c: bl00dtype.heat.Rgb) -> batatui.Color { .Rgb(c.r, c.g, c.b) }
-
-pub fn Screen.draw(s: Screen, mut f: batatui.Frame) needs { std.sys.Clock } {
-    let area = f.buffer.area
-    let p = bl00dtype.theme.dark()
-    let heat = 0.0
-    let quiet = batatui.fg(color(p.untyped.at(heat)))
-    let accent = batatui.Style { fg: color(p.accent.at(heat)), add: batatui.BOLD }
-    f.buffer.paint(area, batatui.Style { fg: color(p.text.at(heat)), bg: color(p.background.at(heat)) })
-    if area.w < MIN_COLS || area.h < MIN_ROWS {
-        f.buffer.label(area.row(area.h / 2), "The patient needs more room.", .Center, accent)
-        return
-    }
-    let bpm = bl00dtype.metrics.live_bpm(s.run.correct(), s.run.watch.elapsed_ns())
-    let spo2 = bl00dtype.metrics.spo2(s.run.presses, s.run.mistakes)
-    let row = area.inner(2, 1)
-    f.buffer.label(row.row(0), "${bl00dtype.meta.TITLE} ── ${bl00dtype.line.case_label(s.case_number)}", .Left, accent)
-    f.buffer.label(row.row(0), "BPM $bpm  SpO2 $spo2%", .Right, accent)
-    f.buffer.label(row.row(1), std.text.ascii_upper_str(s.run.passage.pack_name), .Left, quiet)
-    if s.escalated { f.buffer.label(row.row(1), "Escalating treatment", .Right, batatui.fg(color(p.warning.at(heat)))) }
-
-    let text = s.run.passage.text
-    let width = batatui.min(TEXT_WIDTH, row.w)
-    let lines = rows(text, width)
-    let at = s.run.typed.len()
-    // Three rows above and below belong to the header and footer. A longer passage scrolls.
-    let page = area.centered(width, batatui.min(lines.len(), area.h - 6))
-    let current: u64 = 0
-    for line in lines { if line.1 <= at { current += 1 } }
-    let top = batatui.min(batatui.sub(current, page.h / 2), lines.len() - page.h)
-    for y in 0..page.h {
-        let (from, to) = lines[top + y]
-        for i in from..to {
-            let style = if i > at { quiet } else if i == at {
-                batatui.Style { fg: color(p.background.at(heat)), bg: color(p.text.at(heat)) }
-            } else if s.run.is_right(i) { batatui.fg(color(p.good.at(heat))) } else {
-                // Underlined too, so a wrong space shows and colour is not the only sign.
-                batatui.Style { fg: color(p.mistake.at(heat)), add: batatui.UNDERLINED }
-            }
-            f.buffer.set(page.x + i - from, page.y + y, text[i..i + 1].clone(), style)
+        if !partial || std.os.term_poll(0, std.os.POLLIN, 25) <= 0 {
+            // A late answer from a slow terminal is not typing.
+            if text.contains("\x1b]") || text.contains("\x1b[?") { return [] }
+            return batatui.decode_events(text)
         }
     }
-    let hint = if s.run.log.is_empty() { "Start typing when you are ready. Esc to leave." } else { bl00dtype.verdict.diagnose(bpm).name.clone() }
-    f.buffer.label(row.row(row.h - 1), hint, .Left, quiet)
-    if s.is_leaving { draw_leaving(mut f, accent) }
-}
-
-priv fn draw_leaving(mut f: batatui.Frame, style: batatui.Style) {
-    let area = f.buffer.area
-    let box = area.centered(batatui.min(46, area.w), 5)
-    let back = f.buffer.cells[0].style
-    f.buffer.clear(box)
-    f.buffer.paint(box, back)
-    let block = batatui.Block { border_style: style }
-    f.render_widget(block, box)
-    let inner = block.inner(box)
-    f.buffer.label(inner.row(0), "Discharge yourself against", .Center, style)
-    f.buffer.label(inner.row(1), "medical advice?", .Center, style)
-    f.buffer.label(inner.row(2), "y leave    n stay", .Center, back)
-}
-
-/// Splits text into rows of at most `width`, as start and end positions. A row keeps the space
-/// that ends it, so every character has a place on the screen.
-pub fn rows(text: str, width: u64) -> Vec<(u64, u64)> {
-    let out: Vec<(u64, u64)> = []
-    let start: u64 = 0
-    let word: u64 = 0
-    for i in 0..text.len() {
-        if i - start >= width {
-            // A word longer than the row has to be cut.
-            let cut = if word > start { word } else { i }
-            out.push((start, cut))
-            start = cut
-        }
-        if text.byte(i) == ' ' { word = i + 1 }
-    }
-    if start < text.len() { out.push((start, text.len())) }
-    out
 }

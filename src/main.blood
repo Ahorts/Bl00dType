@@ -67,7 +67,8 @@ priv fn admit(args: Args) -> u8
     let taken = if is_plain {
         bl00dtype.line.run(passage, case_number, step_up.is_some())?
     } else {
-        bl00dtype.ui.type_passage(passage.clone(), case_number, step_up.is_some())?
+        let options = bl00dtype.ui.Options { look: .Auto, depth: bl00dtype.theme.depth(), glyphs: .Unicode, is_calm: false }
+        bl00dtype.ui.type_passage(passage.clone(), case_number, step_up.is_some(), options)?
     }
     let .Some(reading) = taken else {
         std.sys.Stdio.write_out("\nNo reading taken.\n")?
