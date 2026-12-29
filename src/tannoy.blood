@@ -1,7 +1,7 @@
 /// What the hospital loudspeaker says while you are in the menu.
 namespace bl00dtype.tannoy
 
-pub const LINES: [str; 24] = [
+pub const LINES: [str; 31] = [
     "Would the owner of a kidney in the car park please collect it."
     "Visiting hours are over. They were not very good."
     "The lift is out of order. So is the man inside it."
@@ -25,6 +25,13 @@ pub const LINES: [str; 24] = [
     "Mother has made soup. This is not a request."
     "Blood donors get one biscuit. We have counted them, Plasmadeus."
     "Tonight's surgery is cancelled. The surgeon fainted."
+    "Would Procrastina please start her shift. Any of them."
+    "Erasmus, the exit signs were spelt correctly. Put them back."
+    "Braggadocio is reminded that the lobby is not a road."
+    "Tremolo, that was your reflection. It has filed a complaint."
+    "Please do not lean on Mortimer. He is holding up the east wing."
+    "Epinephraim has been given a sedative. It has started running."
+    "Reception is staffed by an ordinary person. Do not stare."
     "There is no seventeenth member of staff. Stop asking."
 ]
 const EACH_MS: u64 = 9000

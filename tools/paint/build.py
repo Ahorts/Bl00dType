@@ -4,6 +4,7 @@ import base64, io, os, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image, ImageChops
+import bloods  # Adds the people behind the blood types.
 from faces import ALL, AURA
 from levels import LEVELS
 from presence import presence
@@ -56,7 +57,7 @@ def frames(paint, times, colours):
 jobs = [(f"face-{k}", face(k, .75), FACE_TIMES, 80) for k in ALL] + [(f"level-{k}", room(k, 1.5), ROOM_TIMES, 256) for k in LEVELS]
 with ThreadPoolExecutor(os.cpu_count() // 2 or 1) as pool:
     done = list(pool.map(lambda j: (j[0], *frames(*j[1:])), jobs))
-pictures = [(name, f) for name, _, f in done] + [(f"grey-{n[5:]}", [(0, 0, png(grey(im), 48))]) for n, im, _ in done if n.startswith("face-")]
+pictures = [(name, f) for name, _, f in done] + [(f"grey-{n[5:]}", [(0, 0, png(grey(im), 48))]) for n, im, _ in done if n.startswith("face-") and n[5:] not in bloods.PEOPLE]
 with open("src/pictures_data.blood", "w") as out:
     out.write("/// Written by tools/paint/build.py. Do not edit.\nnamespace bl00dtype.pictures\n\n")
     out.write("/// The frames of a picture: how far in each goes, and a PNG in base64. The first is whole.\n")
@@ -66,6 +67,6 @@ with open("src/pictures_data.blood", "w") as out:
     out.write("        _ => []\n    }\n}\n\npriv const NAMES: [str; %d] = [%s]\n" % (len(pictures), ", ".join(f'"{n}"' for n, _ in pictures)))
 print(len(pictures), "pictures,", sum(len(d) for _, f in pictures for *_, d in f) // 1024, "KB")
 if len(sys.argv) > 1:
-    sheet = Image.new("RGB", (5 * 390, 4 * 390), (42, 12, 18))
-    for i, (n, im, _) in enumerate(d for d in done if d[0].startswith("face-")): sheet.paste(im, (i % 5 * 390, i // 5 * 390), im)
+    sheet = Image.new("RGB", (6 * 390, 5 * 390), (42, 12, 18))
+    for i, (n, im, _) in enumerate(d for d in done if d[0].startswith("face-")): sheet.paste(im, (i % 6 * 390, i // 6 * 390), im)
     sheet.save(sys.argv[1])

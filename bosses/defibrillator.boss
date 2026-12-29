@@ -4,7 +4,7 @@
 @quirk surges
 @about Surges every ten seconds.
 
-move: Charging... Clear!
+move: The Enlightenment
 does: Holds back for eight seconds, then surges for two.
 weak: Get away while it is charging.
 story: You wake up on the floor. Somebody has wheeled in a machine, and it is already warming up.

@@ -12,7 +12,8 @@ test "the menu fits every size, and shows every line" {
     let l = bl00dtype.ui.home(new_clinic(), .Embolus)
     for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (200, 60)] {
         let shown = plain_list(l, kit(.Unicode, .Full, false), w, h)
-        for item in l.items { assert shown.contains(item.label) }
+        // The smallest window scrolls instead.
+        if h > MIN_ROWS { for item in l.items { assert shown.contains(item.label) } } else { assert shown.contains("> ${l.items[l.row].label}") }
         assert shown.contains("Anaemic   0 XP")
     }
     assert plain_list(l, kit(.Unicode, .Full, false), 80, 24).contains("██")

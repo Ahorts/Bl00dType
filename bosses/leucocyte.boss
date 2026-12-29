@@ -4,7 +4,7 @@
 @quirk provoked
 @about Your mistakes make her faster.
 
-move: Family Grudge
+move: White Cell Vendetta
 does: Each mistake makes her 2% faster until the end.
 weak: Clean typing. She has nothing on you.
 story: By now the whole place knows you are here. The white cells come in hundreds, and then they step aside for their queen.

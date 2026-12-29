@@ -69,6 +69,18 @@ pub fn dossier(who: bl00dtype.cast.Character, blocker: Option<bl00dtype.cast.Cha
     Scene { title: "SPECIMEN", who: who.clone(), lines, keys: "Esc back", has_film: true }
 }
 
+/// Who is behind a blood type. The last page is for those who have had it.
+pub fn blood_file(kind: bl00dtype.bloodwork.Kind, has_had: bool) -> Scene {
+    let who = bl00dtype.cast.blood(kind)
+    let lines: Vec<(str, Tone)> = [("${kind.short()}, ${kind.name()}", .Good), (who.about.clone(), .Quiet), ("", .Plain), (who.story.clone(), .Plain)]
+    if !has_had { lines.push(("", .Plain)); lines.push(("The last page is stuck. Be this type once.", .Quiet)) }
+    Scene { title: "BLOOD TYPE", who: who.clone(), lines, keys: if has_had { "Enter last page    Esc back" } else { "Esc back" } }
+}
+pub fn blood_secret(kind: bl00dtype.bloodwork.Kind) -> Scene {
+    let who = bl00dtype.cast.blood(kind)
+    Scene { title: "THE LAST PAGE", who: who.clone(), lines: [(who.grudge.clone(), .Plain)], keys: "Esc back" }
+}
+
 /// Before a boss fight.
 pub fn boss_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
     let who = race.who

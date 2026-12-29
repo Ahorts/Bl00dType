@@ -152,12 +152,12 @@ priv fn answer(mut is_leaving: bool, key: str) -> Step {
 
 /// Why somebody is commenting on your results.
 @derive(Copy, Eq, Show)
-pub enum Mood { Rude, Dead, Waiting, Rival, Bed }
+pub enum Mood { Rude, Dead, Waiting, Rival, Bed, Blood }
 
 pub fn Mood.caption(m: Mood) -> str {
     match m {
         .Rude => "visiting, uninvited", .Dead => "speaking from the morgue", .Waiting => "waiting outside"
-        .Rival => "your rival", .Bed => "from the next bed"
+        .Rival => "your rival", .Bed => "from the next bed", .Blood => "in your veins"
     }
 }
 
@@ -173,6 +173,13 @@ pub struct Said {
 
 /// For windows with no room for a visitor.
 pub fn Said.line(s: Said) -> str { if s.mood == .Waiting { "${s.who} is waiting outside." } else { "${s.who}: ${bl00dtype.draw.quoted(s.words)}" } }
+
+/// Whoever is behind your blood type introduces themselves the first time, and looks in now and then.
+priv fn blood_speaks(kind: bl00dtype.bloodwork.Kind, times: u64, n: u64) -> Option<Said> {
+    if times != 1 && n % 4 != 0 { return .None }
+    let who = bl00dtype.cast.blood(kind)
+    .Some(Said { who: who.short.clone(), slug: who.slug.clone(), art: who.portrait.clone(), words: who.sass[if times == 1 { 0 } else { n / 4 % who.sass.len() }].clone(), mood: .Blood })
+}
 
 /// The results of one run.
 pub struct Card {
@@ -484,6 +491,9 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         let challenger = clinic.challenger(card.reading, visit)
         if challenger is .Some(boss) { if card.said is .None { card.said = .Some(Said { who: boss.name.clone(), slug: boss.slug.clone(), art: boss.portrait.clone(), words: boss.starts[boss.starts.len() - 1].clone(), mood: .Waiting }) } }
         if visit.race is .None && card.said is .None {
+            if card.blood is .Some(blood) { card.said = blood_speaks(blood.kind, bl00dtype.bloodwork.count(clinic.bloodwork, blood.kind), card.reading.case_number) }
+        }
+        if visit.race is .None && card.said is .None {
             if bl00dtype.boss.heckle(bl00dtype.cast.bosses(), clinic.fights, card.reading.bpm, card.reading.case_number) is .Some(said) {
                 let is_dead = bl00dtype.boss.wins(clinic.fights, said.0.slug) > 0
                 card.said = .Some(Said { who: said.0.short.clone(), slug: said.0.slug.clone(), art: said.0.portrait.clone(), words: said.1.clone(), mood: if is_dead { .Dead } else { .Rude } })
@@ -624,6 +634,17 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
                 }
             }
             .Story => step = stay_home(show_page(fd, mut v, Page { title: "THE STORY SO FAR", lines: bl00dtype.story.so_far(clinic.fights), keys: "Esc back" })?)
+            .Bloods => {
+                let choice = bloods(clinic.bloodwork)
+                step = show_list(fd, mut v, mut choice)?
+                while step == .Next {
+                    let kind = bl00dtype.bloodwork.ALL[choice.row]
+                    let has_had = bl00dtype.bloodwork.count(clinic.bloodwork, kind) > 0
+                    step = show_scene(fd, mut v, bl00dtype.draw.blood_file(kind, has_had), RESTING_BPM)?
+                    if step == .Next && has_had { step = show_scene(fd, mut v, bl00dtype.draw.blood_secret(kind), RESTING_BPM)? }
+                    if step != .Leave { step = show_list(fd, mut v, mut choice)? }
+                }
+            }
             .Record => {
                 let plain = bl00dtype.draw.Kit { palette: v.kit.palette.clone(), depth: .None, glyphs: v.kit.glyphs.clone(), is_calm: true }
                 let text = bl00dtype.record.profile(clinic.name, clinic.profile, clinic.races, clinic.fights, clinic.history.len(), plain)

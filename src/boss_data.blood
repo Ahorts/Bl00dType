@@ -10,7 +10,7 @@ pub fn boss_sources() -> Vec<(str, str)> {
 @quirk perfect
 @about Never makes a mistake.
 
-move: King of Kings
+move: March of the Immortals
 does: No slips and no wobble. The same speed from start to end.
 weak: No surprises, either.
 story: She gives you soup, and directions. Every pipe in the building leads to one room, and a lord sits in the middle of it.
@@ -135,7 +135,7 @@ NNggggggNNNNNNNNNkkkkkkkggggggkk
 @quirk skips
 @about Skips ahead a word now and then.
 
-move: The Shortcut
+move: The Hypocritic Oath
 does: Skips a whole word every 15 seconds.
 weak: He has to wait for it. You do not.
 story: Without Aortaxerxes the pressure drops and the lights go orange. A surgeon comes running. He is not running to help.
@@ -198,7 +198,7 @@ uuNNNNNNNNNNNNNNNkkkkkkkkkkkkk..
 @quirk surges
 @about Surges every ten seconds.
 
-move: Charging... Clear!
+move: The Enlightenment
 does: Holds back for eight seconds, then surges for two.
 weak: Get away while it is charging.
 story: You wake up on the floor. Somebody has wheeled in a machine, and it is already warming up.
@@ -261,7 +261,7 @@ DDDDk..yyNNnnnnnnnnnnNNkh..kDDDD
 @quirk legacy
 @about Fast at both ends.
 
-move: Everyone's Blood
+move: Return to Donor
 does: A seventh faster for the first quarter, and again for the last.
 weak: The long, quiet middle.
 story: The last door is the blood bank, where all of this started. One bag has been on the top shelf since before there was a hospital. Everyone you fought is made of it.
@@ -323,7 +323,7 @@ you?" asks bed #7. It is. It's always been me. Sign here, here & here.
 @quirk rush
 @about Hurries when dinner is ready.
 
-move: Dinner Is Ready
+move: The Last Supper
 does: Two fifths faster for the last quarter of the text.
 weak: The first three quarters. Get well clear.
 story: The twins went and told their mother.
@@ -386,7 +386,7 @@ GkRRRDDRDkOYYYYOOYYYOhkRRRDRRD..
 @quirk provoked
 @about Your mistakes make her faster.
 
-move: Family Grudge
+move: White Cell Vendetta
 does: Each mistake makes her 2% faster until the end.
 weak: Clean typing. She has nothing on you.
 story: By now the whole place knows you are here. The white cells come in hundreds, and then they step aside for their queen.
@@ -449,7 +449,7 @@ WWVvv....vvvgggggGGGvvv...WWVvv.
 @quirk early
 @about Starts a quarter faster.
 
-move: First Jab
+move: The Vorpal Syringe
 does: A quarter faster for the first quarter of the text.
 weak: Afterwards. His lenses steam up.
 story: The chart says you are due a blood test. The doctor behind the door has not taken his mask off since the plague. Nobody has liked to tell him.
@@ -512,7 +512,7 @@ kkkkkkkkkGGkkkkkkkkkkkkkkkkkkkkk
 @quirk sting
 @about Your first mistake stings.
 
-move: Envelope Edge
+move: Death by Stationery
 does: Your first mistake costs you half a second.
 weak: Clean hands. He has nothing else.
 story: You sit down on the bed. Something on your finger clears its throat.
@@ -561,7 +561,7 @@ have so many brothers.
 ......WWWWWDDDDDDDDDDDSSSSK.....
 ......WWWWWWkDDDDDDDk...........
 ......WWWWWWkk.RRk..............
-......kk........................
+.......k........................
 ................................
 ................................
 ................................
@@ -574,7 +574,7 @@ have so many brothers.
 @quirk dims
 @about Puts the lights out.
 
-move: Lights Out
+move: A Symphony of Blackout
 does: The words fade to almost nothing over ten seconds.
 weak: Read ahead while you still can.
 story: The lights go out on the last landing. Up here the windows are painted black, and someone is typing in the dark.
@@ -637,7 +637,7 @@ and now neither of us knows how to ring first.
 @quirk sprint
 @about Sprints for the first ten seconds.
 
-move: Overture
+move: Rock Me Plasmadeus
 does: A fifth faster for the first ten seconds.
 weak: The second movement drags.
 story: There is music on the third floor. A man in uniform is conducting a row of drip stands.
@@ -700,7 +700,7 @@ or at any rate they have left.
 @quirk mimic
 @about Copies you, then pulls ahead.
 
-move: Look Into My Eyes
+move: Squeak and Destroy
 does: Copies your speed for 15 seconds, then goes a tenth faster than his own.
 weak: Start slow and so does he. Then run.
 story: The corridor ends at the laboratory. Every cage is open but one, and the rat inside it has your typing on a chart.
@@ -763,7 +763,7 @@ door.
 @quirk sentences
 @about Stands still after every sentence.
 
-move: Hold the Knee
+move: Rust in Peace
 does: Stops for a second after every sentence, to be dignified.
 weak: Full stops. Pass him while he poses.
 story: With Snick gone, the cut begins to close. Someone in armour is already standing over it.
@@ -792,7 +792,7 @@ you. When I go, I go in my own time.
 ..................rrrrrrrrr.....
 ...............yyrrrrrrrrrrr....
 ............keessegrrrrrrrrr....
-...........kWWWSSWgGGRRRRRRRk...
+...........WWWWSSWgGGRRRRRRRk...
 ..........kWWWWSSWGGGkRRRRRRk...
 ..........WWWWWooWGGGG..kRRRk...
 .........kOOWWWooWGGGGk...kRk...
@@ -825,7 +825,7 @@ you. When I go, I go in my own time.
 @quirk headstart
 @about Starts two words ahead.
 
-move: Old Money
+move: Bloodline Privilege
 does: Starts the race two words ahead of you.
 weak: Never hurries. Not for anyone.
 story: Your sample goes up to a gentleman on the top floor. He sends it back with a note: "Adequate. Come up."
@@ -888,7 +888,7 @@ kkkkkkkkkkkggggggggggkkkkWWWWkkk
 @quirk freezes
 @about Your mistakes tighten the strap.
 
-move: Tighten
+move: The Spanish Constriction
 does: Each of your mistakes is worth 0.3 seconds to him.
 weak: Slow hands that never slip.
 story: The Count left a door open behind him, and you cut your arm on it. Down in the chapel sits a man wrapped in his own straps. He says he can fix that. He does not say how.
@@ -951,7 +951,7 @@ krk....kkkkkkkOOkYkGGGkkk....RR.
 @quirk twins
 @about There are two. Beat both.
 
-move: Hold Hands
+move: Double Thrombo Combo
 does: One starts fast and one ends fast. You race whoever leads.
 weak: Neither is fast the whole way.
 story: Behind the stage is a small door, and behind that is a nursery. Two voices say hello. One of them is behind you.

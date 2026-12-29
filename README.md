@@ -114,7 +114,8 @@ and leaving early earn nothing.
 | Vampire | 25,000 | a run at 120 BPM and 97% SpO2 | `--theme nocturne` |
 
 Every run also gets your blood tested. There are eight types, from Universal Donor to Backspace Negative,
-and `bl00dtype --bloodwork` shows which ones you have had. Bosses you have not beaten may comment on your
+and `bl00dtype --bloodwork` shows which ones you have had. Each type is somebody who lives in the hospital: read their
+files in the blood bank, on the menu. The last page of each opens once you have been that type. Bosses you have not beaten may comment on your
 results. They are not kind.
 
 `bl00dtype --profile` shows your medical record. Records need a run of at least ten words.

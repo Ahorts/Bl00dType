@@ -4,7 +4,7 @@
 @quirk early
 @about Starts a quarter faster.
 
-move: First Jab
+move: The Vorpal Syringe
 does: A quarter faster for the first quarter of the text.
 weak: Afterwards. His lenses steam up.
 story: The chart says you are due a blood test. The doctor behind the door has not taken his mask off since the plague. Nobody has liked to tell him.

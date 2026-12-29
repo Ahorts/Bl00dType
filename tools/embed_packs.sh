@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copies packs/*.pack, rivals/*.rival and bosses/*.boss into src/*_data.blood, so the program needs no
+# Copies packs/*.pack, rivals/*.rival, bosses/*.boss and types/*.type into src/*_data.blood, so the program needs no
 # files beside it. Run it after editing one; a test fails if they differ.
 set -eu
 cd "$(dirname "$0")/.."
@@ -24,3 +24,4 @@ embed() {
 embed 'packs/*.pack' bl00dtype.packs built_in_sources packs/*.pack > src/pack_data.blood
 embed 'rivals/*.rival' bl00dtype.cast rival_sources rivals/*.rival > src/rival_data.blood
 embed 'bosses/*.boss' bl00dtype.cast boss_sources bosses/*.boss > src/boss_data.blood
+embed 'types/*.type' bl00dtype.cast type_sources types/*.type > src/type_data.blood

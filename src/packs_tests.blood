@@ -29,7 +29,7 @@ test "broken packs say which line is wrong" {
 }
 test "built-in passages are 20 to 60 words with a fact each" {
     let packs = built_in()?
-    assert packs.len() == 10
+    assert packs.len() == 11
     for pack in packs {
         for passage in pack.passages {
             let words = passage.text.split(" ").len()
@@ -46,6 +46,8 @@ test "the embedded files match the ones they came from" {
         }
         for source in bl00dtype.cast.rival_sources() { assert std.sys.Fs.read_text("rivals/${source.0}.rival")? == source.1 }
         for source in bl00dtype.cast.boss_sources() { assert std.sys.Fs.read_text("bosses/${source.0}.boss")? == source.1 }
+        for source in bl00dtype.cast.type_sources() { assert std.sys.Fs.read_text("types/${source.0}.type")? == source.1 }
+        assert std.sys.Fs.list("types")?.len() == bl00dtype.cast.type_sources().len()
         assert std.sys.Fs.list("rivals")?.len() == bl00dtype.cast.rival_sources().len()
         assert std.sys.Fs.list("bosses")?.len() == bl00dtype.cast.boss_sources().len()
         let files: u64 = 0

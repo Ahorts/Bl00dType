@@ -48,9 +48,9 @@ pub fn List.handle(mut l: List, event: batatui.Event) -> Step {
 
 /// What the main menu leads to, in order.
 @derive(Copy, Eq, Show)
-pub enum Place { Test, Learn, Race, Boss, Story, Record, Options, Settings, Out }
+pub enum Place { Test, Learn, Race, Boss, Story, Bloods, Record, Options, Settings, Out }
 
-pub const PLACES: [Place; 9] = [Place.Test, Place.Learn, Place.Race, Place.Boss, Place.Story, Place.Record, Place.Options, Place.Settings, Place.Out]
+pub const PLACES: [Place; 10] = [Place.Test, Place.Learn, Place.Race, Place.Boss, Place.Story, Place.Bloods, Place.Record, Place.Options, Place.Settings, Place.Out]
 
 /// The main menu for this patient.
 pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
@@ -73,6 +73,7 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
             Item { label: "Race somebody", note: "${rival.name()}, or for the lift" }
             Item { label: "Fight a boss", note: move waiting, who }
             Item { label: "The story so far", note: "$beaten of ${bosses.len()} in the morgue" }
+            Item { label: "The blood bank", note: "${met(c.bloodwork)} of ${bl00dtype.bloodwork.ALL.len()} types met" }
             Item { label: "Medical record", note: "it was like that when we found it" }
             Item { label: "Doctor's orders", note: "words, time, numbers, bloody hands" }
             Item { label: "Settings", note: "flashing, music, colours" }
@@ -120,6 +121,25 @@ pub fn bosses(c: bl00dtype.clinic.Clinic) -> List {
         items.push(Item { label: "${if b.bpm < 100 { " " } else { "" }}${b.bpm}  ${b.short}", note, is_open, who: .Some(b.clone()) })
     }
     List { title: "BOSSES", items, row }
+}
+
+/// How many blood types you have had.
+priv fn met(results: [bl00dtype.bloodwork.Result]) -> u64 {
+    let n: u64 = 0
+    for kind in bl00dtype.bloodwork.ALL { if bl00dtype.bloodwork.count(results, kind) > 0 { n += 1 } }
+    n
+}
+
+/// The blood types, and who is behind each.
+pub fn bloods(results: [bl00dtype.bloodwork.Result]) -> List {
+    let items: Vec<Item> = []
+    for kind in bl00dtype.bloodwork.ALL {
+        let who = bl00dtype.cast.blood(kind)
+        let n = bl00dtype.bloodwork.count(results, kind)
+        let short = kind.short()
+        items.push(Item { label: "$short${batatui.repeat(" ", 5 - short.len())}${who.short}", note: if n > 0 { "had $n" } else { "not yet" }, who: .Some(who.clone()) })
+    }
+    List { title: "THE BLOOD BANK", items, keys: "Enter read    Esc back", scenery: .Cells }
 }
 
 /// How it works, then every lesson. The next one is picked already.
