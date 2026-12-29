@@ -88,3 +88,11 @@ test "each instrument can be sent home, and without any there is silence" {
     assert nobody.len() == everyone.len()
     for i in HEADER..nobody.len() { assert nobody[i] == 128 }
 }
+
+test "a boss's card plays the tune of their fight, and a rival's leaves the menu's on" {
+    for b in bl00dtype.cast.bosses() {
+        assert Track.card(b.slug) == Track.boss(b.slug)
+        assert Track.card(b.slug) is .Boss(_)
+    }
+    assert Track.card("clot") == .Ward
+}

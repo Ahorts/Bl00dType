@@ -69,6 +69,9 @@ pub fn Track.boss(slug: str) -> Track {
     .Rush
 }
 
+/// What plays while this character's card is up: a boss's own tune, or the menu's for anyone else.
+pub fn Track.card(slug: str) -> Track { if Track.boss(slug) is .Boss(n) { .Boss(n) } else { .Ward } }
+
 priv fn steps_of(t: Tune) -> Vec<str> { [step.clone() for step in t.melody.split(" ") if step != "|"] }
 
 /// How many samples one time through is.
