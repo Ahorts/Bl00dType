@@ -1,0 +1,32 @@
+namespace bl00dtype.verdict
+
+test "each band starts and ends where the table says" {
+    let all = bands()
+    for i in 0..all.len() {
+        assert diagnose(all[i].from).name == all[i].name
+        if i > 0 {
+            assert all[i].from > all[i - 1].from
+            assert diagnose(all[i].from - 1).name == all[i - 1].name
+        }
+    }
+}
+test "spec thresholds" {
+    assert diagnose(0).name == "Bradycardia"
+    assert diagnose(19).name == "Bradycardia"
+    assert diagnose(20).name == "Low blood pressure"
+    assert diagnose(40).line == "Healthy. Boring, but healthy."
+    assert diagnose(79).name == "Elevated"
+    assert diagnose(80).name == "Stage 1 Hypertension"
+    assert diagnose(139).name == "Stage 2 Hypertension"
+    assert diagnose(140).name == "Hypertensive crisis"
+    assert diagnose(999).name == "Hypertensive crisis"
+}
+test "arrhythmia is under 90" {
+    assert has_arrhythmia(89)
+    assert !has_arrhythmia(90)
+}
+test "severe means Stage 2 or crisis" {
+    assert !is_severe(109)
+    assert is_severe(110)
+    assert is_severe(140)
+}

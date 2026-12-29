@@ -1,0 +1,33 @@
+namespace bl00dtype.theme
+
+priv fn linear_light(channel: u8) -> f64 {
+    let v = channel.to_f64() / 255.0
+    if v <= 0.03928 { v / 12.92 } else { std.f64.pow((v + 0.055) / 1.055, 2.4) }
+}
+priv fn luminance(c: bl00dtype.heat.Rgb) -> f64 {
+    0.2126 * linear_light(c.r) + 0.7152 * linear_light(c.g) + 0.0722 * linear_light(c.b)
+}
+/// WCAG contrast ratio.
+priv fn contrast(a: bl00dtype.heat.Rgb, b: bl00dtype.heat.Rgb) -> f64 {
+    let x = luminance(a) + 0.05
+    let y = luminance(b) + 0.05
+    if x > y { x / y } else { y / x }
+}
+
+test "text stays readable at every heat in both looks" {
+    for p in [dark(), light()] {
+        for step in 0..=20u64 {
+            let heat = step.to_f64() / 20.0
+            let back = p.background.at(heat)
+            assert contrast(p.text.at(heat), back) >= 4.5
+            assert contrast(p.untyped.at(heat), back) >= 4.5
+            assert contrast(p.good.at(heat), back) >= 4.5
+            assert contrast(p.mistake.at(heat), back) >= 4.5
+            assert contrast(p.warning.at(heat), back) >= 4.5
+            assert contrast(p.accent.at(heat), back) >= 3.0
+        }
+    }
+}
+test "contrast helper matches black on white" {
+    assert contrast(rgb(0x000000), rgb(0xFFFFFF)) > 20.9
+}

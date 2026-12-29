@@ -1,0 +1,48 @@
+/// Typing speed and accuracy. No terminal code.
+namespace bl00dtype.metrics
+
+const MINUTE_NS: u64 = 60000000000
+const CHARS_PER_WORD: u64 = 5
+/// Until this much time has passed, the live reading assumes it has: two quick keys are no crisis.
+const WARMUP_NS: u64 = 2000000000
+
+/// Final reading: five correct characters a beat, rounded down.
+pub fn bpm(correct_chars: u64, elapsed_ns: u64) -> u64 {
+    if elapsed_ns == 0 { return 0 }
+    correct_chars * (MINUTE_NS / CHARS_PER_WORD) / elapsed_ns
+}
+
+/// Reading to show while typing, steadied for the first moments.
+pub fn live_bpm(correct_chars: u64, elapsed_ns: u64) -> u64 {
+    bpm(correct_chars, std.num.max(elapsed_ns, WARMUP_NS))
+}
+
+/// Accuracy as a whole percentage, rounded down so only a clean run shows 100. `typed` counts
+/// every character key pressed, so a mistake still counts after it is corrected.
+pub fn spo2(typed: u64, mistakes: u64) -> u64 {
+    if typed == 0 { return 100 }
+    (typed - std.num.min(mistakes, typed)) * 100 / typed
+}
+
+/// A pausable timer on the monotonic clock.
+@derive(Copy)
+pub struct Stopwatch {
+    priv banked_ns: u64 = 0
+    priv since: Option<u64> = .None
+}
+
+pub fn Stopwatch.is_running(w: Stopwatch) -> bool { w.since.is_some() }
+
+/// Starts or resumes. Does nothing while running.
+pub fn Stopwatch.start(mut w: Stopwatch) needs { std.sys.Clock } {
+    if w.since is .None { w.since = .Some(std.sys.Clock.now()) }
+}
+
+pub fn Stopwatch.pause(mut w: Stopwatch) needs { std.sys.Clock } {
+    w.banked_ns = w.elapsed_ns()
+    w.since = .None
+}
+
+pub fn Stopwatch.elapsed_ns(w: Stopwatch) -> u64 needs { std.sys.Clock } {
+    if w.since is .Some(t) { w.banked_ns + std.sys.Clock.now() - t } else { w.banked_ns }
+}

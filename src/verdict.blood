@@ -1,0 +1,39 @@
+/// The diagnosis for a reading. No terminal code.
+namespace bl00dtype.verdict
+
+pub struct Band {
+    /// Lowest BPM in the band; it ends where the next one starts.
+    pub from: u64
+    pub name: str
+    pub line: str
+}
+
+/// Every threshold, lowest first.
+pub fn bands() -> [Band; 7] {
+    [
+        Band { from: 0, name: "Bradycardia", line: "Check for a pulse." },
+        Band { from: 20, name: "Low blood pressure", line: "Drink some water and try again." },
+        Band { from: 40, name: "Normal", line: "Healthy. Boring, but healthy." },
+        Band { from: 60, name: "Elevated", line: "Cut down on the energy drinks." },
+        Band { from: 80, name: "Stage 1 Hypertension", line: "Your keyboard is worried about you." },
+        Band { from: 110, name: "Stage 2 Hypertension", line: "See a doctor." },
+        Band { from: 140, name: "Hypertensive crisis", line: "Call an ambulance. For the keyboard." },
+    ]
+}
+
+/// SpO2 below this adds the arrhythmia note.
+const STEADY_SPO2: u64 = 90
+/// Readings from this BPM up count towards escalating treatment.
+const SEVERE_BPM: u64 = 110
+
+pub fn diagnose(bpm: u64) -> Band {
+    let all = bands()
+    let i = all.len() - 1
+    while bpm < all[i].from { i -= 1 }
+    all[i].clone()
+}
+
+pub fn has_arrhythmia(spo2: u64) -> bool { spo2 < STEADY_SPO2 }
+
+/// Stage 2 or crisis.
+pub fn is_severe(bpm: u64) -> bool { bpm >= SEVERE_BPM }

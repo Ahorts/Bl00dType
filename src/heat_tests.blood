@@ -1,0 +1,40 @@
+namespace bl00dtype.heat
+
+priv fn near(a: f64, b: f64) -> bool { a - b < 0.0001 && b - a < 0.0001 }
+
+test "heat runs from 30 to 150 BPM and clamps" {
+    assert of_bpm(0) == 0.0
+    assert of_bpm(30) == 0.0
+    assert near(of_bpm(90), 0.5)
+    assert of_bpm(150) == 1.0
+    assert of_bpm(400) == 1.0
+}
+test "crisis is above 0.75" {
+    assert !is_crisis(of_bpm(120))
+    assert is_crisis(of_bpm(121))
+}
+test "shown heat eases 15% a frame" {
+    assert near(ease(0.0, 1.0), 0.15)
+    assert near(ease(1.0, 0.0), 0.85)
+    assert near(ease(0.4, 0.4), 0.4)
+}
+test "the pulse follows BPM down to 300 ms, and zero has none" {
+    assert pulse_ms(0) is .None
+    assert pulse_ms(1) is .Some(60000)
+    assert pulse_ms(60) is .Some(1000)
+    assert pulse_ms(200) is .Some(300)
+    assert pulse_ms(500) is .Some(300)
+}
+test "the screen never flashes three times a second" {
+    assert flash_ms(0) is .None
+    assert flash_ms(60) is .Some(1000)
+    for bpm in 1..400u64 { assert (flash_ms(bpm) ?? 0) * 3 > 1000 }
+}
+test "ramps hit their stops and blend between them" {
+    let ramp = Ramp { stops: [Rgb { r: 0, g: 0, b: 0 }, Rgb { r: 90, g: 0, b: 0 }, Rgb { r: 180, g: 60, b: 0 }, Rgb { r: 255, g: 60, b: 9 }] }
+    assert ramp.at(0.0) == ramp.stops[0]
+    assert ramp.at(1.0) == ramp.stops[3]
+    assert ramp.at(0.5) == Rgb { r: 135, g: 30, b: 0 }
+    assert ramp.at(-1.0) == ramp.stops[0]
+    assert ramp.at(9.0) == ramp.stops[3]
+}

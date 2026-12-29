@@ -1,0 +1,49 @@
+namespace bl00dtype.metrics
+
+const SEC: u64 = 1000000000
+
+test "five correct characters make a beat" {
+    assert bpm(300, 60 * SEC) == 60
+    assert bpm(100, 30 * SEC) == 40
+    assert bpm(299, 60 * SEC) == 59
+}
+test "no time or no text is a BPM of zero" {
+    assert bpm(10, 0) == 0
+    assert bpm(0, 60 * SEC) == 0
+}
+test "the live reading does not spike on the first keys" {
+    assert live_bpm(2, SEC / 10) == 12
+    assert live_bpm(300, 60 * SEC) == bpm(300, 60 * SEC)
+}
+test "SpO2 rounds down, so only a clean run shows 100" {
+    assert spo2(0, 0) == 100
+    assert spo2(200, 0) == 100
+    assert spo2(200, 1) == 99
+    assert spo2(1000, 101) == 89
+    assert spo2(10, 10) == 0
+}
+test "a fixed clock never advances the stopwatch" {
+    provide { std.sys.Clock.Fixed } {
+        let w = Stopwatch {}
+        w.start()
+        assert w.elapsed_ns() == 0
+        assert bpm(50, w.elapsed_ns()) == 0
+    }
+}
+test "the stopwatch leaves out paused time" {
+    provide { std.sys.Clock.Test } {
+        let w = Stopwatch {}
+        assert !w.is_running()
+        w.start()
+        std.sys.Clock.Test.advance(std.time.seconds(10))
+        w.pause()
+        std.sys.Clock.Test.advance(std.time.seconds(50))
+        w.pause()
+        assert w.elapsed_ns() == 10 * SEC
+        w.start()
+        w.start()
+        std.sys.Clock.Test.advance(std.time.seconds(5))
+        assert w.is_running()
+        assert w.elapsed_ns() == 15 * SEC
+    }
+}
