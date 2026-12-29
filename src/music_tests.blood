@@ -32,7 +32,7 @@ test "notes" {
 }
 test "a tune is a proper WAV file: audible, never clipped, as long as it says" {
     for t in every() {
-        let wav = t.render(2)
+        let wav = t.render(2, 1.0)
         assert (std.text.from_utf8_slice(wav.slice(0, 4)) ?? "") == "RIFF"
         let size = wav[40].to_u64() + wav[41].to_u64() * 256 + wav[42].to_u64() * 65536 + wav[43].to_u64() * 16777216
         assert size == wav.len() - HEADER

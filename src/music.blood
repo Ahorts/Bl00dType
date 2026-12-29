@@ -77,8 +77,8 @@ priv fn frequency(semitone: u64) -> f64 { 440.0 * std.f64.pow(2.0, (semitone.to_
 /// Which way a wave is at this point of its cycle: up for the first `duty` of it.
 priv fn square(phase: f64, duty: f64) -> f64 { if phase < duty { 1.0 } else { -1.0 } }
 
-/// The tune, so many times over, as a WAV file: mono, 8 bits.
-pub fn Track.render(t: Track, times: u64) -> Vec<u8> {
+/// The tune, so many times over and turned down to `gain`, as a WAV file: mono, 8 bits.
+pub fn Track.render(t: Track, times: u64, gain: f64) -> Vec<u8> {
     let tune = tune_of(t)
     let steps = steps_of(tune)
     let chords = tune.chords.split(" ")
@@ -128,7 +128,7 @@ pub fn Track.render(t: Track, times: u64) -> Vec<u8> {
             }
             let from_end = std.num.min(once.len(), length - 1 - once.len())
             if from_end < SEAM { out *= from_end.to_f64() / SEAM.to_f64() }
-            once.push((128.0 + std.num.clamp(out, -1.0, 1.0) * 127.0).to_u8())
+            once.push((128.0 + std.num.clamp(out, -1.0, 1.0) * gain * 127.0).to_u8())
         }
     }
     let size = once.len() * times

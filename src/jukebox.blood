@@ -8,6 +8,12 @@ pub struct Jukebox {
     /// The player repeats a tune by itself, without a gap.
     can_loop: bool = false
     pub is_on: bool = false
+    /// 0 to 100, and when it was last changed.
+    volume: u64 = 60
+    turned_ns: u64 = 0
+    /// What the tune that is playing was started at.
+    heard: u64 = 60
+    has_dial: bool = false
     /// What is playing: the tune, the player's process and when it started.
     playing: Option<(bl00dtype.music.Track, u32, u64)> = .None
     /// The files written this sitting.
@@ -15,8 +21,9 @@ pub struct Jukebox {
 }
 
 /// Players and the options that make them quiet about it. The file comes last. The ones that can repeat a
-/// tune to the exact sample come first; `{samples}` is its length.
-const PLAYERS: [str; 6] = ["mpv --no-config --no-video --really-quiet --volume=60 --af=lavfi=[aloop=loop=-1:size={samples}]", "ffplay -nodisp -autoexit -loglevel quiet -volume 60 -af aloop=loop=-1:size={samples}", "pw-play --volume=0.6", "paplay --volume=40000", "afplay -v 0.6", "aplay -q"]
+/// tune to the exact sample come first; `{samples}` is its length. The volume is a percentage, a
+/// share of 1, or in 65536 steps; for a player without one, the tune itself is made quieter.
+const PLAYERS: [str; 6] = ["mpv --no-config --no-video --really-quiet --volume={volume} --af=lavfi=[aloop=loop=-1:size={samples}]", "ffplay -nodisp -autoexit -loglevel quiet -volume {volume} -af aloop=loop=-1:size={samples}", "pw-play --volume={share}", "paplay --volume={steps}", "afplay -v {share}", "aplay -q"]
 /// How often a tune is in the file for a player that has to be started again at the end.
 const TIMES: u64 = 8
 
@@ -35,6 +42,7 @@ pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs
             c.args = [words[i].clone() for i in 1..words.len()]
             j.player = .Some(move c)
             j.can_loop = line.contains("{samples}")
+            j.has_dial = line.contains("{volume}") || line.contains("{share}") || line.contains("{steps}")
             break
         }
     }
@@ -43,10 +51,21 @@ pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs
 
 pub fn Jukebox.can_play(j: Jukebox) -> bool { j.player.is_some() }
 
+/// How long to wait for the next press before starting the tune at a new volume.
+const SETTLE_NS: u64 = 250000000
+
+pub fn Jukebox.set_volume(mut j: Jukebox, volume: u64, now_ns: u64) {
+    j.volume = volume
+    j.turned_ns = now_ns
+}
+
 /// Keeps `track` playing. Call it on every frame: it does nothing unless the tune has to change or start over.
 pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } {
     if !j.is_on { j.stop(); return }
-    if j.playing is .Some(p) { if p.0 == track && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { return } }
+    if j.playing is .Some(p) {
+        let is_settled = j.volume == j.heard || now_ns < j.turned_ns + SETTLE_NS
+        if p.0 == track && is_settled && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { return }
+    }
     j.stop()
     // Music is never worth an error message: if it fails, it stays off for this sitting.
     try { j.start(track, now_ns)? } catch { std.sys.IoError { .. } => j.is_on = false }
@@ -56,13 +75,20 @@ priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64)
     let .Some(dir) = j.dir else { return }
     let .Some(player) = j.player else { return }
     let path = "$dir/music/${track.slug()}.wav"
+    if !j.has_dial && j.heard != j.volume { j.written.clear() }
+    j.heard = j.volume
     if !j.written.contains(path) {
         std.sys.Fs.make_dir_all("$dir/music")?
-        std.sys.Fs.write_atomic(path, track.render(if j.can_loop { 1 } else { TIMES }))?
+        std.sys.Fs.write_atomic(path, track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }))?
         j.written.push(path.clone())
     }
     let command = player.clone()
-    command.args = [std.text.join(arg.split("{samples}"), "${track.samples()}") for arg in player.args]
+    let share = j.volume.to_f64() / 100.0
+    for i in 0..command.args.len() {
+        for (mark, value) in [("{samples}", "${track.samples()}"), ("{volume}", "${j.volume}"), ("{share}", "$share"), ("{steps}", "${j.volume * 65536 / 100}")] {
+            command.args[i] = std.text.join(command.args[i].split(mark), value)
+        }
+    }
     if bl00dtype.console.is_windows() {
         let quoted = std.text.join(path.split("'"), "''")
         command.args = ["-NoProfile", "-Command", "(New-Object Media.SoundPlayer '$quoted').PlaySync()"]
