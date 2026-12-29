@@ -10,6 +10,8 @@ pub struct Step {
     pub spo2: u64 = 0
     /// Races won against Dr. Clot.
     pub clot_wins: u64 = 0
+    /// Different bosses beaten.
+    pub bosses: u64 = 0
     pub unlocks: str
 }
 
@@ -18,6 +20,8 @@ pub const HAEMATOLOGIST: u64 = 5
 pub const LEECH: u64 = 7
 pub const BLOODHOUND: u64 = 8
 pub const VAMPIRE: u64 = 9
+/// The last one.
+pub const DRACULA: u64 = 10
 /// Vampires go on to II, III and so on, one for each of these.
 const VAMPIRE_XP: u64 = 25000
 
@@ -33,6 +37,7 @@ pub fn ladder() -> Vec<Step> {
         Step { name: "Leech", xp: 10000, bpm: 100, unlocks: "Dr. Clot at full strength: --no-mercy." }
         Step { name: "Bloodhound", xp: 16000, clot_wins: 10, unlocks: "A new look: --theme blood-moon." }
         Step { name: "Vampire", xp: VAMPIRE_XP, bpm: 120, spo2: 97, unlocks: "A new look: --theme nocturne." }
+        Step { name: "Dracula", xp: 50000, bosses: 10, unlocks: "The cape, the castle and the night shift." }
     ]
 }
 
@@ -52,6 +57,8 @@ pub struct Profile {
     pub last_day: u64 = 0
     /// Count Systolic opens another way to become a vampire. Worked out from the fights, not saved.
     pub has_beaten_count: bool = false
+    /// How many different bosses you have beaten. Worked out the same way.
+    pub bosses_beaten: u64 = 0
 }
 
 /// A finished run, as far as XP cares.
@@ -115,21 +122,24 @@ priv fn Profile.missing(p: Profile, step: Step, clot_wins: u64) -> Vec<str> {
         let left = step.clot_wins - clot_wins
         out.push("$left more ${if left == 1 { "win" } else { "wins" }} against Dr. Clot")
     }
+    if p.bosses_beaten < step.bosses {
+        let left = step.bosses - p.bosses_beaten
+        out.push("$left more ${if left == 1 { "boss" } else { "bosses" }} beaten")
+    }
     out
 }
 
-/// The next title and what it still takes.
-pub fn Profile.next(p: Profile, clot_wins: u64) -> (str, Vec<str>) {
+/// The next title and what it still takes, or none for Dracula.
+pub fn Profile.next(p: Profile, clot_wins: u64) -> Option<(str, Vec<str>)> {
     let steps = ladder()
-    if p.rank + 1 < steps.len() { return (steps[p.rank + 1].name.clone(), p.missing(steps[p.rank + 1], clot_wins)) }
-    let level = p.level() + 1
-    ("${steps[VAMPIRE].name} ${roman(level)}", ["${level * VAMPIRE_XP - p.xp} XP"])
+    if p.rank + 1 >= steps.len() { return .None }
+    .Some((steps[p.rank + 1].name.clone(), p.missing(steps[p.rank + 1], clot_wins)))
 }
 
 /// How far the XP has come from this rank's to the next one's: done and total.
 pub fn Profile.progress(p: Profile) -> (u64, u64) {
     let steps = ladder()
-    if p.rank + 1 >= steps.len() { return (p.xp - p.level() * VAMPIRE_XP, VAMPIRE_XP) }
+    if p.rank + 1 >= steps.len() { return (1, 1) }
     let from = steps[p.rank].xp
     let total = steps[p.rank + 1].xp - from
     (std.num.min(p.xp - std.num.min(from, p.xp), total), total)

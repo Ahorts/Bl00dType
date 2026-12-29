@@ -511,7 +511,7 @@ priv fn promotion_lead(ms: u64, is_vampire: bool) -> Vec<u8> {
 pub fn promotion(mut f: batatui.Frame, p: bl00dtype.rank.Profile, before: u64, k: Kit, ms: u64) {
     let area = f.buffer.area
     let title = p.title()
-    let is_vampire = p.rank == bl00dtype.rank.VAMPIRE && before < p.rank
+    let is_vampire = p.rank >= bl00dtype.rank.VAMPIRE && before < p.rank
     let filled = batatui.min(ms * area.h / FILL_MS, area.h)
     let beat = FILL_MS + if is_vampire { 1000 } else { 0 }
     let glow = if k.is_calm || ms < beat { 0.0 } else { bl00dtype.heat.glow(ms - beat) }
@@ -539,7 +539,7 @@ pub fn promotion(mut f: batatui.Frame, p: bl00dtype.rank.Profile, before: u64, k
     }
     for y in 0..gains.len() { f.buffer.label(area.row(top + art.len() + 3 + y), gains[y], .Center, quiet) }
     if strip == 0 { return }
-    if is_vampire && ms >= beat { f.buffer.label(area.row(area.h - 8), "You have joined the night shift.", .Center, accent) }
+    if is_vampire && ms >= beat { f.buffer.label(area.row(area.h - 8), if p.rank == bl00dtype.rank.DRACULA { "The night shift is yours." } else { "You have joined the night shift." }, .Center, accent) }
     let m = bl00dtype.monitor.Monitor.new(0)
     m.heat = 1.0
     m.lead = promotion_lead(ms, is_vampire)

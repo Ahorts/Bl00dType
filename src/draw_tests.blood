@@ -363,7 +363,7 @@ test "red fills the screen from the bottom, then the rank shows" {
     assert !full.contains("night shift")
 }
 test "every rank fits every size, in ASCII too" {
-    for rank in 1..bl00dtype.rank.VAMPIRE + 1 {
+    for rank in 1..bl00dtype.rank.DRACULA + 1 {
         for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (300, 90), (0, 0), (1, 1), (20, 5)] {
             for ms in [0u64, 350, 700, 5000] {
                 let shown = promoted(rank, 0, kit(.Ascii, .None, false), w, h, ms).buffer.plain()
@@ -377,7 +377,7 @@ test "every rank fits every size, in ASCII too" {
     }
 }
 test "every rank is in block letters at 80x24" {
-    for rank in 1..bl00dtype.rank.VAMPIRE + 1 {
+    for rank in 1..bl00dtype.rank.DRACULA + 1 {
         for before in [0u64, rank - 1] {
             assert promoted(rank, before, kit(.Unicode, .Full, false), 80, 24, 5000).buffer.plain().contains("██")
         }

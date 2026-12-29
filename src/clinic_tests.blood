@@ -169,7 +169,7 @@ test "beating Count Systolic is remembered" {
     provide { std.sys.MemFs } {
         let c = open_clinic(.None)?
         c.is_fighting = true
-        c.boss = .Some(COUNT)
+        c.boss = .Some("systolic")
         let .Some(v) = c.admit() else { fail std.NotFound {} }
         v.outcome = .Some(bl00dtype.boss.Outcome { is_win: true, mine: 104, theirs: 100, reason: "" })
         c.file(reading_of(v, 104), v)?
