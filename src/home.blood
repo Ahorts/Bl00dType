@@ -173,15 +173,19 @@ pub fn themes(rank: u64) -> Vec<str> {
 
 /// The settings, as they are now.
 pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, glyphs: bl00dtype.theme.Glyphs, music: str, pictures: str, row: u64) -> List {
+    let has_music = music == "on" || music == "off"
+    let playing = [b for b in s.band.is_out if !b].len()
     List {
         title: "SETTINGS"
         items: [
             Item { label: "Name", note: if s.name.is_empty() { "not given" } else { s.name.clone() } }
             Item { label: "Flashing and shaking", note: if is_calm { "off" } else { "on" } }
-            Item { label: "Music", note: music.clone(), is_open: music == "on" || music == "off" }
-            Item { label: "Volume", note: "${batatui.repeat(glyphs.full, s.volume / 10)}${batatui.repeat(glyphs.empty, 10 - s.volume / 10)} ${s.volume}%", is_open: music == "on" || music == "off" }
+            Item { label: "Music", note: music.clone(), is_open: has_music }
+            Item { label: "Volume", note: "${batatui.repeat(glyphs.full, s.volume / 10)}${batatui.repeat(glyphs.empty, 10 - s.volume / 10)} ${s.volume}%", is_open: has_music }
+            Item { label: "The band", note: if playing == s.band.is_out.len() { "everybody" } else if playing == 0 { "sent home" } else { "$playing of ${s.band.is_out.len()} turned up" }, is_open: has_music }
             Item { label: "Colours", note: s.theme.clone() }
             Item { label: "Symbols", note: s.glyphs.clone() }
+            Item { label: "Cursor", note: match s.cursor { .Letter => "the letter", .Caret => "a thin line", .Word => "the whole word" } }
             Item { label: "Letter size", note: if can_scale { "${s.size}" } else { "needs kitty 0.40 or later" }, is_open: can_scale }
             Item { label: "Pictures", note: pictures.clone(), is_open: pictures == "on" || pictures == "off" }
         ]
@@ -264,4 +268,26 @@ pub fn Page.handle(mut p: Page, event: batatui.Event) -> Step {
         _ => {}
     }
     .Stay
+}
+
+/// What each of the band does when they do turn up, in the order of `INSTRUMENTS`.
+const PLAYERS: [(str, str); 7] = [
+    ("Lead", "has the tune, and will not let you forget it")
+    ("Guitar", "brought eleven amplifiers")
+    ("Bass", "felt more than heard, like the canteen soup")
+    ("Drums", "used to be in orthopaedics")
+    ("Organ", "came with the chapel")
+    ("Strings", "are only here for the drama")
+    ("Bell", "tolls for the patient in bed four")
+]
+
+/// Who plays and who has been sent home.
+pub fn band(b: bl00dtype.music.Band, row: u64) -> List {
+    List {
+        title: "THE BAND"
+        items: [Item { label: PLAYERS[i].0.clone(), note: if b.is_out[i] { "off     sent home" } else { "on      ${PLAYERS[i].1}" } } for i in 0..PLAYERS.len()]
+        row
+        keys: "Enter on, off    Esc back"
+        scenery: .Cells
+    }
 }
