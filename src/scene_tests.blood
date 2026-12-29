@@ -89,3 +89,17 @@ test "with pictures, a chapter shows the place and a fight the face" {
     portrait(mut f, k, f.buffer.area, clot.slug, clot.portrait, 0.0, false)
     assert pictures_in(f).len() == 1 && pictures_in(f)[0].1 == bl00dtype.cast.PIXELS
 }
+test "a blood type's file fits, and its last page is stuck down until you have been it" {
+    let (m, now) = monitor_at(60)
+    for kind in bl00dtype.bloodwork.ALL {
+        for sc in [blood_file(kind, false), blood_file(kind, true), blood_secret(kind)] {
+            for (w, h) in [(80u64, 24u64), (188, 44), (MIN_COLS, MIN_ROWS)] {
+                let f = frame(w, h)
+                scene(mut f, sc, m, kit(.Unicode, .Full, false), now, 60000)
+                let shown = f.buffer.plain()
+                for line in sc.lines { for word in line.0.split_whitespace() { assert shown.contains(word) } }
+            }
+        }
+        assert blood_file(kind, true).keys.contains("last page") && !blood_file(kind, false).keys.contains("last page")
+    }
+}

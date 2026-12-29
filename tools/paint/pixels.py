@@ -4,6 +4,7 @@ import glob, re, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
+import bloods  # Adds the people behind the blood types.
 from faces import ALL
 
 SIZE = 32
@@ -32,12 +33,12 @@ def pixels(paint):
 
 if __name__ == "__main__":
     with ThreadPoolExecutor(8) as pool: done = dict(zip(ALL, pool.map(pixels, ALL.values())))
-    files = {f.split("/")[-1].split(".")[0]: f for f in glob.glob("bosses/*.boss") + glob.glob("rivals/*")}
-    for slug, rows in done.items():
-        text = open(files[slug]).read()
-        open(files[slug], "w").write(text[:text.index("@portrait")] + "@portrait\n" + "\n".join(rows) + "\n")
+    files = [(f.split("/")[-1].split(".")[0], f) for f in glob.glob("bosses/*.boss") + glob.glob("rivals/*") + glob.glob("types/*")]
+    for slug, file in files:
+        text = open(file).read()
+        open(file, "w").write(text[:text.index("@portrait")] + "@portrait\n" + "\n".join(done[slug]) + "\n")
     if len(sys.argv) > 1:
-        sheet = Image.new("RGB", (7 * 270, 3 * 270), (18, 10, 12))
+        sheet = Image.new("RGB", (7 * 270, 4 * 270), (18, 10, 12))
         for i, rows in enumerate(done.values()):
             im = Image.new("RGB", (SIZE, SIZE), (18, 10, 12))
             for y, r in enumerate(rows):

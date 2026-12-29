@@ -43,3 +43,16 @@ test "a bad line is named" {
     let line = try { parse("x", "@name X\nsings: la")?.bpm } catch { BadCharacter { line, .. } => line }
     assert line == 2
 }
+test "somebody is behind every blood type" {
+    let seen: Vec<str> = []
+    for kind in bl00dtype.bloodwork.ALL {
+        let c = blood(kind)
+        assert !seen.contains(c.name)
+        seen.push(c.name.clone())
+        assert !c.name.is_empty() && c.short.len() <= 13 && !c.about.is_empty() && !c.story.is_empty() && !c.grudge.is_empty() && c.sass.len() == 2
+        assert c.portrait.len() == PIXELS && c.portrait.all({ row => row.len() == PIXELS })
+        assert bl00dtype.pictures.id_of("face-${c.slug}") is .Some(_)
+    }
+    // The last boss is the same person in both files.
+    assert blood(.ONegative).name == bosses()[15].name && blood(.ONegative).portrait == bosses()[15].portrait
+}

@@ -152,6 +152,9 @@ priv fn find(sources: [(str, str)], slug: str) -> Character {
     Character { slug: slug.clone() }
 }
 
+/// Who is behind a blood type. `story` is what everybody knows, and `grudge` what you hear once you have been it.
+pub fn blood(kind: bl00dtype.bloodwork.Kind) -> Character { find(type_sources(), kind.slug()) }
+
 /// Every boss, slowest first.
 pub fn bosses() -> Vec<Character> {
     let all: Vec<Character> = []

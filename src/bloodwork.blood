@@ -32,6 +32,8 @@ pub fn Kind.letters(k: Kind) -> str {
 pub fn Kind.is_positive(k: Kind) -> bool { k == .OPositive || k == .APositive || k == .BPositive || k == .ABPositive }
 /// Short, such as `AB-`. Saved files use this.
 pub fn Kind.short(k: Kind) -> str { "${k.letters()}${if k.is_positive() { "+" } else { "-" }}" }
+/// The file of whoever is behind it. O Negative is also the last boss.
+pub fn Kind.slug(k: Kind) -> str { if k == .ONegative { "donor" } else { "${std.text.ascii_lower_str(k.letters())}-${if k.is_positive() { "pos" } else { "neg" }}" } }
 pub fn Kind.from_short(text: str) -> Option<Kind> {
     for k in ALL { if k.short() == text { return .Some(k) } }
     .None

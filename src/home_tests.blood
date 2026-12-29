@@ -94,3 +94,14 @@ test "the band can be sent home one by one" {
     let s = settings(bl00dtype.store.Settings { band: b }, false, true, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "on", "off", 0)
     assert s.items[4].note == "6 of 7 turned up"
 }
+test "the blood bank counts who you have met" {
+    let c = clinic(0)
+    let l = bloods(c.bloodwork)
+    assert l.items.len() == 8 && l.items.all({ item => item.note == "not yet" })
+    c.bloodwork = [bl00dtype.bloodwork.Result { time: 0, case_number: 1, kind: .BPositive, measure: "Rhythm", value: "4%" }]
+    assert bloods(c.bloodwork).items[5].note == "had 1" && home(c, .Clot).items[5].note == "1 of 8 types met"
+}
+test "your blood speaks up the first time, then now and then" {
+    for kind in bl00dtype.bloodwork.ALL { assert blood_speaks(kind, 1, 3) is .Some(_) }
+    assert blood_speaks(.APositive, 2, 3) is .None && blood_speaks(.APositive, 2, 4) is .Some(_)
+}

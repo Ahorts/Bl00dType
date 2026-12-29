@@ -93,11 +93,13 @@ priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: bat
     let scale = if lobby is .Some(l) { l.scale } else { 1 }
     let wide = art[0].len() * scale
     let at = batatui.rect((area.w - wide) / 2, if lobby is .Some(_) { 2 } else { 1 }, wide, 5 * scale)
-    draw_bleeding(mut f, k, art, at, scale, 2, if k.is_calm { 60000 } else { ms }, back)
+    // With no rows to spare, the blood stops sooner.
+    let drips: u64 = if area.h < 26 { 1 } else { 2 }
+    draw_bleeding(mut f, k, art, at, scale, drips, if k.is_calm { 60000 } else { ms }, back)
     if !k.is_calm {
         let drop = batatui.fg(k.depth.ink(bl00dtype.heat.mix(k.palette.accent.at(1.0), back, 0.45)))
         for x in 0..at.w {
-            let length = batatui.min(DRIPS[x / scale % DRIPS.len()], 2)
+            let length = batatui.min(DRIPS[x / scale % DRIPS.len()], drips)
             if length == 0 || x % scale != 0 || art[4].byte(x / scale) != '#' { continue }
             // Each drip lets go in its own time, and the drop speeds up as it falls.
             let since = (ms + scatter(x, 11) % 7000) % 7000
@@ -106,7 +108,7 @@ priv fn home_title(mut f: batatui.Frame, k: Kit, area: batatui.Rect, accent: bat
             if ms > 1500 && y < floor { f.buffer.set(at.x + x, y, if k.glyphs.set == .Ascii { "'" } else if half % 2 == 0 { "▀" } else { "▄" }, drop) }
         }
     }
-    8
+    6 + drips
 }
 
 /// Text to read, wrapped to the window. Returns the furthest it can scroll.
