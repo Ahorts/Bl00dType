@@ -4,6 +4,7 @@
 @quirk sentences
 @about Stops for a second after every sentence, to be dignified.
 
+story: With Nick gone, the cut begins to close. Someone in armour is already standing over it.
 start: Halt. I have closed over tougher things than you.
 start: I have guarded this knee since Tuesday. You shall not pick me.
 lead: Stand back. I am setting.

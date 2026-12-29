@@ -19,7 +19,7 @@ test "every character is complete" {
             for x in 0..PIXELS { assert row.byte(x) == '.' || color(row.byte(x)) is .Some(_) }
         }
         assert (c.bpm > 0) == (i >= count)
-        assert (c.passage.is_empty()) == (i < count)
+        assert (c.passage.is_empty()) == (i < count) && c.story.is_empty() == (i < count)
     }
 }
 test "boss passages can be typed, and are of a fair length" {
@@ -31,7 +31,7 @@ test "boss passages can be typed, and are of a fair length" {
 }
 test "bosses come slowest first, ten apart" {
     let all = bosses()
-    assert all.len() == 8
+    assert all.len() == 16
     for i in 0..all.len() { assert all[i].bpm == 50 + i * 10 }
 }
 test "a bad line is named" {

@@ -4,6 +4,7 @@
 @quirk mimic
 @about Copies your speed for 15 seconds, then pulls ahead.
 
+story: The corridor ends at the laboratory. Every cage is open but one, and the rat inside it has your typing on a chart.
 start: They pay me in cheese. What do they pay you in?
 start: Do not mind me. I am only here to observe.
 lead: Subject is slowing down. Interesting.

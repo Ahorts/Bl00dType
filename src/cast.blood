@@ -21,6 +21,20 @@ pub enum Quirk {
     Freezes
     /// Sprints for ten seconds.
     Sprint
+    /// Two typists; both have to be beaten.
+    Twins
+    /// Speeds up for the last quarter.
+    Rush
+    /// Makes no mistakes and never wavers.
+    Perfect
+    /// Skips a word every 15 seconds.
+    Skips
+    /// Your mistakes make them faster for good.
+    Provoked
+    /// Surges at the end of every ten seconds.
+    Surges
+    /// The passage fades from view.
+    Dims
 }
 
 pub struct Character {
@@ -34,6 +48,8 @@ pub struct Character {
     pub bpm: u64 = 0
     pub quirk: Quirk = .None
     pub passage: str = ""
+    /// How you came to meet them.
+    pub story: str = ""
     /// Lines for before the race, for taking the lead, for losing it, and for the end.
     pub starts: Vec<str> = []
     pub leads: Vec<str> = []
@@ -73,6 +89,7 @@ pub fn parse(slug: str, source: str) -> Character fails { BadCharacter } {
             "@about" => c.about = value
             "@bpm" => c.bpm = std.num.parse_u64(value) ?? 0
             "@quirk" => c.quirk = quirk_of(value) ?? { fail BadCharacter { slug: slug.clone(), line: number } }
+            "story:" => c.story = value
             "start:" => c.starts.push(value)
             "lead:" => c.leads.push(value)
             "passed:" => c.passed = value
@@ -93,6 +110,13 @@ priv fn quirk_of(name: str) -> Option<Quirk> {
         "early" => .Some(.Early)
         "freezes" => .Some(.Freezes)
         "sprint" => .Some(.Sprint)
+        "twins" => .Some(.Twins)
+        "rush" => .Some(.Rush)
+        "perfect" => .Some(.Perfect)
+        "skips" => .Some(.Skips)
+        "provoked" => .Some(.Provoked)
+        "surges" => .Some(.Surges)
+        "dims" => .Some(.Dims)
         _ => .None
     }
 }

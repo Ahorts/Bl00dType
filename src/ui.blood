@@ -44,6 +44,11 @@ pub fn Screen.follow(mut s: Screen, elapsed_ns: u64) {
             if is_behind { s.turns += 1 }
         }
     }
+    // Warnings come first.
+    if race.shout(elapsed_ns) is .Some(word) {
+        s.said = word.clone()
+        s.said_until_ns = elapsed_ns + 1
+    }
     s.race = .Some(move race)
 }
 

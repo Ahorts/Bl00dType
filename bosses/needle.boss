@@ -4,6 +4,7 @@
 @quirk early
 @about Starts 25% faster, then settles.
 
+story: The chart says you are due a blood test. Nurse Needle has been waiting behind the door with the lights off.
 start: Sharp scratch.
 start: Look at the poster of the kitten. Do not look at me.
 lead: There. That was the worst bit.

@@ -226,6 +226,9 @@ priv fn page_of(run: bl00dtype.session.Run, room: batatui.Rect, size: u64) -> Pa
     Page { at: room.centered(width * size, height * size), lines: lines.slice(top, top + height) }
 }
 
+/// How close to the background the words get in the dark.
+const DARKEST: f64 = 0.8
+
 /// How letters look: still to come, under the cursor, right or wrong.
 priv struct Inks {
     untyped: batatui.Style
@@ -234,18 +237,22 @@ priv struct Inks {
     mistake: batatui.Style
     /// The letter the rival is on, marked with a line under it, whatever else it is.
     chased: Option<u64>
+    /// The slower of a pair of rivals.
+    chased_too: Option<u64>
     chase: batatui.Style
 }
 
 priv fn Kit.inks(k: Kit, s: bl00dtype.ui.Screen, heat: f64, back: bl00dtype.heat.Rgb) -> Inks {
     let on = batatui.Style { bg: k.depth.ink(back) }
+    let darkness = if s.race is .Some(race) { race.darkness(s.spent_ns) * DARKEST } else { 0.0 }
     Inks {
-        untyped: k.ink(k.palette.untyped, heat).patch(on)
+        untyped: batatui.fg(k.depth.ink(bl00dtype.heat.mix(k.palette.untyped.at(heat), back, darkness))).patch(on)
         cursor: k.ink(k.palette.text, heat).patch(on).patch(batatui.mods(batatui.REVERSED))
         good: k.ink(k.palette.good, heat).patch(on)
         // Underlined too, so a wrong space shows and colour is not the only sign.
         mistake: k.ink(k.palette.mistake, heat).patch(on).patch(batatui.mods(batatui.UNDERLINED))
         chased: if s.standing() is .Some(standing) { .Some(standing.0) } else { .None }
+        chased_too: if s.race is .Some(race) { race.twin_at(s.spent_ns) } else { .None }
         chase: batatui.Style { underline: k.depth.ink(bl00dtype.heat.mix(k.palette.mistake.at(heat), back, 0.25)), add: batatui.UNDERLINED | batatui.BOLD }
     }
 }
@@ -253,7 +260,7 @@ priv fn Kit.inks(k: Kit, s: bl00dtype.ui.Screen, heat: f64, back: bl00dtype.heat
 priv fn Inks.of(inks: Inks, run: bl00dtype.session.Run, i: u64) -> batatui.Style {
     let at = run.typed.len()
     let style = if i > at { inks.untyped } else if i == at { inks.cursor } else if run.is_right(i) { inks.good } else { inks.mistake }
-    if inks.chased == Option.Some(i) { style.patch(inks.chase) } else { style }
+    if inks.chased == Option.Some(i) || inks.chased_too == Option.Some(i) { style.patch(inks.chase) } else { style }
 }
 
 priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, s: bl00dtype.ui.Screen, heat: f64, back: bl00dtype.heat.Rgb) {

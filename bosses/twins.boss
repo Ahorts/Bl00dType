@@ -1,0 +1,43 @@
+@name The Platelet Twins
+@short The Twins
+@bpm 130
+@quirk twins
+@about There are two of them. You have to beat both.
+
+story: Behind the stage is a small door, and behind that is a nursery. Two voices say hello. One of them is behind you.
+start: You take the left one. No, my left.
+start: We finish each other's sentences. We will finish yours.
+lead: One of us is bored. Guess which.
+lead: Stick together! That is the whole job.
+passed: That was only my sister.
+wins: We both won. We have decided to share it equally, forever.
+loses: You split us up. Nobody splits us up. Mum!
+
+@passage
+We were born on the same Friday, about a second apart, and she has never let me
+forget the second. We do everything together. When there is a hole, we hold
+hands and stand in it. That is the job. It is not a clever job, but you would
+miss us. Last week she stood in the wrong hole for an hour. I said nothing. I
+brought her a sandwich.
+
+@portrait
+....................
+....................
+...rrr......bbb.....
+....r.y......b.c....
+..y........c........
+....yyy..y...ccc..c.
+...yyyyy....ccccc...
+y.yyyyyyYc.ccccccC..
+.ykkykkyYYckkckkcCC.
+.ywkyywyYYcwkccwcCC.
+.yyyyyyyYYcccccccCC.
+.yyyyyyyYYcccccccCC.
+.yyyyyyyYYcccccccCC.
+..yRRRRyY..RcccRcC..
+y..ywwyy.c..RRRcc...
+....yyy..y...ccc..c.
+..y........c........
+......y........c....
+....................
+....................

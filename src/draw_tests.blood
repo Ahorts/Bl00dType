@@ -411,3 +411,27 @@ test "the header shows the rank where it fits, and the card the XP" {
         assert card.contains("+1234 XP") && card.contains("Dr. B. Lood")
     }
 }
+test "bosses who change the screen: two cursors, a warning, and the lights" {
+    provide { std.sys.Clock.Fixed } {
+        let k = kit(.Unicode, .Full, false)
+        for (slug, at) in [("twins", 6000000000u64), ("defibrillator", 7000000000), ("nosferatype", 10000000000)] {
+            let who = bl00dtype.boss.find(bl00dtype.cast.bosses(), slug) ?? bl00dtype.cast.rival("clot")
+            let s = screen_of(who.passage)
+            s.race = .Some(bl00dtype.rival.Race.duel(who, 1, true))
+            s.run.press(who.passage.byte(0))
+            s.follow(at)
+            let b = drawn(s, 0, k, 80, 24).buffer
+            if slug == "twins" {
+                let marked: u64 = 0
+                for c in b.cells { if c.style.underline is .Rgb(_, _, _) { marked += 1 } }
+                assert marked == 2
+            } else if slug == "defibrillator" {
+                assert b.plain().contains("CHARGING...")
+            } else {
+                let p = k.palette
+                let faint = full_color(bl00dtype.heat.mix(p.untyped.at(0.0), p.background.at(0.0), DARKEST))
+                assert b.cells.any({ c => c.style.fg == faint })
+            }
+        }
+    }
+}
