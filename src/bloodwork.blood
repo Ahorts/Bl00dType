@@ -1,0 +1,216 @@
+/// Your blood type, worked out from how you typed. No terminal code.
+namespace bl00dtype.bloodwork
+
+@derive(Copy, Eq, Show)
+pub enum Kind { ONegative, BNegative, OPositive, ANegative, ABPositive, BPositive, ABNegative, APositive }
+
+/// In the order they are tested for. The first that fits is the diagnosis, and the last always fits.
+pub const ALL: [Kind; 8] = [Kind.ONegative, Kind.BNegative, Kind.OPositive, Kind.ANegative, Kind.ABPositive, Kind.BPositive, Kind.ABNegative, Kind.APositive]
+
+/// Every threshold.
+const CLEAN_SPO2: u64 = 98
+const CLEAN_ERASED: f64 = 2.0
+const MUCH_ERASED: f64 = 12.0
+const FAST_PERCENT: u64 = 110
+const SLOPPY_SPO2: u64 = 92
+const PAUSE_NS: u64 = 1500000000
+const MANY_PAUSES: u64 = 3
+const LONG_WAIT_NS: u64 = 3000000000
+const FADED: f64 = 1.3
+const WILD_RHYTHM: f64 = 45.0
+const STEADY_RHYTHM: f64 = 15.0
+const SLOW_PERCENT: u64 = 85
+/// How many earlier runs it takes to know what is normal for you, and how many count.
+const KNOWN_RUNS: u64 = 3
+const NORMAL_RUNS: u64 = 10
+/// Fewer words than this have no rhythm.
+const RHYTHM_WORDS: u64 = 4
+
+pub fn Kind.letters(k: Kind) -> str {
+    match k { .ONegative => "O", .OPositive => "O", .ANegative => "A", .APositive => "A", .BNegative => "B", .BPositive => "B", _ => "AB" }
+}
+pub fn Kind.is_positive(k: Kind) -> bool { k == .OPositive || k == .APositive || k == .BPositive || k == .ABPositive }
+/// Short, such as `AB-`. Saved files use this.
+pub fn Kind.short(k: Kind) -> str { "${k.letters()}${if k.is_positive() { "+" } else { "-" }}" }
+pub fn Kind.from_short(text: str) -> Option<Kind> {
+    for k in ALL { if k.short() == text { return .Some(k) } }
+    .None
+}
+pub fn Kind.name(k: Kind) -> str {
+    match k {
+        .ONegative => "Universal Donor", .BNegative => "Backspace Negative", .OPositive => "Overconfident", .ANegative => "Anxious"
+        .ABPositive => "Adrenaline Burst", .BPositive => "Brick Steady", .ABNegative => "Always Behind", .APositive => "Average, Positively"
+    }
+}
+/// The laboratory's opinion.
+pub fn Kind.note(k: Kind) -> str {
+    match k {
+        .ONegative => "Clean. Everyone wants your blood."
+        .BNegative => "Your delete key needs a transfusion."
+        .OPositive => "Fast, loud and wrong."
+        .ANegative => "Patient stared at the keyboard for some time."
+        .ABPositive => "Sprinted, then needed a sit-down."
+        .BPositive => "Heart like a metronome. Slightly worrying."
+        .ABNegative => "Off day. We've all had one. Fluids and rest."
+        .APositive => "Perfectly normal. Suspiciously normal."
+    }
+}
+pub fn Kind.compatible(k: Kind) -> str {
+    match k {
+        .ONegative => "everybody, sadly for you"
+        .BNegative => "pencils with a rubber on the end"
+        .OPositive => "karaoke, and other people's insurance"
+        .ANegative => "long corridors and warm milk"
+        .ABPositive => "fire drills"
+        .BPositive => "lighthouses, tax returns, other bricks"
+        .ABNegative => "Mondays"
+        .APositive => "beige"
+    }
+}
+
+/// What the laboratory found.
+@derive(Copy, Eq, Show)
+pub struct Sample {
+    pub bpm: u64
+    pub spo2: u64
+    /// Backspaces out of every hundred keys.
+    pub erased: f64
+    pub pauses: u64
+    /// From seeing the text to the first key.
+    pub wait_ns: u64
+    /// How much the speed varies from word to word, as a percentage of the average. None in a short text.
+    pub rhythm: Option<f64>
+    /// How many times faster the first half was than the second.
+    pub fade: f64
+    /// Your usual BPM, once there are enough runs to say.
+    pub normal: Option<u64>
+}
+
+/// Takes a sample from the keys of a run. `history` is everything before it.
+pub fn Sample.take(log: [bl00dtype.session.Keystroke], wait_ns: u64, bpm: u64, spo2: u64, history: [bl00dtype.session.Reading]) -> Sample {
+    let erased: u64 = 0
+    let pauses: u64 = 0
+    let last: u64 = 0
+    let word: u64 = 0
+    let word_from: u64 = 0
+    let speeds: Vec<f64> = []
+    let typed: Vec<u64> = []
+    for key in log {
+        if key.at_ns > last + PAUSE_NS { pauses += 1 }
+        last = key.at_ns
+        if key.key == bl00dtype.session.BACKSPACE { erased += 1; continue }
+        typed.push(key.at_ns)
+        word += 1
+        if key.expected == ' ' {
+            if key.at_ns > word_from { speeds.push(word.to_f64() / (key.at_ns - word_from).to_f64()) }
+            word = 0
+            word_from = key.at_ns
+        }
+    }
+    let fade = 1.0f64
+    if typed.len() >= 4 {
+        let middle = typed[typed.len() / 2]
+        let first = (middle - typed[0]).to_f64()
+        let second = (typed[typed.len() - 1] - middle).to_f64()
+        if first > 0.0 { fade = second / first }
+    }
+    let normal: Option<u64> = .None
+    if history.len() >= KNOWN_RUNS {
+        let from = history.len() - std.num.min(history.len(), NORMAL_RUNS)
+        let sum: u64 = 0
+        for i in from..history.len() { sum += history[i].bpm }
+        normal = .Some(sum / (history.len() - from))
+    }
+    Sample {
+        bpm, spo2, erased: if log.is_empty() { 0.0 } else { erased.to_f64() * 100.0 / log.len().to_f64() }
+        pauses, wait_ns, rhythm: variation(speeds), fade, normal
+    }
+}
+
+/// The standard deviation as a percentage of the average.
+priv fn variation(speeds: [f64]) -> Option<f64> {
+    if speeds.len() < RHYTHM_WORDS { return .None }
+    let count = speeds.len().to_f64()
+    let sum = 0.0f64
+    for s in speeds { sum += s }
+    let average = sum / count
+    let spread = 0.0f64
+    for s in speeds { spread += (s - average) * (s - average) }
+    .Some(std.f64.sqrt(spread / count) / average * 100.0)
+}
+
+/// The type, and what gave it away: the measure's name and its numbers.
+pub fn Sample.diagnose(s: Sample) -> (Kind, str, str) {
+    let normal = s.normal ?? 0
+    let knows = s.normal.is_some()
+    if knows && s.spo2 >= CLEAN_SPO2 && s.erased <= CLEAN_ERASED && s.bpm >= normal { return (.ONegative, "SpO2", "${s.spo2}% at ${s.bpm} BPM, usually $normal") }
+    if s.erased >= MUCH_ERASED { return (.BNegative, "Backspace", "${s.erased.to_u64()}% of all keys") }
+    if knows && s.bpm * 100 >= normal * FAST_PERCENT && s.spo2 < SLOPPY_SPO2 { return (.OPositive, "Nerve", "${s.bpm} BPM, usually $normal, at ${s.spo2}% SpO2") }
+    if s.pauses >= MANY_PAUSES { return (.ANegative, "Pauses", "${s.pauses} long ones") }
+    if s.wait_ns > LONG_WAIT_NS { return (.ANegative, "First key", "after ${tenths(s.wait_ns.to_f64() / 1000000000.0)} seconds") }
+    if s.fade >= FADED { return (.ABPositive, "Fade", "first half ${tenths(s.fade)} times faster") }
+    if s.rhythm is .Some(r) {
+        if r >= WILD_RHYTHM { return (.ABPositive, "Rhythm", "speed varied by ${r.to_u64()}%") }
+        if r < STEADY_RHYTHM { return (.BPositive, "Rhythm", "speed varied by only ${r.to_u64()}%") }
+    }
+    if knows && s.bpm * 100 <= normal * SLOW_PERCENT { return (.ABNegative, "Speed", "${s.bpm} BPM, usually $normal") }
+    (.APositive, "Everything", "unremarkable")
+}
+
+/// One digit after the point.
+priv fn tenths(n: f64) -> str {
+    let all = (n * 10.0).to_u64()
+    "${all / 10}.${all % 10}"
+}
+
+/// A test result, as saved.
+@derive(Eq, Show)
+pub struct Result { pub time: i64, pub case_number: u64, pub kind: Kind, pub measure: str, pub value: str }
+
+pub fn Result.to_row(r: Result) -> str { "${r.time}\t${r.case_number}\t${r.kind.short()}\t${r.measure}\t${r.value}" }
+
+/// None for a damaged row. Extra columns are from a later version.
+pub fn Result.from_row(row: str) -> Option<Result> {
+    let cells = row.split("\t")
+    if cells.len() < 5 { return .None }
+    let .Some(kind) = Kind.from_short(cells[2]) else { return .None }
+    let result = try {
+        Result { time: std.num.parse_i64(cells[0])?, case_number: std.num.parse_u64(cells[1])?, kind, measure: cells[3].clone(), value: cells[4].clone() }
+    } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    .Some(result)
+}
+
+/// Runs that decide your usual type, and how many it takes before you have one.
+const RECENT: u64 = 20
+const ENOUGH: u64 = 5
+
+pub fn count(results: [Result], kind: Kind) -> u64 {
+    let n: u64 = 0
+    for r in results { if r.kind == kind { n += 1 } }
+    n
+}
+
+/// Your usual type of late, or none before there is enough to go on. The newest wins a tie.
+pub fn dominant(results: [Result]) -> Option<Kind> {
+    if results.len() < ENOUGH { return .None }
+    let late = results[results.len() - std.num.min(results.len(), RECENT)..]
+    let top: Option<Kind> = .None
+    let most: u64 = 0
+    for i in 0..late.len() {
+        let kind = late[late.len() - 1 - i].kind
+        let n = count(late, kind)
+        if n > most { most = n; top = .Some(kind) }
+    }
+    top
+}
+
+/// Whether you have had all eight.
+pub fn is_universal(results: [Result]) -> bool { ALL.all({ k => count(results, k) > 0 }) }
+
+/// When the newest result changed your usual type: the old one and the new one.
+pub fn mutation(results: [Result]) -> Option<(Kind, Kind)> {
+    if results.is_empty() { return .None }
+    let .Some(before) = dominant(results[0..results.len() - 1]) else { return .None }
+    let .Some(after) = dominant(results) else { return .None }
+    if before == after { .None } else { .Some((before, after)) }
+}

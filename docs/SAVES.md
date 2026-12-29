@@ -7,6 +7,7 @@ Everything a player earns is kept in plain text, so any later version can read i
 | `profile` | `key=value`: version, XP, rank, bests, streak |
 | `history.tsv` | one line per test: case, time, passage, difficulty, BPM, SpO2, mistakes, flatlined |
 | `lessons.tsv` | one line per typing lesson: time, lesson, BPM, SpO2 |
+| `bloodwork.tsv` | one line per blood test: time, case, type, what gave it away, its value |
 | `bosses.tsv` | one line per boss fight: time, case, boss, your BPM, SpO2, won, without tricks |
 | `rival.tsv` | one line per race: time, case, rival, seed, passage, their BPM, yours, replay |
 | `music/` | the tunes, made again whenever they are needed; safe to delete |

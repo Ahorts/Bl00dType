@@ -218,3 +218,15 @@ test "lessons follow each other when passed, and never count as readings" {
         assert c.readmit(visit).lesson == Option.Some(0u64)
     }
 }
+test "blood is typed before the run is filed, saved, and shown with the rank" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.Some("/d"))?
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        assert c.badge() == ""
+        for _ in 0..5u64 { let _ = c.type_blood(reading_of(v, 40), [], 4000000000)? }
+        assert c.bloodwork[4].kind == .ANegative && c.badge() == "Type A-"
+        c.profile.rank = 6
+        assert c.badge() == "Surgeon, A-"
+        assert bl00dtype.store.bloodwork("/d")? == c.bloodwork
+    }
+}
