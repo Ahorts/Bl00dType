@@ -26,7 +26,17 @@ priv fn add_wrapped(mut out: Vec<batatui.Span>, words: str, width: u64, style: b
     for row in bl00dtype.line.wrap(words, width).split("\n") { out.push(batatui.span(row, style)) }
 }
 
+/// As big as everything fits: all of it, only what you came for, or none.
 priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) {
+    if k.can_scale && k.zoom == 1 && f.buffer.area.w >= 160 {
+        for all in [2u64, 1] { if draw_chart(mut f, card, m, k, now_ns, 2, all) { return } }
+    }
+    let _ = draw_chart(mut f, card, m, k, now_ns, 1, 1)
+}
+
+/// `size` is for the diagnosis and the race, `all` for the rest. Draws nothing if it is too tall, unless it is
+/// as small as it gets. Returns whether it drew.
+priv fn draw_chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64, size: u64, all: u64) -> bool {
     let area = f.buffer.area
     let heat = m.heat
     let r = card.reading
@@ -42,9 +52,9 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
     let beside = if card.said is .Some(_) { VISITOR_COLS + 2 } else { 0 }
     let width = batatui.min(area.w - 4 - beside, 120)
     let column = (width - 10) / 2
-    let gap: u64 = if area.h >= 36 { 2 } else { 1 }
-    // What you came for is said out loud, where there is room.
-    let size: u64 = if k.can_scale && k.zoom == 1 && area.h >= 42 && column >= 48 { 2 } else { 1 }
+    let gap: u64 = if area.h >= 36 && all == 1 { 2 } else { 1 }
+    // Letters to a line of the rest.
+    let narrow = column / all
 
     let band = bl00dtype.verdict.diagnose(r.bpm)
     let findings: Vec<batatui.Span> = [batatui.span(band.name, label)]
@@ -63,32 +73,34 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
         let bars: Vec<batatui.Span> = []
         for p in card.problem_keys {
             let name = key_label(p.0)
-            let long = std.num.max(p.1 * batatui.sub(column, 14) / std.num.max(most, 1), 1)
+            let long = std.num.max(p.1 * batatui.sub(narrow, 14) / std.num.max(most, 1), 1)
             bars.push(batatui.span("$name${batatui.repeat(" ", batatui.sub(8, batatui.width(name)))}${batatui.repeat(k.glyphs.full, long)} ${p.1}", k.ink(k.palette.mistake, heat)))
         }
-        if most >= CHRONIC { add_wrapped(mut bars, "Chronic inflammation of ${key_name(key)}", column, text) }
-        add_section(mut left, "PROBLEM KEYS", label, move bars, gap, 1)
+        if most >= CHRONIC { add_wrapped(mut bars, "Chronic inflammation of ${key_name(key)}", narrow, text) }
+        add_section(mut left, "PROBLEM KEYS", label, move bars, gap, all)
     }
     let right: Vec<Row> = []
     if card.blood is .Some(blood) {
         let kind = blood.kind
         let lab: Vec<batatui.Span> = []
-        add_wrapped(mut lab, "${kind.short()}, ${kind.name()}", column, bold(blood_ink(k, kind, heat)))
-        add_wrapped(mut lab, kind.note(), column, text)
-        add_wrapped(mut lab, "${blood.measure}: ${blood.value}", column, quiet)
-        add_wrapped(mut lab, "Compatible with: ${kind.compatible()}", column, quiet)
-        if !card.news.is_empty() { add_wrapped(mut lab, card.news, column, warning) }
-        add_section(mut right, "LABORATORY", label, move lab, gap, 1)
+        add_wrapped(mut lab, "${kind.short()}, ${kind.name()}", narrow, bold(blood_ink(k, kind, heat)))
+        add_wrapped(mut lab, kind.note(), narrow, text)
+        add_wrapped(mut lab, "${blood.measure}: ${blood.value}", narrow, quiet)
+        add_wrapped(mut lab, "Compatible with: ${kind.compatible()}", narrow, quiet)
+        if !card.news.is_empty() { add_wrapped(mut lab, card.news, narrow, warning) }
+        add_section(mut right, "LABORATORY", label, move lab, gap, all)
     }
     if bl00dtype.line.fact(r, card.passage) is .Some(fact) {
         let known: Vec<batatui.Span> = []
-        add_wrapped(mut known, fact, column, quiet)
-        add_section(mut right, "FOR THE WAITING ROOM", label, move known, gap, 1)
+        add_wrapped(mut known, fact, narrow, quiet)
+        add_section(mut right, "FOR THE WAITING ROOM", label, move known, gap, all)
     }
 
     // Border, a blank row, three rows of numbers, their names, the sections and the signature.
-    let height = batatui.min(8 + gap * 2 + std.num.max(left.len(), right.len()), area.h - 2)
-    let box = batatui.rect(area.x + (area.w - width - beside) / 2, area.y + (area.h - 1 - height) / 2, width, height)
+    let tall = 4 + 4 * all + gap * 2 + std.num.max(left.len(), right.len()) + (all - 1)
+    if size > 1 && tall + all + 1 > area.h { return false }
+    let height = batatui.min(tall, area.h - 2)
+    let box = batatui.rect(area.x + (area.w - width - beside) / 2, area.y + batatui.sub(area.h, all + height) / 2, width, height)
     f.buffer.paint(box, batatui.Style { bg: k.depth.ink(k.background(m, now_ns)) })
     f.render_widget(frame_block(k, 1.0, border), box)
     let heading = if card.lesson is .Some(n) { "LESSON ${n + 1} RESULTS" } else { "CHECKUP RESULTS ${k.glyphs.dot} ${bl00dtype.line.case_label(r.case_number)}" }
@@ -100,7 +112,7 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
     let gauges = [
         (bl00dtype.letters.number(batatui.min(r.bpm, 9999), is_ascii), "$heart BPM", accent)
         (bl00dtype.letters.number(r.spo2, is_ascii), "SpO2 %", if r.spo2 >= 90 { bold(k.ink(k.palette.good, heat)) } else { warning })
-        (bl00dtype.letters.number(batatui.min(r.mistakes, 9999), is_ascii), if inside.w >= 72 { "Irregular beats" } else { "Irregular" }, label)
+        (bl00dtype.letters.number(batatui.min(r.mistakes, 9999), is_ascii), if inside.w >= 72 * all { "Irregular beats" } else { "Irregular" }, label)
     ].to_vec()
     if card.blood is .Some(blood) { gauges.push((bl00dtype.letters.blood(blood.kind.short(), is_ascii), "Blood type", bold(blood_ink(k, blood.kind, heat)))) }
     for i in 0..gauges.len() {
@@ -108,19 +120,21 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
         let away = if i < 3 || k.is_calm { 0 } else { batatui.sub(SLIDE_MS, card.shown_ms) * (inside.w / 4) / SLIDE_MS }
         let at = inside.x + i * inside.w / 4 + away
         let room = batatui.sub(inside.right(), at)
-        for y in 0..3u64 { let _ = f.buffer.write(batatui.rect(at, inside.y + 1 + y, room, 1), gauges[i].0[y], gauges[i].2) }
-        let _ = f.buffer.write(batatui.rect(at, inside.y + 4, room, 1), gauges[i].1, quiet)
+        for y in 0..3u64 { let _ = write_big(mut f, at, inside.y + 1 + y * all, room, all, gauges[i].0[y], gauges[i].2) }
+        let _ = write_big(mut f, at, inside.y + 1 + 3 * all, room, all, gauges[i].1, quiet)
     }
-    let top = 5 + gap
-    let room = batatui.sub(inside.h, top + 1)
+    let top = 1 + 4 * all + gap
+    let room = batatui.sub(inside.h, top + all)
     draw_rows(mut f, k, batatui.rect(inside.x, inside.y + top, column, room), left, quiet)
     draw_rows(mut f, k, batatui.rect(inside.x + column + 4, inside.y + top, column, room), right, quiet)
-    let last = inside.row(inside.h - 1)
-    if card.lesson is .None { let _ = f.buffer.write(last, "+${card.xp} XP", label) }
-    f.buffer.label(last, bl00dtype.meta.DOCTOR, .Right, quiet)
-    f.buffer.label(area.row(batatui.min(box.bottom() + 1, area.h - 1)), card_keys(card), .Center, quiet)
+    let last = inside.row(inside.h - all)
+    if card.lesson is .None { let _ = write_big(mut f, last.x, last.y, column, all, "+${card.xp} XP", label) }
+    let signed = batatui.width(bl00dtype.meta.DOCTOR) * all
+    let _ = write_big(mut f, last.right() - signed, last.y, signed, all, bl00dtype.meta.DOCTOR, quiet)
+    label_big(mut f, batatui.rect(area.x, batatui.min(box.bottom() + 1, area.h - all), if all > 1 { box.right() } else { area.w }, all), all, card_keys(card), quiet)
 
     if card.said is .Some(said) { visitor(mut f, k, batatui.rect(box.right() + 2, area.y, VISITOR_COLS, area.h - 1), said, card.shown_ms, heat, accent, text, quiet) }
+    true
 }
 
 priv fn draw_rows(mut f: batatui.Frame, k: Kit, at: batatui.Rect, rows: [Row], quiet: batatui.Style) {

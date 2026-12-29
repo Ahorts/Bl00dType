@@ -41,6 +41,16 @@ pub fn small_area(area: batatui.Rect, zoom: u64) -> batatui.Rect { batatui.rect(
 priv fn set_big(mut f: batatui.Frame, x: u64, y: u64, size: u64, symbol: str, style: batatui.Style) {
     if size == 1 { f.buffer.set(x, y, symbol, style); return }
     if x + size > f.buffer.area.right() || y + size > f.buffer.area.bottom() { return }
+    // Blocks are built from more blocks, which join up in every font.
+    if symbol is "█" | "▀" | "▄" | "░" | "▒" | "▓" {
+        for dy in 0..size {
+            // Half blocks, counted in halves from the top.
+            let (upper, lower) = if symbol == "▀" { (dy * 2 < size, dy * 2 + 1 < size) } else if symbol == "▄" { (dy * 2 >= size, dy * 2 + 1 >= size) } else { (true, true) }
+            let mark = if symbol != "▀" && symbol != "▄" { symbol } else if upper && lower { "█" } else if upper { "▀" } else if lower { "▄" } else { " " }
+            for dx in 0..size { f.buffer.set(x + dx, y + dy, mark, style) }
+        }
+        return
+    }
     let is_blank = symbol == " " && style.add & batatui.UNDERLINED == 0
     for dy in 0..size { for dx in 0..size {
         f.buffer.set(x + dx, y + dy, if is_blank { " " } else if dx + dy == 0 { "\x1b]66;s=$size;$symbol\x07" } else { "" }, style)
@@ -79,14 +89,7 @@ pub fn zoomed(small: batatui.Frame, zoom: u64, area: batatui.Rect) -> batatui.Fr
             for dy in 0..zoom { for dx in 0..zoom { f.buffer.set(at_x + dx, at_y + dy, bl00dtype.pictures.holder(at.0 * zoom + dy, at.1 * zoom + dx), cell.style) } }
             continue
         }
-        let is_block = match cell.symbol { "█" | "▀" | "▄" | "░" | "▒" | "▓" => true, _ => false }
-        if !is_block { set_big(mut f, at_x, at_y, zoom, cell.symbol, cell.style); continue }
-        for dy in 0..zoom {
-            // Half blocks, counted in halves from the top.
-            let (upper, lower) = if cell.symbol == "▀" { (dy * 2 < zoom, dy * 2 + 1 < zoom) } else if cell.symbol == "▄" { (dy * 2 >= zoom, dy * 2 + 1 >= zoom) } else { (true, true) }
-            let mark = if cell.symbol != "▀" && cell.symbol != "▄" { cell.symbol } else if upper && lower { "█" } else if upper { "▀" } else if lower { "▄" } else { " " }
-            for dx in 0..zoom { f.buffer.set(at_x + dx, at_y + dy, mark, cell.style) }
-        }
+        set_big(mut f, at_x, at_y, zoom, cell.symbol, cell.style)
     } }
     f.cursor = if small.cursor is .Some(c) { .Some((left + c.0 * zoom, top + c.1 * zoom)) } else { .None }
     f
