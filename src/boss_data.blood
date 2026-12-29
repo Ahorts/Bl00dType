@@ -259,15 +259,15 @@ DDDDk..yyNNnnnnnnnnnnNNkh..kDDDD
 @short O Negative
 @bpm 200
 @quirk legacy
-@about Fast at both ends.
+@about Everyone you beat, in one bag.
 
-move: Return to Donor
-does: A seventh faster for the first quarter, and again for the last.
-weak: The long, quiet middle.
+move: Unlimited Blood Works
+does: Fights with five beaten bosses' moves, one after another.
+weak: You have already beaten every one of them.
 story: The last door is the blood bank, where all of this started. One bag has been on the top shelf since before there was a hospital. Everyone you fought is made of it.
 start: Everyone here has a little of me in them. So do you.
 start: I give to anybody. I have never lost to anybody.
-lead: Take your time. They always do.
+lead: You know this one. You bled for it.
 lead: A steady hand. I remember steady hands.
 passed: Oh. There you are, at last.
 wins: It is all right. Come back when you need more. Everybody does.

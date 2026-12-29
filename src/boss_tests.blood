@@ -157,6 +157,41 @@ test "Joltaire warns, surges, and is back on pace every ten seconds" {
     assert race.shout(3 * SEC) is .None && race.shout(7 * SEC) == Option.Some("CHARGING...") && race.shout(19 * SEC) == Option.Some("CLEAR!")
     assert plain.shout(7 * SEC) is .None
 }
+test "O Negative borrows five moves, and still ends on 200" {
+    let race = bl00dtype.rival.Race.duel(boss("donor"), 1, true)
+    let n = race.lands_ns.len()
+    let turn = race.lands_ns[n - 1] / 5
+    let lenders = ["needle", "tourniquet", "nosferatype", "bypass", "haemoglobin"]
+    for i in 0..5u64 {
+        let slug = lenders[i]
+        let call = race.shout(turn * i + SEC) ?? ""
+        assert call == "${std.text.ascii_upper_str(boss(slug).move_name)}!"
+        assert race.shout(turn * i + 3 * SEC) is .None
+        // The lights go down for one of them, and come back.
+        assert (race.darkness(turn * i + turn / 2) > 0.9) == (i == 2)
+    }
+    assert race.darkness(turn * 2) < 0.1 && race.darkness(turn * 3 - SEC / 50) < 0.1
+    for seed in 1..20u64 {
+        let r = bl00dtype.rival.Race.duel(boss("donor"), seed, true)
+        // The fast start, the skipped word in the fourth turn, and the sprint.
+        let plain = bl00dtype.rival.Race.duel(boss("donor"), seed, false)
+        assert r.letters_at(3 * SEC) * 100 >= plain.letters_at(3 * SEC) * 107
+        let leap = r.lands_ns[n * 5 / 8]
+        assert r.lands_ns[n * 5 / 8 + 5] == leap && leap > turn * 3 && leap < turn * 4
+        assert (r.lands_ns[n - 1] - r.lands_ns[n * 3 / 4]) * 100 < r.lands_ns[n - 1] * 23
+    }
+    // A mistake costs 0.3 seconds in the second turn, and nothing in any other.
+    let at = 10 * SEC
+    let plain = race.letters_at(at)
+    let later = race.letters_at(at + 1200000000)
+    for (when, expected) in [(turn / SEC + 1, later), (0u64, plain), (turn * 2 / SEC + 1, plain)] {
+        let run = run_of(race, [when, when, when, when], 0)
+        for i in 0..4u64 { run.log[i].key = '~' }
+        race.watch(run, at)
+        assert race.letters_at(at) == expected
+    }
+    assert bl00dtype.rival.Race.duel(boss("donor"), 1, false).shout(SEC) is .None
+}
 test "Snick's sting is worth half a second, once" {
     let race = bl00dtype.rival.Race.duel(boss("nick"), 1, true)
     let later = race.letters_at(10 * SEC + SEC / 2)
