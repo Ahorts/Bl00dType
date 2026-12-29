@@ -36,6 +36,8 @@ priv struct Style {
     burst_for: u64 = 0
     /// So much faster for the last quarter.
     rush: f64 = 1.0
+    /// Where they skip a word for nothing. The rest is slower to make up for it.
+    leap_at: Option<u64> = .None
 }
 
 priv fn Rival.style(r: Rival) -> Style {
@@ -78,6 +80,8 @@ pub struct Race {
     priv twin_ns: Vec<u64> = []
     /// For a mimic: how far you were when they last copied you.
     priv copied: u64 = 0
+    /// For a boss who borrows moves: what they call out at each turn.
+    priv gifts: Vec<str> = []
 }
 
 /// Sets up a race over `text`. With a time limit the rival types until it ends, else to the end
@@ -116,6 +120,11 @@ const CHARGING_NS: u64 = 8000000000
 const DARK_NS: u64 = 10000000000
 /// Stopping for longer than this lets a boss who punishes pauses run at double speed.
 const PATIENCE_NS: u64 = 1000000000
+/// Whose moves the last boss borrows, in order. Each gets an equal share of the fight.
+const LENDERS: [str; 5] = ["needle", "tourniquet", "nosferatype", "bypass", "haemoglobin"]
+/// How long each is announced, and how fast the lights go down and come back.
+const CALL_NS: u64 = 2000000000
+const DUSK_NS: u64 = 1000000000
 
 /// Sets up a boss fight over their own passage. Without a disturbance they end exactly on their speed.
 pub fn Race.duel(who: bl00dtype.cast.Character, seed: u64, has_quirk: bool) -> Race {
@@ -133,7 +142,7 @@ pub fn Race.duel(who: bl00dtype.cast.Character, seed: u64, has_quirk: bool) -> R
         .Early => { style.burst = 1.25; style.burst_for = count / 4 }
         .Sprint => { style.burst = 1.2; style.burst_for = boss.bpm }
         .Rush => style.rush = 1.4
-        .Legacy => { style.burst = 1.15; style.burst_for = count / 4; style.rush = 1.15 }
+        .Legacy => { style.burst = 1.6; style.burst_for = count / 4; style.leap_at = .Some(count * 5 / 8); style.rush = 1.4 }
         .Perfect => { style.wobble = 0.0; style.slips = 0.0 }
         // One starts fast and the other ends fast.
         .Twins => { style.from = 1.1; style.to = 0.9 }
@@ -147,7 +156,12 @@ pub fn Race.duel(who: bl00dtype.cast.Character, seed: u64, has_quirk: bool) -> R
         style.to = 1.1
         twin_ns = pace(style, seed + 1, BOSS_ERRORS, boss.passage, count, total_ns)
     }
-    Race { rival: .None, target_bpm: boss.bpm, who: move boss, seed, errors: BOSS_ERRORS, lands_ns, twin_ns }
+    let gifts: Vec<str> = []
+    if boss.quirk == .Legacy {
+        let all = bl00dtype.cast.bosses()
+        for slug in LENDERS { for b in all { if b.slug == slug { gifts.push("${std.text.ascii_upper_str(b.move_name)}!") } } }
+    }
+    Race { rival: .None, gifts, target_bpm: boss.bpm, who: move boss, seed, errors: BOSS_ERRORS, lands_ns, twin_ns }
 }
 
 /// Lets a boss react to how you are doing. Call it as the race goes on.
@@ -169,11 +183,28 @@ pub fn Race.watch(mut r: Race, run: bl00dtype.session.Run, elapsed_ns: u64) {
             }
             r.gained_ns = angry_ns * ANGER_PERCENT / 100
         }
+        .Legacy => {
+            // Only mistakes made during Torniquemada's turn.
+            let slips: u64 = 0
+            for key in run.log {
+                if key.key != key.expected && key.key != bl00dtype.session.BACKSPACE && r.turn(key.at_ns).0 == 1 { slips += 1 }
+            }
+            r.gained_ns = slips * FREEZE_NS
+        }
         // Never quite at the end, so that a very fast typist can still win.
         .Mimic => if elapsed_ns <= MIMIC_NS { r.copied = std.num.min(run.correct(), r.lands_ns.len() - 1) }
         _ => {}
     }
 }
+
+/// Whose turn it is to lend a move, and for how long it has been.
+priv fn Race.turn(r: Race, elapsed_ns: u64) -> (u64, u64) {
+    let each = r.turn_ns()
+    let n = std.num.min(elapsed_ns / each, LENDERS.len() - 1)
+    (n, elapsed_ns - n * each)
+}
+
+priv fn Race.turn_ns(r: Race) -> u64 { std.num.max(r.lands_ns[r.lands_ns.len() - 1] / LENDERS.len(), 1) }
 
 /// How much of a gap between two keys was too long.
 priv fn lost(from_ns: u64, to_ns: u64) -> u64 { std.num.max(to_ns, from_ns + PATIENCE_NS) - from_ns - PATIENCE_NS }
@@ -200,6 +231,7 @@ priv fn pace_noting(style: Style, seed: u64, errors: u64, text: str, count: u64,
         if before == '.' || before == ',' || before == ';' || before == ':' || before == '!' || before == '?' { cost += PUNCTUATION_PAUSE }
         if here == ' ' && (before == '.' || before == '!' || before == '?') { cost += style.rest }
         if rng.range_f64(0.0, 1000.0) < errors.to_f64() * style.slips { cost += TYPO_PAUSE; slips.push(i) }
+        if style.leap_at is .Some(at) && i >= at && i < at + SKIP_LETTERS { cost = 0.0 }
         costs.push(cost)
     }
     // One clot somewhere in the middle of each equal part of the race.
@@ -239,6 +271,10 @@ pub fn Race.twin_at(r: Race, elapsed_ns: u64) -> Option<u64> {
 
 /// What a boss shouts while they work, whoever leads.
 pub fn Race.shout(r: Race, elapsed_ns: u64) -> Option<str> {
+    if r.who.quirk == .Legacy {
+        let (n, since) = r.turn(elapsed_ns)
+        return if since < CALL_NS { .Some(r.gifts[n].clone()) } else { .None }
+    }
     if r.who.quirk != .Surges { return .None }
     let at = elapsed_ns % SURGE_NS
     if at >= CHARGING_NS { .Some("CLEAR!") } else if at + 2000000000 >= CHARGING_NS { .Some("CHARGING...") } else { .None }
@@ -246,6 +282,11 @@ pub fn Race.shout(r: Race, elapsed_ns: u64) -> Option<str> {
 
 /// How far the lights have gone down, 0 to 1.
 pub fn Race.darkness(r: Race, elapsed_ns: u64) -> f64 {
+    if r.who.quirk == .Legacy {
+        let (n, since) = r.turn(elapsed_ns)
+        if n != 2 { return 0.0 }
+        return std.num.min(std.num.min(since, r.turn_ns() - since).to_f64() / DUSK_NS.to_f64(), 1.0)
+    }
     if r.who.quirk == .Dims { std.num.min(elapsed_ns.to_f64() / DARK_NS.to_f64(), 1.0) } else { 0.0 }
 }
 

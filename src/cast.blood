@@ -39,7 +39,7 @@ pub enum Quirk {
     Sting
     /// Starts two words ahead.
     HeadStart
-    /// Fast at the start and at the end.
+    /// Uses the moves of five other bosses, one after another.
     Legacy
 }
 
