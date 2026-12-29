@@ -1,0 +1,65 @@
+namespace bl00dtype.monitor
+
+const MS: u64 = 1000000
+
+/// Plays `seconds` at `bpm`, looking every 10 ms, as when keys arrive between frames.
+priv fn play(mut m: Monitor, from_ms: u64, seconds: u64, bpm: u64) -> u64 {
+    let now = from_ms
+    while now < from_ms + seconds * 1000 { now += 10; m.advance(now * MS, bpm) }
+    now
+}
+
+test "the heart keeps the pulse, and never faster than 300 ms" {
+    for (bpm, low, high) in [(0u64, 6u64, 7u64), (60, 9, 10), (120, 19, 20), (400, 30, 34)] {
+        let m = Monitor.new(0)
+        let _ = play(mut m, 0, 10, bpm)
+        assert m.beats >= low && m.beats <= high
+    }
+}
+test "heat eases up to the real heat" {
+    let m = Monitor.new(0)
+    m.advance(40 * MS, 150)
+    assert m.heat > 0.1 && m.heat < 0.2
+    let _ = play(mut m, 40, 3, 150)
+    assert m.heat > 0.99
+}
+test "every beat draws one spike" {
+    let m = Monitor.new(0)
+    let _ = play(mut m, 0, 5, 400)
+    let spikes: u64 = 0
+    for h in m.lead { if h == 3 { spikes += 1 } }
+    assert spikes == m.beats
+}
+test "the whole screen never flashes three times in a second" {
+    for bpm in [150u64, 176, 177, 190, 200, 400] {
+        let m = Monitor.new(0)
+        let starts: Vec<u64> = []
+        let was_on = false
+        for step in 1..=1000u64 {
+            let now = step * 10
+            m.advance(now * MS, bpm)
+            let on = m.flash(now * MS) > 0.0
+            if on && !was_on { starts.push(now) }
+            was_on = on
+        }
+        assert starts.len() > 5
+        for i in 3..starts.len() { assert starts[i] - starts[i - 3] > 1000 }
+    }
+}
+test "the panel only trembles at the top of the scale" {
+    let calm = Monitor.new(0)
+    let wild = Monitor.new(0)
+    let knocks: u64 = 0
+    for step in 1..=600u64 {
+        calm.advance(step * 10 * MS, 120)
+        wild.advance(step * 10 * MS, 200)
+        assert !calm.is_trembling(step * 10 * MS)
+        if wild.is_trembling(step * 10 * MS) { knocks += 1 }
+    }
+    assert knocks > 0 && knocks < 100
+}
+test "a long stall does not replay every missed beat" {
+    let m = Monitor.new(0)
+    m.advance(3600000 * MS, 60)
+    assert m.beats < 2
+}
