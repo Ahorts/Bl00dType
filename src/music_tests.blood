@@ -20,9 +20,18 @@ test "every tune fills its bars, and only real notes" {
     for t in every() {
         let tune = tune_of(t)
         let steps = steps_of(tune)
-        assert steps.len() == tune.chords.split(" ").len() * tune.bar
+        let bars = tune.chords.split(" ")
+        assert steps.len() == bars.len() * tune.bar
         for s in steps { assert s == "-" || s == "." || pitch(s) is .Some(_) }
-        for c in tune.chords.split(" ") { assert pitch("${if c.ends_with("m") { c[0..c.len() - 1].clone() } else { c.clone() }}2") is .Some(_) }
+        if t is .Boss(_) {
+            // Every boss is heavy: a guitar from below the menu's lead, that moves.
+            assert (pitch(tune.root) ?? 99) < 36
+            for c in bars { assert c.len() == 1 && semitones(c.byte(0)) is .Some(_) }
+            for riff in tune.riff.split(" ") {
+                assert riff.len() == tune.bar * 2 && riff.byte(0) == '0'
+                for j in 0..riff.len() { assert riff.byte(j) == '-' || riff.byte(j) == '.' || semitones(riff.byte(j)) is .Some(_) }
+            }
+        } else { for c in bars { assert pitch("${if c.ends_with("m") { c[0..c.len() - 1].clone() } else { c.clone() }}2") is .Some(_) } }
     }
 }
 test "notes" {

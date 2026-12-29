@@ -1,4 +1,5 @@
-/// Arcade tunes, made from scratch: two square waves, a triangle and some noise. No terminal code.
+/// Arcade tunes, made from scratch: square waves, a triangle and some noise, and for the bosses a
+/// distorted guitar. No terminal code.
 namespace bl00dtype.music
 
 @derive(Copy, Eq, Show)
@@ -16,9 +17,10 @@ pub const RATE: u64 = 22050
 const SEAM: u64 = 90
 const HEADER: u64 = 44
 
-/// The drums: a heartbeat; kick, hat, snare, hat; a march with a roll; a gallop; or three to the bar.
+/// The drums: a heartbeat; kick, hat, snare, hat; a march with a roll; three to the bar;
+/// or a kick under every note of the riff, with a snare at full speed or at half.
 @derive(Copy, Eq, Show)
-priv enum Beat { Heart, Rock, March, Gallop, Waltz }
+priv enum Beat { Heart, Rock, March, Waltz, Metal, Doom }
 
 /// A tune, in eighth notes. A melody has `bar` of them to a chord: a note such as `C#5`, `-` to hold it,
 /// `.` to rest. A `|` between bars is only for reading.
@@ -28,6 +30,11 @@ priv struct Tune { eighth_ms: u64, chords: str, melody: str, beat: Beat
     bar: u64 = 8
     /// The bars, one mark each, with more bass: `#` for yes.
     deep: str = ""
+    /// The lowest note of the guitar. A tune with a guitar has no chords of its own: `chords` says how
+    /// far up each bar moves the riff, in semitones, as a digit from 0 to c.
+    root: str = ""
+    /// Bars of guitar, taken in turn, in sixteenths: semitones from 0 to c, `-` to let it ring, `.` to stop it.
+    riff: str = ""
 }
 
 priv fn tune_of(t: Track) -> Tune {
@@ -58,7 +65,7 @@ priv fn steps_of(t: Tune) -> Vec<str> { [step.clone() for step in t.melody.split
 /// How many samples one time through is.
 pub fn Track.samples(t: Track) -> u64 {
     let tune = tune_of(t)
-    tune.chords.split(" ").len() * tune.bar * (tune.eighth_ms * RATE / 1000)
+    steps_of(tune).len() * (tune.eighth_ms * RATE / 1000)
 }
 
 /// Semitones above C0 of a note such as `C#5`, or none for anything else.
@@ -71,11 +78,45 @@ priv fn pitch(name: str) -> Option<u64> {
     .Some((octave - '0').to_u64() * 12 + step)
 }
 
+/// A digit of a riff, 0 to c.
+priv fn semitones(digit: u8) -> Option<u64> {
+    if digit >= '0' && digit <= '9' { .Some((digit - '0').to_u64()) } else if digit >= 'a' && digit <= 'c' { .Some((digit - 'a').to_u64() + 10) } else { .None }
+}
+
 /// Cycles per second. A4, the 57th semitone, is 440.
 priv fn frequency(semitone: u64) -> f64 { 440.0 * std.f64.pow(2.0, (semitone.to_f64() - 57.0) / 12.0) }
 
 /// Which way a wave is at this point of its cycle: up for the first `duty` of it.
 priv fn square(phase: f64, duty: f64) -> f64 { if phase < duty { 1.0 } else { -1.0 } }
+
+/// The guitar and the bass under it.
+priv struct Guitar { step: f64 = 0.0, root: f64 = 0.0, fifth: f64 = 0.0, octave: f64 = 0.0, low: f64 = 0.0, warm: f64 = 0.0, soft: f64 = 0.0
+    /// Samples since the string was struck.
+    held: u64 = 0
+    /// Left to ring, not muted with the palm.
+    is_open: bool = false
+}
+
+priv fn turn(phase: f64, step: f64) -> f64 { let next = phase + step; if next >= 1.0 { next - 1.0 } else { next } }
+
+/// The next sample: a power chord, pushed until it breaks up, through a small, dull speaker.
+priv fn Guitar.play(mut g: Guitar) -> f64 {
+    g.root = turn(g.root, g.step)
+    // Slightly out of tune, so that it growls.
+    g.fifth = turn(g.fifth, g.step * 1.4949)
+    g.octave = turn(g.octave, g.step * 2.0060)
+    g.low = turn(g.low, g.step * 0.5)
+    let t = g.held.to_f64() / RATE.to_f64()
+    let level = if g.step == 0.0 { 0.0 } else if g.is_open { 1.0 / (1.0 + t * 1.2) } else { 1.0 / (1.0 + t * 14.0) }
+    g.held += 1
+    let raw = (g.root + g.fifth + g.octave * 0.7 - 1.35) * 5.0 * level
+    let broken = raw / (1.0 + std.f64.abs(raw))
+    let bright = if g.is_open { 0.42 } else { 0.24 }
+    g.warm += (broken - g.warm) * bright
+    g.soft += (g.warm - g.soft) * bright
+    let bass = if g.low < 0.5 { g.low * 4.0 - 1.0 } else { 3.0 - g.low * 4.0 }
+    g.soft * 0.42 + bass * 0.2 * level
+}
 
 /// The tune, so many times over and turned down to `gain`, as a WAV file: mono, 8 bits.
 pub fn Track.render(t: Track, times: u64, gain: f64) -> Vec<u8> {
@@ -88,10 +129,17 @@ pub fn Track.render(t: Track, times: u64, gain: f64) -> Vec<u8> {
     let (lead, bass, arp, sub) = (0.0f64, 0.0f64, 0.0f64, 0.0f64)
     let length = t.samples()
     let (lead_step, held) = (0.0f64, 0u64)
+    let guitar = Guitar {}
+    let riffs = tune.riff.split(" ")
+    let has_guitar = !tune.riff.is_empty()
+    let lowest = pitch(tune.root) ?? 0
     for i in 0..steps.len() {
         let chord = chords[i / tune.bar]
         let is_minor = chord.ends_with("m")
-        let root = pitch("${if is_minor { chord[0..chord.len() - 1].clone() } else { chord.clone() }}2") ?? 0
+        let up = if has_guitar { semitones(chord.byte(0)) ?? 0 } else { 0 }
+        let riff = riffs[i / tune.bar % riffs.len()].clone()
+        // Tunes with a guitar never sound this chord.
+        let root = if has_guitar { lowest } else { pitch("${if is_minor { chord[0..chord.len() - 1].clone() } else { chord.clone() }}2") ?? 0 }
         let third = if is_minor { 3u64 } else { 4 }
         let bass_step = frequency(if i % 2 == 0 { root } else { root + 12 }) / RATE.to_f64()
         let is_deep = i / tune.bar < tune.deep.len() && tune.deep.byte(i / tune.bar) == '#'
@@ -99,6 +147,14 @@ pub fn Track.render(t: Track, times: u64, gain: f64) -> Vec<u8> {
         let arp_steps = [frequency(root + 24) / RATE.to_f64(), frequency(root + 24 + third) / RATE.to_f64(), frequency(root + 31) / RATE.to_f64(), frequency(root + 36) / RATE.to_f64()]
         if steps[i] == "." { lead_step = 0.0 } else if pitch(steps[i]) is .Some(note) { lead_step = frequency(note) / RATE.to_f64(); held = 0 }
         for n in 0..eighth {
+            if has_guitar && (n == 0 || n == eighth / 2) {
+                let s = i % tune.bar * 2 + (if n == 0 { 0u64 } else { 1 })
+                if riff.byte(s) == '.' { guitar.step = 0.0 } else if semitones(riff.byte(s)) is .Some(note) {
+                    guitar.step = frequency(lowest + up + note) / RATE.to_f64()
+                    guitar.held = 0
+                    guitar.is_open = s + 1 < riff.len() && riff.byte(s + 1) == '-'
+                }
+            }
             let at = n.to_f64() / eighth.to_f64()
             lead += lead_step; if lead >= 1.0 { lead -= 1.0 }
             bass += bass_step; if bass >= 1.0 { bass -= 1.0 }
@@ -107,8 +163,11 @@ pub fn Track.render(t: Track, times: u64, gain: f64) -> Vec<u8> {
             // Notes fade as they are held, and the last hundredth of each step closes softly.
             let fade = 1.0 / (1.0 + held.to_f64() / 9000.0)
             let out = if lead_step > 0.0 { square(lead, tune.duty) * 0.13 * fade } else { 0.0 }
-            out += square(arp, 0.25) * 0.05 * (1.0 - (at * 2.0) % 1.0)
-            out += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.2 * (1.0 - at * 0.6)
+            let struck = guitar.held
+            if has_guitar { out += guitar.play() } else {
+                out += square(arp, 0.25) * 0.05 * (1.0 - (at * 2.0) % 1.0)
+                out += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.2 * (1.0 - at * 0.6)
+            }
             // An octave under the bass, and more of the bass itself, for speakers that cannot go that low.
             sub += sub_step; if sub >= 1.0 { sub -= 1.0 }
             if is_deep {
@@ -119,13 +178,18 @@ pub fn Track.render(t: Track, times: u64, gain: f64) -> Vec<u8> {
             let hiss = (noise >> 16 & 255).to_f64() / 127.5 - 1.0
             let snare = hiss * 0.12 * tail(n, 1800.0)
             let hat = hiss * 0.04 * tail(n, 400.0)
+            let kick = if guitar.step > 0.0 { thump(struck) * 0.8 } else { 0.0 }
+            let crack = hiss * 0.2 * tail(n, 2600.0) + thump(n) * 0.5
             out += match (tune.beat, i % tune.bar) {
                 (.Heart, 0 | 1) => thump(n), (.Heart, _) => 0.0
                 (.Rock, 0 | 4) => thump(n), (.Rock, 2 | 6) => snare, (.Rock, _) => hat
                 (.March, 0 | 4) => thump(n), (.March, 2 | 6 | 7) => snare, (.March, _) => 0.0
-                (.Gallop, 0 | 3 | 4) => thump(n), (.Gallop, 2 | 6) => snare, (.Gallop, _) => hat
                 (.Waltz, 0) => thump(n), (.Waltz, 2 | 4) => snare * 0.6, (.Waltz, _) => 0.0
+                (.Metal, 2 | 6) => crack, (.Metal, _) => kick + hat
+                (.Doom, 4) => crack, (.Doom, _) => kick + hat
             }
+            // The guitar is dense: this keeps a fight about as loud as the menu.
+            if has_guitar { out *= 0.75 }
             let from_end = std.num.min(once.len(), length - 1 - once.len())
             if from_end < SEAM { out *= from_end.to_f64() / SEAM.to_f64() }
             once.push((128.0 + std.num.clamp(out, -1.0, 1.0) * gain * 127.0).to_u8())
