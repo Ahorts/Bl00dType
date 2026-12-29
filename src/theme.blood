@@ -197,3 +197,66 @@ priv fn gap(c: bl00dtype.heat.Rgb, r: u64, g: u64, b: u64) -> u64 {
 
 /// The variable's value, or nothing.
 priv fn env(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+
+@derive(Copy, Eq, Show)
+pub enum GlyphSet { Nerd, Unicode, Ascii }
+
+pub fn GlyphSet.from_name(name: str) -> Option<GlyphSet> {
+    match name { "nerd" => .Some(.Nerd), "unicode" => .Some(.Unicode), "ascii" => .Some(.Ascii), _ => .None }
+}
+
+/// Guesses the best glyphs, as a terminal cannot say which font it uses. kitty, Ghostty and
+/// WezTerm bring the Nerd Font symbols with them. Elsewhere an installed Nerd Font is a good sign,
+/// unless this is a remote session: then the fonts here are not the ones on the user's screen.
+pub fn detect_glyphs(has_nerd_font: () -> bool) -> GlyphSet needs { std.sys.Env } {
+    let term = env("TERM")
+    let program = std.text.ascii_lower_str(env("TERM_PROGRAM"))
+    if term.contains("kitty") || term.contains("ghostty") || program == "ghostty" || program == "wezterm" { return .Nerd }
+    let locale = env("LC_ALL")
+    if locale.is_empty() { locale = env("LC_CTYPE") }
+    if locale.is_empty() { locale = env("LANG") }
+    locale = std.text.ascii_lower_str(locale).clone()
+    // The Linux console has a few hundred glyphs and no icons.
+    if term == "linux" || !(locale.contains("utf-8") || locale.contains("utf8")) { return .Ascii }
+    if env("SSH_CONNECTION").is_empty() && has_nerd_font() { .Nerd } else { .Unicode }
+}
+
+/// Asks fontconfig for a font with the Nerd Font heartbeat symbol.
+pub fn has_nerd_font() -> bool needs { std.sys.Process } {
+    let ask = std.sys.command("fc-list")
+    ask.args = [":charset=f21e", "family"]
+    ask.timeout_ns = 1000000000
+    try { !std.sys.Process.run_status(ask)?.stdout.is_empty() } catch { std.sys.IoError { .. } => false }
+}
+
+/// The marks the screen is drawn with. All but the hearts, drip and monitor are one column.
+pub struct Glyphs {
+    pub set: GlyphSet
+    pub heart_small: str
+    pub heart_big: str
+    pub warning: str
+    pub drip: str
+    pub monitor: str
+    pub rule: str
+    pub dot: str
+    pub full: str
+    pub half: str
+    pub empty: str
+}
+
+pub fn GlyphSet.glyphs(set: GlyphSet) -> Glyphs {
+    match set {
+        .Nerd => Glyphs {
+            set, heart_small: "\u{f08a}", heart_big: "\u{f004}", warning: "\u{f071}", drip: "\u{f043}", monitor: "\u{f21e}"
+            ..GlyphSet.Unicode.glyphs()
+        }
+        .Unicode => Glyphs {
+            set, heart_small: "♡", heart_big: "♥", warning: "!", drip: "IV", monitor: "ECG"
+            rule: "─", dot: "·", full: "▓", half: "▒", empty: "░"
+        }
+        .Ascii => Glyphs {
+            set, heart_small: "<3", heart_big: "<3", warning: "!", drip: "IV", monitor: "ECG"
+            rule: "-", dot: "-", full: "#", half: "=", empty: "."
+        }
+    }
+}

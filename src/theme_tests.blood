@@ -79,3 +79,29 @@ test "colour depth follows NO_COLOR, then COLORTERM" {
         assert Depth.None.ink(rgb(0xFF0000)) == .Reset
     }
 }
+test "glyphs follow the terminal, then the locale and fonts" {
+    provide { std.sys.Env.Test } {
+        assert detect_glyphs({ => true }) == .Ascii
+        std.sys.Env.Test.set("LANG", "en_GB.UTF-8")
+        assert detect_glyphs({ => true }) == .Nerd
+        assert detect_glyphs({ => false }) == .Unicode
+        std.sys.Env.Test.set("SSH_CONNECTION", "1 2 3 4")
+        assert detect_glyphs({ => true }) == .Unicode
+        std.sys.Env.Test.set("TERM", "xterm-kitty")
+        assert detect_glyphs({ => false }) == .Nerd
+        std.sys.Env.Test.set("TERM", "linux")
+        assert detect_glyphs({ => true }) == .Ascii
+        std.sys.Env.Test.set("LC_ALL", "C")
+        std.sys.Env.Test.set("TERM", "xterm")
+        assert detect_glyphs({ => true }) == .Ascii
+    }
+}
+test "icons take one column" {
+    for set in [GlyphSet.Nerd, GlyphSet.Unicode, GlyphSet.Ascii] {
+        let g = set.glyphs()
+        for mark in [g.warning.clone(), g.rule.clone(), g.dot.clone(), g.full.clone(), g.half.clone(), g.empty.clone()] {
+            assert batatui.width(mark) == 1
+        }
+        assert batatui.width(g.heart_small) == batatui.width(g.heart_big)
+    }
+}
