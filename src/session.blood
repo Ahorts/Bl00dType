@@ -98,6 +98,18 @@ pub fn Run.erase(mut r: Run) needs { std.sys.Clock } {
     r.log.push(Keystroke { at_ns: r.watch.elapsed_ns(), expected: r.passage.text.byte(r.typed.len()), key: BACKSPACE })
 }
 
+/// Goes back to the start of the word, or of the last one when between words. One key in the log.
+pub fn Run.erase_word(mut r: Run) needs { std.sys.Clock } {
+    if r.is_done() || r.typed.is_empty() { return }
+    let text = r.passage.text
+    let to = r.typed.len()
+    while to > 0 && text.byte(to - 1) == ' ' { to -= 1 }
+    while to > 0 && text.byte(to - 1) != ' ' { to -= 1 }
+    while r.typed.len() > to { let _ = r.typed.pop() ?? 0 }
+    r.alive_ns = r.watch.elapsed_ns()
+    r.log.push(Keystroke { at_ns: r.alive_ns, expected: r.passage.text.byte(to), key: BACKSPACE })
+}
+
 /// Stops the clock while something else has the patient's attention.
 pub fn Run.pause(mut r: Run) needs { std.sys.Clock } { r.watch.pause() }
 

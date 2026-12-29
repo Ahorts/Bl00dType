@@ -148,3 +148,22 @@ test "problem keys are the most missed, either case, never backspace" {
         assert problem_keys(run_of("abc").log).is_empty()
     }
 }
+
+test "erasing a word goes back to its start" {
+    provide { std.sys.Clock.Fixed } {
+        let r = run_of("one two three")
+        r.erase_word()
+        assert r.log.is_empty()
+        type_all(mut r, "one two thx")
+        r.erase_word()
+        assert r.typed.len() == 8
+        // Between words, it takes the space and the word before it.
+        r.erase_word()
+        assert r.typed.len() == 4
+        r.erase_word()
+        r.erase_word()
+        assert r.typed.is_empty()
+        assert r.mistakes == 1
+        assert r.log.len() == 11 + 3
+    }
+}

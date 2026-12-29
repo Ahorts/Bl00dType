@@ -95,3 +95,13 @@ test "the card's keys, and leaving asks first" {
 test "copied text is sent as base64" {
     assert copy("Dr. B. Lood") == "\x1b]52;c;RHIuIEIuIExvb2Q=\x07"
 }
+
+test "Ctrl+Backspace and Ctrl+W erase a word" {
+    provide { std.sys.Clock.Fixed } {
+        for key in ["\x08", "\x17"] {
+            let s = screen_of("one two")
+            assert keys(mut s, "one tw$key") == .Stay
+            assert s.run.typed.len() == 4
+        }
+    }
+}

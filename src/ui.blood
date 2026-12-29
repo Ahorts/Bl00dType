@@ -31,8 +31,12 @@ pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sy
     if key == "\x1b" {
         s.is_leaving = true
         s.run.pause()
-    } else if key == "\x7f" || key == "\x08" {
+    } else if key == "\x7f" {
         s.run.erase()
+    } else if key == "\x08" || key == "\x17" {
+        // Ctrl+Backspace, or Ctrl+W where the terminal cannot tell it from Backspace.
+        // shortcut: a terminal set to send ^H for plain Backspace erases words; read stty's erase if one turns up.
+        s.run.erase_word()
     } else if key.len() == 1 {
         // Enter, Tab and other control keys are not characters.
         if key.byte(0) >= 32 { s.run.press(key.byte(0)) }
