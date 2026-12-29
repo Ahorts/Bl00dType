@@ -528,3 +528,19 @@ test "beds go down the corridor and lanes slide past each other" {
     for _ in 0..60u64 { s.follow(9000000000) }
     assert s.lanes[0] < 0.1 && s.gap() == 0.0
 }
+test "a bed race uses your letter size where it fits, and your name" {
+    let (m, now) = monitor_at(60)
+    let s = corridor(4, 9000000000)
+    s.name = "Ama"
+    let k = kit(.Unicode, .Full, false)
+    for size in [2u64, 3] {
+        k.size = size
+        let (place, letters) = big_letters(batatui.rect(0, 0, 188, 44), s, m, k, now)
+        assert !place.is_empty() && letters.contains("\x1b]66;s=$size;")
+    }
+    // One row is left at the smallest size, so the letters shrink rather than vanish.
+    assert big_letters(batatui.rect(0, 0, MIN_COLS, MIN_ROWS), s, m, k, now).0.is_empty()
+    let f = frame(MIN_COLS, MIN_ROWS)
+    screen(mut f, s, m, 60, k, now)
+    assert f.buffer.plain().contains("AMA") && !f.buffer.plain().contains("YOU") && f.buffer.plain().contains("Quiet one tonight.")
+}
