@@ -17,6 +17,9 @@ pub struct Screen {
     /// Time typed so far, as of this frame.
     pub spent_ns: u64 = 0
     pub race: Option<bl00dtype.rival.Race> = .None
+    pub field: Option<bl00dtype.rival.Field> = .None
+    /// In a bed race: how far down each lane is drawn, yours first. They slide when somebody overtakes.
+    pub lanes: Vec<f64> = []
     /// Which typing lesson this is.
     pub lesson: Option<u64> = .None
     /// The patient's rank, for the header. Empty before the first promotion.
@@ -31,11 +34,20 @@ pub struct Screen {
 
 /// How far ahead anyone must be to be worth a remark, in letters, and how long it stays.
 const LEAD_LETTERS: i64 = 5
+/// How much of the way a lane slides each frame.
+const SLIDE: f64 = 0.2
 const SAID_NS: u64 = 4000000000
 
 /// Brings the rival up to date: their tricks, and a remark when the lead changes hands.
 pub fn Screen.follow(mut s: Screen, elapsed_ns: u64) {
     s.spent_ns = elapsed_ns
+    if s.field is .Some(field) {
+        let places = field.places(s.run.correct(), elapsed_ns)
+        for i in 0..places.len() {
+            let to = places[i].to_f64()
+            if i == s.lanes.len() { s.lanes.push(to) } else { s.lanes[i] += (to - s.lanes[i]) * SLIDE }
+        }
+    }
     let race = s.race.take() ?? { return }
     race.watch(s.run, elapsed_ns)
     let lead = s.run.correct().to_i64() - race.letters_at(elapsed_ns).to_i64()
@@ -54,6 +66,14 @@ pub fn Screen.follow(mut s: Screen, elapsed_ns: u64) {
         s.said_until_ns = elapsed_ns + 1
     }
     s.race = .Some(move race)
+}
+
+/// How far behind the leading bed you are, 0 to 1.
+pub fn Screen.gap(s: Screen) -> f64 {
+    let .Some(field) = s.field else { return 0.0 }
+    let most = s.run.correct()
+    for b in field.beds { most = std.num.max(most, b.letters_at(s.spent_ns)) }
+    (most - s.run.correct()).to_f64() / field.length.to_f64()
 }
 
 /// Letters the rival has typed, and how many you lead by, or are behind if negative. Only your
@@ -132,6 +152,8 @@ pub struct Card {
     pub passage: bl00dtype.packs.Passage
     /// The most missed keys, worst first.
     pub problem_keys: Vec<(u8, u64)>
+    /// Where you came in a bed race, from 1.
+    pub place: Option<u64> = .None
     /// How the race went, in words, and whether you won it.
     pub race: Option<(str, bool)> = .None
     /// What the rival had to say about it.
@@ -386,6 +408,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         }
         // On record first: whatever is pressed from here on, nothing is lost.
         visit.outcome = card.outcome.clone()
+        visit.place = card.place
         let had_all = bl00dtype.bloodwork.is_universal(clinic.bloodwork)
         card.blood = .Some(clinic.type_blood(card.reading, card.log, card.wait_ns)?)
         if bl00dtype.bloodwork.mutation(clinic.bloodwork) is .Some(change) { card.news = "Mutation detected: ${change.0.short()} is now ${change.1.short()}" }
@@ -455,6 +478,7 @@ priv fn guide() -> Page { Page { title: "HOW THIS WORKS", lines: bl00dtype.story
 priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, visit: bl00dtype.clinic.Visit, mut met: Vec<str>) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     if visit.lesson is .Some(n) { return show_page(fd, mut v, lesson_page(n))? }
+    if visit.field is .Some(field) { let l = starting_grid(field); return show_list(fd, mut v, mut l)? }
     let .Some(race) = visit.race else { return .Next }
     let slug = race.who.slug
     let turn = visit.case_number
@@ -500,11 +524,18 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             .Race => {
                 let choice = rivals(rival)
                 step = show_list(fd, mut v, mut choice)?
+                if step == .Next && choice.row == bl00dtype.rival.ALL.len() {
+                    clinic.is_fighting = false
+                    clinic.rival = .None
+                    clinic.is_ward = true
+                    return clinic.admit()
+                }
                 if step == .Next {
                     let picked = bl00dtype.rival.ALL[choice.row]
                     options.settings.rival = .Some(picked)
                     if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
                     clinic.is_fighting = false
+                    clinic.is_ward = false
                     clinic.rival = .Some(picked)
                     return clinic.admit()
                 }
@@ -527,6 +558,7 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             .Record => {
                 let plain = bl00dtype.draw.Kit { palette: v.kit.palette.clone(), depth: .None, glyphs: v.kit.glyphs.clone(), is_calm: true }
                 let text = bl00dtype.record.profile(clinic.profile, clinic.races, clinic.fights, clinic.history.len(), plain)
+                text.push(bl00dtype.record.league(clinic.finishes, plain))
                 text.push(bl00dtype.record.bloodwork(clinic.bloodwork, plain))
                 let lines = [line.clone() for line in text.trim().split("\n")]
                 step = stay_home(show_page(fd, mut v, Page { title: "FILE", lines, keys: "Esc back" })?)
@@ -539,6 +571,7 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
         if step == .Next {
             clinic.is_fighting = false
             clinic.rival = .None
+            clinic.is_ward = false
             return clinic.admit()
         }
     }
@@ -711,7 +744,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
-    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), rank: rank.clone(), lesson: visit.lesson }
+    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), field: visit.field.clone(), rank: rank.clone(), lesson: visit.lesson }
     screen.run.limit_ns = visit.limit_ns
     screen.run.hands = hands
     v.track = if visit.outcome is .None && visit.race is .Some(race) { if race.rival is .None { .Boss } else { .Rush } } else { .Rush }
@@ -731,7 +764,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
             let bpm = if is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.spent_ns) }
             // Being behind is stressful.
             let is_behind = if screen.standing() is .Some(standing) { standing.1 < 0 } else { false }
-            v.monitor.fever = if is_behind { 0.1 } else { 0.0 }
+            v.monitor.fever = if is_behind { 0.1 } else { std.num.min(screen.gap(), 0.2) }
             v.monitor.pace = .Some(if is_flat { 0 } else { screen.run.pace(screen.spent_ns) })
             v.monitor.advance(now, bpm)
             let f = v.term.frame(screen_area(fd)?)
@@ -761,9 +794,17 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
                     let words = if outcome is .Some(o) { o.reason.clone() } else { them.ending(reading.bpm, finished_first, r.limit_ns.is_some()) }
                     race = .Some((words, is_win))
                 }
+                let place: Option<u64> = .None
+                if screen.field is .Some(field) {
+                    let at = field.finish(reading.bpm)
+                    let other = field.speaker().who
+                    quote = "${other.name}: ${bl00dtype.draw.quoted(if at == 1 { other.loses } else { other.wins })}"
+                    race = .Some((field.ending(at), at == 1))
+                    place = .Some(at)
+                }
                 v.monitor.fever = 0.0
                 v.monitor.pace = .None
-                return .Done(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race, quote, outcome, log: r.log.clone(), wait_ns })
+                return .Done(Card { place, reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race, quote, outcome, log: r.log.clone(), wait_ns })
             }
         }
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {

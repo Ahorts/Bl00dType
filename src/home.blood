@@ -65,7 +65,7 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
         items: [
             Item { label: "Take your pulse", note: c.orders.describe() }
             Item { label: "Learn the keys", note: "${bl00dtype.lessons.passed(c.lessons)} of ${bl00dtype.lessons.ALL.len()} lessons survived" }
-            Item { label: "Race a rival", note: rival.name() }
+            Item { label: "Race somebody", note: "${rival.name()}, or for the lift" }
             Item { label: "Fight a boss", note: move waiting }
             Item { label: "The story so far", note: "$beaten of ${bosses.len()} in the morgue" }
             Item { label: "Medical record", note: "it was like that when we found it" }
@@ -78,6 +78,17 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
     }
 }
 
+/// Who you are up against, before the beds move.
+pub fn starting_grid(field: bl00dtype.rival.Field) -> List {
+    List {
+        title: "ONE LIFT WORKS"
+        about: "Five beds. One lift. It holds one bed, and it has been a long shift. Type to push."
+        items: [Item { label: b.who.name.clone(), note: b.who.about.clone() } for b in field.beds]
+        keys: "Enter push    Esc not now"
+        scenery: .Night
+    }
+}
+
 pub fn rivals(last: bl00dtype.rival.Rival) -> List {
     let items: Vec<Item> = []
     let row: u64 = 0
@@ -86,7 +97,8 @@ pub fn rivals(last: bl00dtype.rival.Rival) -> List {
         let who = bl00dtype.cast.rival(r.slug())
         items.push(Item { label: r.name(), note: who.about.clone(), who: .Some(who.clone()) })
     }
-    List { title: "RIVALS", items, row, scenery: .Cells }
+    items.push(Item { label: "Five beds, one lift", note: "you and four other patients" })
+    List { title: "RACES", items, row, scenery: .Cells }
 }
 
 /// Every boss. The next one to beat is picked already.

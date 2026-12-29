@@ -131,3 +131,21 @@ pub fn bench_menu_300x80(mut b: std.perf.Bencher) -> u64 {
     }
     total
 }
+
+/// A bed race, five lanes and all.
+pub fn bench_frame_bed_race_80x24(mut b: std.perf.Bencher) -> u64 {
+    let s = scene(90)
+    s.screen.field = .Some(bl00dtype.rival.Field.new(3, 90, 30, TEXT, .None))
+    let term = batatui.Terminal {}
+    let now: u64 = 9900000000
+    let sent: u64 = 0
+    while b.step() {
+        now += 33000000
+        s.monitor.advance(now, 90)
+        s.screen.follow(now % 30000000000)
+        let f = term.frame(batatui.rect(0, 0, 80, 24))
+        bl00dtype.draw.screen(mut f, s.screen, s.monitor, 90, s.kit, now)
+        sent = sent.wrapping_add(term.flush(move f).len())
+    }
+    sent
+}

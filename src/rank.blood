@@ -81,7 +81,7 @@ pub struct Effort {
 pub struct Award { pub xp: u64, pub is_promoted: bool }
 
 /// Fewer right letters than this, ten words, and the speed is luck: no records.
-const RECORD_LETTERS: u64 = 50
+pub const RECORD_LETTERS: u64 = 50
 const RECORD_XP: u64 = 50
 const DAY_XP: u64 = 20
 const MOST_DAYS: u64 = 7

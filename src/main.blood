@@ -3,13 +3,13 @@ namespace bl00dtype
 /// A typing speed test that reads you like a patient.
 @derive(cli.Command)
 struct Args {
-    /// "vs" to race a rival typist, "boss" to fight a boss
+    /// "vs" to race a rival typist, "race" for five beds and one lift, "boss" to fight a boss
     @cli.Command(positional: true)
     mode: Option<str> = .None
     /// Who: clot, embolus or ivy, or a boss from --bosses
     @cli.Command(positional: true)
     rival: Option<str> = .None
-    /// With vs: run the last race again
+    /// With vs or race: run the last race again
     replay: bool = false
     /// With boss: a plain duel, without their tricks
     no_quirks: bool = false
@@ -19,6 +19,8 @@ struct Args {
     no_mercy: bool = false
     /// Show your medical record and stop
     profile: bool = false
+    /// Show how your bed races went and stop
+    league: bool = false
     /// Show your blood types and stop
     bloodwork: bool = false
     /// Show a chart of your readings and stop. For Haematologists and up
@@ -80,6 +82,7 @@ priv fn admit(args: Args) -> u8
     let fights: Vec<bl00dtype.boss.Fight> = []
     let lessons: Vec<bl00dtype.lessons.Result> = []
     let bloodwork: Vec<bl00dtype.bloodwork.Result> = []
+    let finishes: Vec<bl00dtype.rival.Finish> = []
     if dir is .Some(d) {
         let (own, warnings) = bl00dtype.store.user_packs(d, packs)?
         for w in warnings { std.sys.Stdio.eprintln("Skipped $w") }
@@ -90,6 +93,7 @@ priv fn admit(args: Args) -> u8
         fights = bl00dtype.store.fights(d)?
         lessons = bl00dtype.store.lessons(d)?
         bloodwork = bl00dtype.store.bloodwork(d)?
+        finishes = bl00dtype.store.finishes(d)?
     }
     if args.packs {
         std.sys.Stdio.write_out(pack_list(packs))?
@@ -126,7 +130,7 @@ priv fn admit(args: Args) -> u8
     let glyphs = bl00dtype.theme.GlyphSet.from_name(settings.glyphs) ?? bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() })
     let look = bl00dtype.theme.Look.from_name(settings.theme) ?? .Auto
     if look.rank() > patient.rank { look = .Auto }
-    if args.profile || args.history || args.bloodwork {
+    if args.profile || args.history || args.bloodwork || args.league {
         if args.history && patient.rank < bl00dtype.rank.HAEMATOLOGIST {
             return complain("--history opens at the rank of ${rank_name(bl00dtype.rank.HAEMATOLOGIST)}")
         }
@@ -137,6 +141,7 @@ priv fn admit(args: Args) -> u8
             is_calm: true
         }
         if args.profile { std.sys.Stdio.write_out(bl00dtype.record.profile(patient, races, fights, history.len(), kit))? }
+        if args.league { std.sys.Stdio.write_out(bl00dtype.record.league(finishes, kit))? }
         if args.bloodwork { std.sys.Stdio.write_out(bl00dtype.record.bloodwork(bloodwork, kit))? }
         if args.history { std.sys.Stdio.write_out(bl00dtype.record.history(history, kit))? }
         return 0
@@ -169,8 +174,9 @@ priv fn admit(args: Args) -> u8
     }
     let rival: Option<bl00dtype.rival.Rival> = .None
     let is_fighting = false
+    let is_ward = false
     if args.mode is .Some(mode) {
-        if mode == "boss" { is_fighting = true } else if mode != "vs" { return complain("unknown command \"$mode\". Try vs or boss") }
+        if mode == "boss" { is_fighting = true } else if mode == "race" { is_ward = true } else if mode != "vs" { return complain("unknown command \"$mode\". Try vs, race or boss") }
     }
     let boss: Option<str> = .None
     if is_fighting {
@@ -187,6 +193,8 @@ priv fn admit(args: Args) -> u8
         }
     } else if args.no_quirks {
         return complain("--no-quirks goes with boss")
+    } else if is_ward {
+        if args.rival is .Some(_) { return complain("you do not get to choose who is in the corridor") }
     } else if args.mode is .Some(_) {
         rival = .Some(settings.rival ?? .Clot)
         if args.rival is .Some(name) {
@@ -195,7 +203,7 @@ priv fn admit(args: Args) -> u8
         }
     }
     if args.replay {
-        if args.mode is .None { return complain("--replay goes with vs") }
+        if args.mode is .None { return complain("--replay goes with vs or race") }
         if args.rival is .Some(_) || wants_random || args.pack is .Some(_) || args.difficulty is .Some(_) {
             return complain("--replay runs the last race as it was, so it takes no other choices")
         }
@@ -214,7 +222,7 @@ priv fn admit(args: Args) -> u8
     }
     if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) || args.size is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     let clinic = bl00dtype.clinic.Clinic {
-        packs, orders, rival, is_fighting, boss: move boss, no_quirks: args.no_quirks, fights: move fights, lessons: move lessons, bloodwork: move bloodwork, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
+        packs, orders, rival, is_fighting, is_ward, finishes: move finishes, boss: move boss, no_quirks: args.no_quirks, fights: move fights, lessons: move lessons, bloodwork: move bloodwork, no_mercy: args.no_mercy, profile: move patient, slug, difficulty: args.difficulty, dir, history, races, recent, rng: std.rand.Rng { state: seed() }
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
         if args.mode is .Some(_) { return complain("a race needs the live screen") }
@@ -253,7 +261,8 @@ priv fn admit(args: Args) -> u8
         let again: Option<bl00dtype.store.Rerun> = if clinic.dir is .Some(d) { bl00dtype.store.last_race(d)? } else { .None }
         let .Some(last) = again else { return complain("there is no race to replay yet") }
         visit = .Some(clinic.replay(last))
-        clinic.rival = .Some(last.rival)
+        clinic.rival = last.rival
+        clinic.is_ward = last.rival is .None
     }
     // Not every terminal lets programs copy, so copied reports are printed as well.
     for report in bl00dtype.ui.open(mut clinic, move visit, move options)? { std.sys.Stdio.write_out("\n$report")? }
