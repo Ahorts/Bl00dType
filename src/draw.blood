@@ -181,6 +181,7 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
         f.buffer.label(area.row(area.h / 2), "The patient needs more room.", .Center, accent)
         return
     }
+    if area.w >= CHART_COLS && area.h >= CHART_ROWS { chart(mut f, card, m, k, now_ns); return }
     let width = batatui.min(area.w - 2, 68)
     let band = bl00dtype.verdict.diagnose(r.bpm)
     let lines: Vec<batatui.Span> = [batatui.span(band.name, label), batatui.span(if width < 68 { band.lines[0].clone() } else { band.line(r.case_number) }, text)]
@@ -206,8 +207,8 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
         if !card.news.is_empty() && lines.len() + 10 <= area.h { lines.push(batatui.span(card.news, warning)) }
         for span in lab { if lines.len() + 10 <= area.h { lines.push(span.clone()) } }
     }
-    if !card.quote.is_empty() {
-        let said = bl00dtype.line.wrap(card.quote, width - 6).split("\n")
+    if card.said is .Some(visitor) {
+        let said = bl00dtype.line.wrap(visitor.line(), width - 6).split("\n")
         if lines.len() + said.len() + 9 <= area.h { for row in said { lines.push(batatui.span(row, quiet)) } }
     }
     if bl00dtype.line.fact(r, card.passage) is .Some(fact) {
@@ -253,8 +254,11 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     if card.lesson is .None { let _ = f.buffer.write(inside.row(inside.h - 1), "+${card.xp} XP", label) }
     f.buffer.label(inside.row(inside.h - 1), bl00dtype.meta.DOCTOR, .Right, quiet)
 
-    let keys = if card.lesson is .Some(_) { "Enter go on  r same text  q menu" } else if card.has_copied { "Copied.  Enter next  r retry  o options  q menu" } else { "Enter next  r retry  s copy  o options  q menu" }
-    f.buffer.label(batatui.rect(area.x, whole.bottom() - 1, area.w, 1), keys, .Center, quiet)
+    f.buffer.label(batatui.rect(area.x, whole.bottom() - 1, area.w, 1), card_keys(card), .Center, quiet)
+}
+
+priv fn card_keys(card: bl00dtype.ui.Card) -> str {
+    if card.lesson is .Some(_) { "Enter go on  r same text  q menu" } else if card.has_copied { "Copied.  Enter next  r retry  o options  q menu" } else { "Enter next  r retry  s copy  o options  q menu" }
 }
 
 /// A key missed this often in one run is a condition.

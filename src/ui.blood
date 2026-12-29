@@ -150,6 +150,29 @@ priv fn answer(mut is_leaving: bool, key: str) -> Step {
     .Stay
 }
 
+/// Why somebody is commenting on your results.
+@derive(Copy, Eq, Show)
+pub enum Mood { Rude, Dead, Waiting, Rival, Bed }
+
+pub fn Mood.caption(m: Mood) -> str {
+    match m {
+        .Rude => "visiting, uninvited", .Dead => "speaking from the morgue", .Waiting => "waiting outside"
+        .Rival => "your rival", .Bed => "from the next bed"
+    }
+}
+
+/// A comment on your results, and who made it.
+pub struct Said {
+    pub who: str
+    /// Their portrait, if they have one.
+    pub art: Vec<str> = []
+    pub words: str
+    pub mood: Mood
+}
+
+/// For windows with no room for a visitor.
+pub fn Said.line(s: Said) -> str { if s.mood == .Waiting { "${s.who} is waiting outside." } else { "${s.who}: ${bl00dtype.draw.quoted(s.words)}" } }
+
 /// The results of one run.
 pub struct Card {
     pub reading: bl00dtype.session.Reading
@@ -160,8 +183,8 @@ pub struct Card {
     pub place: Option<u64> = .None
     /// How the race went, in words, and whether you won it.
     pub race: Option<(str, bool)> = .None
-    /// What the rival had to say about it.
-    pub quote: str = ""
+    /// Who has something to say about it, and what.
+    pub said: Option<Said> = .None
     pub outcome: Option<bl00dtype.boss.Outcome> = .None
     /// Every key, and the time before the first one, for the laboratory.
     pub log: Vec<bl00dtype.session.Keystroke> = []
@@ -443,9 +466,12 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             if show_promotion(fd, mut view, clinic.profile, before)? == .Leave { return copied }
         }
         let challenger = clinic.challenger(card.reading, visit)
-        if challenger is .Some(boss) { if card.quote.is_empty() { card.quote = "${boss.name} is waiting outside." } }
-        if visit.race is .None && card.quote.is_empty() {
-            if bl00dtype.boss.heckle(bl00dtype.cast.bosses(), clinic.fights, card.reading.bpm, card.reading.case_number) is .Some(said) { card.quote = "${said.0}: ${bl00dtype.draw.quoted(said.1)}" }
+        if challenger is .Some(boss) { if card.said is .None { card.said = .Some(Said { who: boss.name.clone(), art: boss.portrait.clone(), words: boss.starts[boss.starts.len() - 1].clone(), mood: .Waiting }) } }
+        if visit.race is .None && card.said is .None {
+            if bl00dtype.boss.heckle(bl00dtype.cast.bosses(), clinic.fights, card.reading.bpm, card.reading.case_number) is .Some(said) {
+                let is_dead = bl00dtype.boss.wins(clinic.fights, said.0.slug) > 0
+                card.said = .Some(Said { who: said.0.short.clone(), art: said.0.portrait.clone(), words: said.1.clone(), mood: if is_dead { .Dead } else { .Rude } })
+            }
         }
         loop {
             match show_card(fd, mut view, mut card)? {
@@ -819,7 +845,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
                 let reading = bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.elapsed_ns())
                 reading.flatlined = r.has_flatlined
                 let race: Option<(str, bool)> = .None
-                let quote = ""
+                let said: Option<Said> = .None
                 let outcome: Option<bl00dtype.boss.Outcome> = .None
                 screen.follow(r.elapsed_ns())
                 if screen.race is .Some(them) {
@@ -829,7 +855,7 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
                         is_win = o.is_win
                         outcome = .Some(o)
                     }
-                    quote = "${them.who.short}: ${bl00dtype.draw.quoted(if is_win { them.who.loses } else { them.who.wins })}"
+                    said = .Some(Said { who: them.who.short.clone(), art: them.who.portrait.clone(), words: if is_win { them.who.loses.clone() } else { them.who.wins.clone() }, mood: .Rival })
                     // Every letter of the text is theirs only once they are done.
                     let finished_first = them.letters_at(r.elapsed_ns()) < r.passage.text.len()
                     let words = if outcome is .Some(o) { o.reason.clone() } else { them.ending(reading.bpm, finished_first, r.limit_ns.is_some()) }
@@ -839,13 +865,13 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
                 if screen.field is .Some(field) {
                     let at = field.finish(reading.bpm)
                     let other = field.speaker().who
-                    quote = "${other.name}: ${bl00dtype.draw.quoted(if at == 1 { other.loses } else { other.wins })}"
+                    said = .Some(Said { who: other.name.clone(), words: if at == 1 { other.loses.clone() } else { other.wins.clone() }, mood: .Bed })
                     race = .Some((field.ending(at), at == 1))
                     place = .Some(at)
                 }
                 v.monitor.fever = 0.0
                 v.monitor.pace = .None
-                return .Done(Card { place, reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race, quote, outcome, log: r.log.clone(), wait_ns })
+                return .Done(Card { place, reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log), race, said, outcome, log: r.log.clone(), wait_ns })
             }
         }
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {

@@ -175,7 +175,7 @@ test "bosses out of reach are rude, beaten ones are sore, and near ones keep qui
     let seen: Vec<str> = []
     for n in 0..200u64 {
         let .Some((who, words)) = heckle(all, [], 92, n) else { fail std.NotFound {} }
-        assert all.any({ b => b.short == who && b.bpm > 102 && b.grudge != words }) && !words.contains("{")
+        assert all.any({ b => b.slug == who.slug && b.bpm > 102 && b.grudge != words }) && !words.contains("{")
         if !seen.contains(words) { seen.push(words.clone()) }
     }
     assert seen.len() > 20
@@ -184,5 +184,5 @@ test "bosses out of reach are rude, beaten ones are sore, and near ones keep qui
     let .Some((_, sore)) = heckle(all, beaten, 60, 3) else { fail std.NotFound {} }
     assert all.any({ b => b.grudge == sore })
     // The same case gets the same answer.
-    assert heckle(all, [], 60, 7) == heckle(all, [], 60, 7)
+    assert (heckle(all, [], 60, 7) ?? (all[0].clone(), "")).1 == (heckle(all, [], 60, 7) ?? (all[1].clone(), "x")).1
 }

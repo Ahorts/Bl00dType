@@ -1,0 +1,147 @@
+/// The results in a big window: a chart as wide as it gets, and whoever has come to comment on it.
+namespace bl00dtype.draw
+
+const CHART_COLS: u64 = 110
+const CHART_ROWS: u64 = 26
+/// The visitor's side of the room.
+const VISITOR_COLS: u64 = 38
+/// How long the visitor takes over each letter.
+const SPEAK_MS: u64 = 28
+
+/// A line of the chart. Headings are followed by a rule.
+priv struct Row { span: batatui.Span, is_heading: bool = false }
+
+priv fn add_section(mut out: Vec<Row>, title: str, style: batatui.Style, move lines: Vec<batatui.Span>, gap: u64) {
+    if lines.is_empty() { return }
+    if !out.is_empty() { for _ in 0..gap { out.push(Row { span: batatui.span("", style) }) } }
+    out.push(Row { span: batatui.span("$title ", style), is_heading: true })
+    for line in lines { out.push(Row { span: line.clone() }) }
+}
+
+priv fn add_wrapped(mut out: Vec<batatui.Span>, words: str, width: u64, style: batatui.Style) {
+    for row in bl00dtype.line.wrap(words, width).split("\n") { out.push(batatui.span(row, style)) }
+}
+
+priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) {
+    let area = f.buffer.area
+    let heat = m.heat
+    let r = card.reading
+    let glow = if k.is_calm { 0.0 } else { m.glow(now_ns) }
+    let accent_color = bl00dtype.heat.mix(k.palette.accent.at(heat), k.palette.text.at(heat), glow * 0.4)
+    let accent = bold(batatui.fg(k.depth.ink(accent_color)))
+    let label = bold(batatui.fg(k.depth.ink(bl00dtype.heat.mix(accent_color, k.palette.text.at(heat), heat * 0.6))))
+    let text = k.ink(k.palette.text, heat)
+    let quiet = k.ink(k.palette.untyped, heat)
+    let warning = bold(k.ink(k.palette.warning, heat))
+    let border = k.border(k.rim(m, now_ns), accent_color, 0.6, glow)
+
+    let beside = if card.said is .Some(_) { VISITOR_COLS + 2 } else { 0 }
+    let width = batatui.min(area.w - 4 - beside, 120)
+    let column = (width - 10) / 2
+    let gap: u64 = if area.h >= 36 { 2 } else { 1 }
+
+    let band = bl00dtype.verdict.diagnose(r.bpm)
+    let findings: Vec<batatui.Span> = [batatui.span(band.name, label)]
+    add_wrapped(mut findings, band.line(r.case_number), column, text)
+    if bl00dtype.verdict.has_arrhythmia(r.spo2) { findings.push(batatui.span("${k.glyphs.warning} Arrhythmia detected", warning)) }
+    if r.flatlined { findings.push(batatui.span("${k.glyphs.warning} Flatlined, then resuscitated", warning)) }
+    let left: Vec<Row> = []
+    add_section(mut left, "DIAGNOSIS", label, move findings, gap)
+    if card.race is .Some(race) {
+        let news: Vec<batatui.Span> = []
+        add_wrapped(mut news, race.0, column, bold(k.ink(if race.1 { k.palette.good } else { k.palette.mistake }, heat)))
+        add_section(mut left, "THE RACE", label, move news, gap)
+    }
+    if !card.problem_keys.is_empty() {
+        let (key, most) = card.problem_keys[0]
+        let bars: Vec<batatui.Span> = []
+        for p in card.problem_keys {
+            let name = key_label(p.0)
+            let long = std.num.max(p.1 * batatui.sub(column, 14) / std.num.max(most, 1), 1)
+            bars.push(batatui.span("$name${batatui.repeat(" ", batatui.sub(8, batatui.width(name)))}${batatui.repeat(k.glyphs.full, long)} ${p.1}", k.ink(k.palette.mistake, heat)))
+        }
+        if most >= CHRONIC { add_wrapped(mut bars, "Chronic inflammation of ${key_name(key)}", column, text) }
+        add_section(mut left, "PROBLEM KEYS", label, move bars, gap)
+    }
+    let right: Vec<Row> = []
+    if card.blood is .Some(blood) {
+        let kind = blood.kind
+        let lab: Vec<batatui.Span> = []
+        add_wrapped(mut lab, "${kind.short()}, ${kind.name()}", column, bold(blood_ink(k, kind, heat)))
+        add_wrapped(mut lab, kind.note(), column, text)
+        add_wrapped(mut lab, "${blood.measure}: ${blood.value}", column, quiet)
+        add_wrapped(mut lab, "Compatible with: ${kind.compatible()}", column, quiet)
+        if !card.news.is_empty() { add_wrapped(mut lab, card.news, column, warning) }
+        add_section(mut right, "LABORATORY", label, move lab, gap)
+    }
+    if bl00dtype.line.fact(r, card.passage) is .Some(fact) {
+        let known: Vec<batatui.Span> = []
+        add_wrapped(mut known, fact, column, quiet)
+        add_section(mut right, "FOR THE WAITING ROOM", label, move known, gap)
+    }
+
+    // Border, a blank row, three rows of numbers, their names, the sections and the signature.
+    let height = batatui.min(8 + gap * 2 + std.num.max(left.len(), right.len()), area.h - 2)
+    let box = batatui.rect(area.x + (area.w - width - beside) / 2, area.y + (area.h - 1 - height) / 2, width, height)
+    f.buffer.paint(box, batatui.Style { bg: k.depth.ink(k.background(m, now_ns)) })
+    f.render_widget(frame_block(k, 1.0, border), box)
+    let heading = if card.lesson is .Some(n) { "LESSON ${n + 1} RESULTS" } else { "CHECKUP RESULTS ${k.glyphs.dot} ${bl00dtype.line.case_label(r.case_number)}" }
+    let _ = f.buffer.write(batatui.rect(box.x + 2, box.y, box.w - 4, 1), " $heading ", label)
+    let inside = box.inner(3, 1)
+
+    let is_ascii = k.glyphs.set == .Ascii
+    let heart = if m.glow(now_ns) > 0.0 { k.glyphs.heart_big } else { k.glyphs.heart_small }
+    let gauges = [
+        (bl00dtype.letters.number(batatui.min(r.bpm, 9999), is_ascii), "$heart BPM", accent)
+        (bl00dtype.letters.number(r.spo2, is_ascii), "SpO2 %", if r.spo2 >= 90 { bold(k.ink(k.palette.good, heat)) } else { warning })
+        (bl00dtype.letters.number(batatui.min(r.mistakes, 9999), is_ascii), if inside.w >= 72 { "Irregular beats" } else { "Irregular" }, label)
+    ].to_vec()
+    if card.blood is .Some(blood) { gauges.push((bl00dtype.letters.blood(blood.kind.short(), is_ascii), "Blood type", bold(blood_ink(k, blood.kind, heat)))) }
+    for i in 0..gauges.len() {
+        // The laboratory's comes in last, from the right.
+        let away = if i < 3 || k.is_calm { 0 } else { batatui.sub(SLIDE_MS, card.shown_ms) * (inside.w / 4) / SLIDE_MS }
+        let at = inside.x + i * inside.w / 4 + away
+        let room = batatui.sub(inside.right(), at)
+        for y in 0..3u64 { let _ = f.buffer.write(batatui.rect(at, inside.y + 1 + y, room, 1), gauges[i].0[y], gauges[i].2) }
+        let _ = f.buffer.write(batatui.rect(at, inside.y + 4, room, 1), gauges[i].1, quiet)
+    }
+    let top = 5 + gap
+    let room = batatui.sub(inside.h, top + 1)
+    draw_rows(mut f, k, batatui.rect(inside.x, inside.y + top, column, room), left, quiet)
+    draw_rows(mut f, k, batatui.rect(inside.x + column + 4, inside.y + top, column, room), right, quiet)
+    let last = inside.row(inside.h - 1)
+    if card.lesson is .None { let _ = f.buffer.write(last, "+${card.xp} XP", label) }
+    f.buffer.label(last, bl00dtype.meta.DOCTOR, .Right, quiet)
+    f.buffer.label(area.row(batatui.min(box.bottom() + 1, area.h - 1)), card_keys(card), .Center, quiet)
+
+    if card.said is .Some(said) { visitor(mut f, k, batatui.rect(box.right() + 2, area.y, VISITOR_COLS, area.h - 1), said, card.shown_ms, heat, accent, text, quiet) }
+}
+
+priv fn draw_rows(mut f: batatui.Frame, k: Kit, at: batatui.Rect, rows: [Row], quiet: batatui.Style) {
+    for y in 0..batatui.min(rows.len(), at.h) {
+        let used = f.buffer.write(at.row(y), rows[y].span.content, rows[y].span.style)
+        if rows[y].is_heading { for x in used..at.w { f.buffer.set(at.x + x, at.y + y, k.glyphs.rule, quiet) } }
+    }
+}
+
+/// Somebody with an opinion: a speech bubble, their face under it, and who they are.
+priv fn visitor(mut f: batatui.Frame, k: Kit, at: batatui.Rect, said: bl00dtype.ui.Said, ms: u64, heat: f64, accent: batatui.Style, text: batatui.Style, quiet: batatui.Style) {
+    let rows = bl00dtype.line.wrap(said.words, at.w - 4).split("\n")
+    // The bubble, its tail, the name and what they are doing here.
+    let face = batatui.min(said.art.len() / 2, batatui.sub(at.h, rows.len() + 5))
+    let y = at.y + batatui.sub(at.h, rows.len() + 5 + face) / 2
+    let bubble = batatui.rect(at.x, y, at.w, rows.len() + 2)
+    f.buffer.paint(bubble, batatui.Style { bg: k.depth.ink(k.palette.background.at(heat)) })
+    f.render_widget(frame_block(k, 0.0, accent), bubble)
+    let _ = f.buffer.write(batatui.rect(at.x + at.w / 2 - 1, bubble.bottom(), 2, 1), if k.glyphs.set == .Ascii { "\\/" } else { "╲╱" }, accent)
+    // They say it letter by letter. Calm patients get it all at once.
+    let left = if k.is_calm { said.words.len() } else { ms / SPEAK_MS }
+    for i in 0..rows.len() {
+        let n = batatui.min(rows[i].len(), left)
+        let _ = f.buffer.write(batatui.rect(at.x + 2, y + 1 + i, at.w - 4, 1), rows[i][0..n], text)
+        left = batatui.sub(left, rows[i].len() + 1)
+    }
+    portrait(mut f, k, batatui.rect(at.x + (at.w - bl00dtype.cast.PIXELS) / 2, bubble.bottom() + 1, bl00dtype.cast.PIXELS, face), said.art, heat, said.mood == .Dead)
+    f.buffer.label(batatui.rect(at.x, bubble.bottom() + 1 + face, at.w, 1), std.text.ascii_upper_str(said.who), .Center, accent)
+    f.buffer.label(batatui.rect(at.x, bubble.bottom() + 2 + face, at.w, 1), said.mood.caption(), .Center, quiet)
+}

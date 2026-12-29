@@ -544,3 +544,22 @@ test "a bed race uses your letter size where it fits, and your name" {
     screen(mut f, s, m, 60, k, now)
     assert f.buffer.plain().contains("AMA") && !f.buffer.plain().contains("YOU") && f.buffer.plain().contains("Quiet one tonight.")
 }
+
+test "a big window has room for a visitor, who takes their time" {
+    let lou = bl00dtype.cast.bosses()[2].clone()
+    let c = card_of(150, "A fact.")
+    c.said = .Some(bl00dtype.ui.Said { who: lou.short.clone(), art: lou.portrait.clone(), words: "Every time you rest, I spread.", mood: .Rude })
+    for set in [bl00dtype.theme.GlyphSet.Unicode, .Ascii] {
+        for (w, h) in [(CHART_COLS, CHART_ROWS), (188u64, 44u64), (300, 100)] {
+            c.shown_ms = 60000
+            let shown = card_drawn(c, kit(set, .Full, false), w, h).buffer.plain()
+            for part in ["DIAGNOSIS", "PROBLEM KEYS", "FOR THE WAITING ROOM", "SpO2 %", "Irregular", "Every time you rest", "LOU", "visiting, uninvited", "Dr. B. Lood", "Enter next"] { assert shown.contains(part) }
+            if set == .Ascii { assert is_ascii(shown) }
+        }
+    }
+    c.shown_ms = 0
+    assert !card_drawn(c, kit(.Unicode, .Full, false), 188, 44).buffer.plain().contains("Every time")
+    assert card_drawn(c, kit(.Unicode, .Full, true), 188, 44).buffer.plain().contains("Every time")
+    // A small window still gets the words.
+    assert card_drawn(c, kit(.Unicode, .Full, false), 80, 26).buffer.plain().contains("Lou: \"Every time")
+}
