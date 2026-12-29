@@ -106,7 +106,7 @@ test "Ctrl+Backspace and Ctrl+W erase a word" {
     }
 }
 
-priv fn menu_of(can_scale: bool) -> Menu { Menu { orders: bl00dtype.orders.Orders {}, size: 1, can_scale } }
+priv fn menu_of(can_scale: bool) -> Menu { Menu { orders: bl00dtype.orders.Orders {}, size: 0, can_scale } }
 priv fn press(mut m: Menu, input: str) -> Step {
     let last: Step = .Stay
     for event in batatui.decode_events(input) { last = m.handle(event) }
@@ -141,7 +141,8 @@ test "a length that is not on the menu stays until it is changed" {
     assert m.orders.words == 10
     m.row = MENU_ROWS - 1
     let _ = press(mut m, "\x1b[C")
-    assert m.size == 1
+    // Big letters are not for every terminal.
+    assert m.size == 0
 }
 test "Tab then Enter starts over, and any other key goes on" {
     provide { std.sys.Clock.Fixed } {

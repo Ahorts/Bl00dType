@@ -9,13 +9,17 @@ const VISITOR_COLS: u64 = 38
 const SPEAK_MS: u64 = 28
 
 /// A line of the chart. Headings are followed by a rule.
-priv struct Row { span: batatui.Span, is_heading: bool = false }
+priv struct Row { span: batatui.Span, is_heading: bool = false, size: u64 = 1 }
 
-priv fn add_section(mut out: Vec<Row>, title: str, style: batatui.Style, move lines: Vec<batatui.Span>, gap: u64) {
+priv fn add_section(mut out: Vec<Row>, title: str, style: batatui.Style, move lines: Vec<batatui.Span>, gap: u64, size: u64) {
     if lines.is_empty() { return }
     if !out.is_empty() { for _ in 0..gap { out.push(Row { span: batatui.span("", style) }) } }
     out.push(Row { span: batatui.span("$title ", style), is_heading: true })
-    for line in lines { out.push(Row { span: line.clone() }) }
+    for line in lines {
+        out.push(Row { span: line.clone(), size })
+        // The rows under it that its letters cover.
+        for _ in 1..size { out.push(Row { span: batatui.span("", style) }) }
+    }
 }
 
 priv fn add_wrapped(mut out: Vec<batatui.Span>, words: str, width: u64, style: batatui.Style) {
@@ -39,18 +43,20 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
     let width = batatui.min(area.w - 4 - beside, 120)
     let column = (width - 10) / 2
     let gap: u64 = if area.h >= 36 { 2 } else { 1 }
+    // What you came for is said out loud, where there is room.
+    let size: u64 = if k.can_scale && k.zoom == 1 && area.h >= 42 && column >= 48 { 2 } else { 1 }
 
     let band = bl00dtype.verdict.diagnose(r.bpm)
     let findings: Vec<batatui.Span> = [batatui.span(band.name, label)]
-    add_wrapped(mut findings, band.line(r.case_number), column, text)
+    add_wrapped(mut findings, band.line(r.case_number), column / size, text)
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { findings.push(batatui.span("${k.glyphs.warning} Arrhythmia detected", warning)) }
     if r.flatlined { findings.push(batatui.span("${k.glyphs.warning} Flatlined, then resuscitated", warning)) }
     let left: Vec<Row> = []
-    add_section(mut left, "DIAGNOSIS", label, move findings, gap)
+    add_section(mut left, "DIAGNOSIS", label, move findings, gap, size)
     if card.race is .Some(race) {
         let news: Vec<batatui.Span> = []
-        add_wrapped(mut news, race.0, column, bold(k.ink(if race.1 { k.palette.good } else { k.palette.mistake }, heat)))
-        add_section(mut left, "THE RACE", label, move news, gap)
+        add_wrapped(mut news, race.0, column / size, bold(k.ink(if race.1 { k.palette.good } else { k.palette.mistake }, heat)))
+        add_section(mut left, "THE RACE", label, move news, gap, size)
     }
     if !card.problem_keys.is_empty() {
         let (key, most) = card.problem_keys[0]
@@ -61,7 +67,7 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
             bars.push(batatui.span("$name${batatui.repeat(" ", batatui.sub(8, batatui.width(name)))}${batatui.repeat(k.glyphs.full, long)} ${p.1}", k.ink(k.palette.mistake, heat)))
         }
         if most >= CHRONIC { add_wrapped(mut bars, "Chronic inflammation of ${key_name(key)}", column, text) }
-        add_section(mut left, "PROBLEM KEYS", label, move bars, gap)
+        add_section(mut left, "PROBLEM KEYS", label, move bars, gap, 1)
     }
     let right: Vec<Row> = []
     if card.blood is .Some(blood) {
@@ -72,12 +78,12 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
         add_wrapped(mut lab, "${blood.measure}: ${blood.value}", column, quiet)
         add_wrapped(mut lab, "Compatible with: ${kind.compatible()}", column, quiet)
         if !card.news.is_empty() { add_wrapped(mut lab, card.news, column, warning) }
-        add_section(mut right, "LABORATORY", label, move lab, gap)
+        add_section(mut right, "LABORATORY", label, move lab, gap, 1)
     }
     if bl00dtype.line.fact(r, card.passage) is .Some(fact) {
         let known: Vec<batatui.Span> = []
         add_wrapped(mut known, fact, column, quiet)
-        add_section(mut right, "FOR THE WAITING ROOM", label, move known, gap)
+        add_section(mut right, "FOR THE WAITING ROOM", label, move known, gap, 1)
     }
 
     // Border, a blank row, three rows of numbers, their names, the sections and the signature.
@@ -119,6 +125,7 @@ priv fn chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monito
 
 priv fn draw_rows(mut f: batatui.Frame, k: Kit, at: batatui.Rect, rows: [Row], quiet: batatui.Style) {
     for y in 0..batatui.min(rows.len(), at.h) {
+        if rows[y].size > 1 { let _ = write_big(mut f, at.x, at.y + y, at.w, rows[y].size, rows[y].span.content, rows[y].span.style); continue }
         let used = f.buffer.write(at.row(y), rows[y].span.content, rows[y].span.style)
         if rows[y].is_heading { for x in used..at.w { f.buffer.set(at.x + x, at.y + y, k.glyphs.rule, quiet) } }
     }
@@ -126,11 +133,18 @@ priv fn draw_rows(mut f: batatui.Frame, k: Kit, at: batatui.Rect, rows: [Row], q
 
 /// Somebody with an opinion: a speech bubble, their face under it, and who they are.
 priv fn visitor(mut f: batatui.Frame, k: Kit, at: batatui.Rect, said: bl00dtype.ui.Said, ms: u64, heat: f64, accent: batatui.Style, text: batatui.Style, quiet: batatui.Style) {
+    let size: u64 = 1
     let rows = bl00dtype.line.wrap(said.words, at.w - 4).split("\n")
+    if k.can_scale && k.zoom == 1 {
+        let loud = bl00dtype.line.wrap(said.words, (at.w - 4) / 2).split("\n")
+        if loud.len() * 2 + 5 + k.face().1 <= at.h { size = 2; rows = loud }
+    }
+    let tall = rows.len() * size
     // The bubble, its tail, the name and what they are doing here.
-    let face = batatui.min(said.art.len() / 2, batatui.sub(at.h, rows.len() + 5))
-    let y = at.y + batatui.sub(at.h, rows.len() + 5 + face) / 2
-    let bubble = batatui.rect(at.x, y, at.w, rows.len() + 2)
+    let (cols, most) = k.face()
+    let face = batatui.min(if said.art.is_empty() { 0 } else { most }, batatui.sub(at.h, tall + 5))
+    let y = at.y + batatui.sub(at.h, tall + 5 + face) / 2
+    let bubble = batatui.rect(at.x, y, at.w, tall + 2)
     f.buffer.paint(bubble, batatui.Style { bg: k.depth.ink(k.palette.background.at(heat)) })
     f.render_widget(frame_block(k, 0.0, accent), bubble)
     let _ = f.buffer.write(batatui.rect(at.x + at.w / 2 - 1, bubble.bottom(), 2, 1), if k.glyphs.set == .Ascii { "\\/" } else { "╲╱" }, accent)
@@ -138,10 +152,10 @@ priv fn visitor(mut f: batatui.Frame, k: Kit, at: batatui.Rect, said: bl00dtype.
     let left = if k.is_calm { said.words.len() } else { ms / SPEAK_MS }
     for i in 0..rows.len() {
         let n = batatui.min(rows[i].len(), left)
-        let _ = f.buffer.write(batatui.rect(at.x + 2, y + 1 + i, at.w - 4, 1), rows[i][0..n], text)
+        let _ = write_big(mut f, at.x + 2, y + 1 + i * size, at.w - 4, size, rows[i][0..n], text)
         left = batatui.sub(left, rows[i].len() + 1)
     }
-    portrait(mut f, k, batatui.rect(at.x + (at.w - bl00dtype.cast.PIXELS) / 2, bubble.bottom() + 1, bl00dtype.cast.PIXELS, face), said.slug, said.art, heat, said.mood == .Dead)
+    portrait(mut f, k, batatui.rect(at.x + (at.w - cols) / 2, bubble.bottom() + 1, cols, face), said.slug, said.art, heat, said.mood == .Dead)
     f.buffer.label(batatui.rect(at.x, bubble.bottom() + 1 + face, at.w, 1), std.text.ascii_upper_str(said.who), .Center, accent)
     f.buffer.label(batatui.rect(at.x, bubble.bottom() + 2 + face, at.w, 1), said.mood.caption(), .Center, quiet)
 }

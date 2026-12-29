@@ -32,7 +32,7 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
     let inside = area.inner(3, 1)
     let foot = inside.row(inside.h - 1)
     let top: u64 = 1
-    let big = lobby_of(area, l)
+    let big = lobby_of(area, k, l)
     if l.is_home {
         top = home_title(mut f, k, area, accent, k.background(m, now_ns), floor, big, ms)
         draw_ecg(mut f, k, batatui.rect(0, 0, area.w, area.h), m, k.background(m, now_ns), quiet)
@@ -55,7 +55,7 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
     // The list scrolls to keep the picked line in view.
     let room = batatui.min(l.items.len(), if l.is_home { area.h - 7 - top } else { foot.y - 1 - top })
     let first = batatui.min(batatui.sub(l.row, room / 2), l.items.len() - room)
-    let has_faces = !l.is_home && l.items[l.row].who.is_some() && area.w >= 78 && area.h >= ART_ROWS + 8
+    let has_faces = !l.is_home && l.items[l.row].who.is_some() && area.w >= 74 && area.h >= k.face().1 + 8
     let left = if l.is_home { inside.x + batatui.sub(inside.w, widest + 38) / 2 } else { inside.x }
     let right = inside.right() - if has_faces { bl00dtype.cast.PIXELS + 2 } else { 0 }
     for y in 0..room {
@@ -70,8 +70,9 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
     }
     if has_faces {
         if l.items[l.row].who is .Some(who) {
-            let side = batatui.rect(inside.right() - bl00dtype.cast.PIXELS, 2, bl00dtype.cast.PIXELS, ART_ROWS)
-            portrait(mut f, k, side, who.slug, who.portrait, m.heat, !l.items[l.row].is_open)
+            let side = batatui.rect(inside.right() - bl00dtype.cast.PIXELS, 2, bl00dtype.cast.PIXELS, k.face().1)
+            let (cols, rows) = k.face()
+            portrait(mut f, k, batatui.rect(side.x + (side.w - cols) / 2, side.y, cols, rows), who.slug, who.portrait, m.heat, !l.items[l.row].is_open)
             f.buffer.label(batatui.rect(side.x, side.bottom() + 1, side.w, 1), who.name, .Center, accent)
             f.buffer.label(batatui.rect(side.x, side.bottom() + 2, side.w, 1), who.about, .Center, text)
         }

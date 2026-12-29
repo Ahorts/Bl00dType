@@ -17,7 +17,7 @@ priv struct Lobby {
     step: u64, letters: u64
 }
 
-priv fn lobby_of(area: batatui.Rect, l: bl00dtype.ui.List) -> Option<Lobby> {
+priv fn lobby_of(area: batatui.Rect, k: Kit, l: bl00dtype.ui.List) -> Option<Lobby> {
     if !l.is_home || l.items.is_empty() || area.w < LOBBY_COLS || area.h < LOBBY_ROWS { return .None }
     let art = bl00dtype.letters.title(bl00dtype.meta.TITLE) ?? []
     if art.is_empty() { return .None }
@@ -29,7 +29,7 @@ priv fn lobby_of(area: batatui.Rect, l: bl00dtype.ui.List) -> Option<Lobby> {
     let room = floor - title_rows(scale) - SPACE
     let letters: u64 = 0
     for item in l.items { letters = std.num.max(letters, item.label.len() + 4) }
-    let size = if l.can_scale { std.num.clamp(std.num.min(room / n, area.w / 2 / letters), 1, 3) } else { 1 }
+    let size = if k.can_scale { std.num.clamp(std.num.min(room / n, area.w / 2 / letters), 1, 3) } else { 1 }
     let step = std.num.clamp(room / n, size, size + 1)
     .Some(Lobby { scale, size, x: 6, y: floor - SPACE / 2 - n * step, step, letters })
 }
@@ -53,32 +53,22 @@ priv fn lobby(mut f: batatui.Frame, l: bl00dtype.ui.List, at: Lobby, m: bl00dtyp
     for i in 0..l.items.len() {
         let y = at.y + i * at.step
         let style = entry_style(k, l, i, m.heat, back)
-        // Big letters are drawn over these cells afterwards.
-        if at.size == 1 { let _ = f.buffer.write(batatui.rect(at.x, y, at.letters, 1), entry(l, i, at.letters), style) }
-        else { for row in 0..at.size { for x in 0..at.letters * at.size { f.buffer.set(at.x + x, y + row, " ", batatui.Style { bg: k.depth.ink(back) }) } } }
+        let _ = write_big(mut f, at.x, y, at.letters * at.size, at.size, entry(l, i, at.letters), style)
     }
     let note = at.x + at.letters * at.size + 3
-    let _ = f.buffer.write(batatui.rect(note, at.y + l.row * at.step + (at.size - 1) / 2, batatui.sub(area.w - 3, note), 1), l.items[l.row].note, text)
+    let has_face = l.items.any({ item => item.who is .Some(_) })
+    let room = batatui.sub(area.w - 3 - if has_face { bl00dtype.cast.PIXELS + 6 } else { 0 }, note)
+    let about = l.items[l.row].note
+    let is_small = batatui.width(about) * at.size > room
+    let _ = write_big(mut f, note, at.y + l.row * at.step + if is_small { (at.size - 1) / 2 } else { 0 }, room, at.size, about, text)
 
     for item in l.items {
         if item.who is .Some(who) {
             let face = batatui.rect(batatui.sub(area.w, bl00dtype.cast.PIXELS + 6), batatui.sub(area.h, 7 + ART_ROWS), bl00dtype.cast.PIXELS, ART_ROWS)
             if face.y <= title_rows(at.scale) || face.x < note + 36 { continue }
             portrait(mut f, k, face, who.slug, who.portrait, m.heat, false)
-            f.buffer.label(batatui.rect(face.x, face.y - 1, face.w, 1), item.note, .Center, text)
+            // As wide as the space to its right allows.
+            label_big(mut f, batatui.rect(face.x - 5, face.y - at.size, face.w + 10, at.size), at.size, item.note, text)
         }
     }
-}
-
-/// The entries in letters that only some terminals can draw, and a name for where they are, as
-/// `big_letters` does for the passage.
-pub fn big_menu(area: batatui.Rect, l: bl00dtype.ui.List, m: bl00dtype.monitor.Monitor, k: Kit, now_ns: u64) -> (str, str) {
-    if l.is_leaving { return ("", "") }
-    let .Some(at) = lobby_of(area, l) else { return ("", "") }
-    if at.size == 1 { return ("", "") }
-    let out = ""
-    for i in 0..l.items.len() {
-        out.push("\x1b[${at.y + i * at.step + 1};${at.x + 1}H${entry_style(k, l, i, m.heat, k.background(m, now_ns)).ansi()}\x1b]66;s=${at.size};${entry(l, i, at.letters)}\x07\x1b[0m")
-    }
-    ("menu/${at.x}/${at.y}/${at.size}", out)
 }

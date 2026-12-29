@@ -1,0 +1,93 @@
+/// Bigger text, for terminals that can draw it. Most screens are laid out on a smaller grid and then
+/// enlarged to fill the window; the detailed ones enlarge only what matters most.
+namespace bl00dtype.draw
+
+const MOST: u64 = 3
+/// What a screen needs before it may be enlarged. Without real pictures the faces need more rows.
+const ROOMY: (u64, u64) = (76, 20)
+const ROOMY_FACES: (u64, u64) = (80, 24)
+
+/// How many times everything can be enlarged while `cols` by `rows` cells are left.
+pub fn Kit.times(k: Kit, area: batatui.Rect, cols: u64, rows: u64) -> u64 {
+    if k.can_scale { std.num.clamp(std.num.min(area.w / cols, area.h / rows), 1, MOST) } else { 1 }
+}
+
+/// For lists, pages, cards with a story on them and so on.
+pub fn Kit.zoom_for(k: Kit, area: batatui.Rect) -> u64 {
+    let need = if k.has_pictures { ROOMY } else { ROOMY_FACES }
+    k.times(area, need.0, need.1)
+}
+
+/// For typing: as big as asked, or as fits. A lesson needs rows for its keyboard.
+pub fn Kit.typing_zoom(k: Kit, area: batatui.Rect, is_lesson: bool) -> u64 {
+    let z = k.times(area, ROOMY.0, if is_lesson { KEYBOARD_MIN_ROWS } else { ROOMY.1 })
+    if k.size == 0 { z } else { std.num.min(z, k.size) }
+}
+
+/// The main menu enlarges itself, and so do the results when there is room for the whole chart.
+pub fn Kit.list_zoom(k: Kit, area: batatui.Rect, l: bl00dtype.ui.List) -> u64 { if l.is_home { 1 } else { k.zoom_for(area) } }
+pub fn Kit.card_zoom(k: Kit, area: batatui.Rect) -> u64 { k.times(area, CHART_COLS, CHART_ROWS) }
+
+/// The size of a face, in cells of the grid it is drawn on.
+pub fn Kit.face(k: Kit) -> (u64, u64) {
+    if !k.has_pictures { return (bl00dtype.cast.PIXELS, ART_ROWS) }
+    match k.zoom { 1 => (bl00dtype.cast.PIXELS, ART_ROWS), 2 => (20, 10), _ => (16, 8) }
+}
+
+/// The grid to draw on.
+pub fn small_area(area: batatui.Rect, zoom: u64) -> batatui.Rect { batatui.rect(0, 0, area.w / zoom, area.h / zoom) }
+
+/// One letter over `size` by `size` cells. The cells it covers stay empty, or they would erase it.
+priv fn set_big(mut f: batatui.Frame, x: u64, y: u64, size: u64, symbol: str, style: batatui.Style) {
+    if size == 1 { f.buffer.set(x, y, symbol, style); return }
+    if x + size > f.buffer.area.right() || y + size > f.buffer.area.bottom() { return }
+    let is_blank = symbol == " " && style.add & batatui.UNDERLINED == 0
+    for dy in 0..size { for dx in 0..size {
+        f.buffer.set(x + dx, y + dy, if is_blank { " " } else if dx + dy == 0 { "\x1b]66;s=$size;$symbol\x07" } else { "" }, style)
+    } }
+}
+
+/// A line of text in big letters, or in small ones if it would not fit in `room` cells. Returns the size.
+priv fn write_big(mut f: batatui.Frame, x: u64, y: u64, room: u64, size: u64, text: str, style: batatui.Style) -> u64 {
+    if size == 1 || batatui.width(text) * size > room { let _ = f.buffer.write(batatui.rect(x, y, room, 1), text, style); return 1 }
+    // Through a line of its own, which splits it into letters.
+    let line = batatui.Terminal {}.frame(batatui.rect(0, 0, batatui.width(text), 1))
+    let _ = line.buffer.write(line.buffer.area, text, batatui.Style {})
+    for i in 0..line.buffer.cells.len() { set_big(mut f, x + i * size, y, size, line.buffer.cells[i].symbol, style) }
+    size
+}
+
+/// The same, centred in `at`.
+priv fn label_big(mut f: batatui.Frame, at: batatui.Rect, size: u64, text: str, style: batatui.Style) {
+    let wide = batatui.width(text) * size
+    if size == 1 || wide > at.w { f.buffer.label(batatui.rect(at.x, at.y, at.w, 1), text, .Center, style); return }
+    let _ = write_big(mut f, at.x + (at.w - wide) / 2, at.y, wide, size, text, style)
+}
+
+/// Enlarges a finished frame to fill `area`. Pictures and blocks turn into more cells, text into big letters.
+pub fn zoomed(small: batatui.Frame, zoom: u64, area: batatui.Rect) -> batatui.Frame {
+    let f = batatui.Terminal {}.frame(area)
+    let from = small.buffer
+    let left = (area.w - from.area.w * zoom) / 2
+    let top = (area.h - from.area.h * zoom) / 2
+    // What is left over at the edges looks like the edge.
+    if from.cells.len() > 0 { f.buffer.paint(area, from.cells[0].style) }
+    for y in 0..from.area.h { for x in 0..from.area.w {
+        let cell = from.cells[y * from.area.w + x].clone()
+        let (at_x, at_y) = (left + x * zoom, top + y * zoom)
+        if bl00dtype.pictures.place_of(cell.symbol) is .Some(at) {
+            for dy in 0..zoom { for dx in 0..zoom { f.buffer.set(at_x + dx, at_y + dy, bl00dtype.pictures.holder(at.0 * zoom + dy, at.1 * zoom + dx), cell.style) } }
+            continue
+        }
+        let is_block = match cell.symbol { "█" | "▀" | "▄" | "░" | "▒" | "▓" => true, _ => false }
+        if !is_block { set_big(mut f, at_x, at_y, zoom, cell.symbol, cell.style); continue }
+        for dy in 0..zoom {
+            // Half blocks, counted in halves from the top.
+            let (upper, lower) = if cell.symbol == "▀" { (dy * 2 < zoom, dy * 2 + 1 < zoom) } else if cell.symbol == "▄" { (dy * 2 >= zoom, dy * 2 + 1 >= zoom) } else { (true, true) }
+            let mark = if cell.symbol != "▀" && cell.symbol != "▄" { cell.symbol } else if upper && lower { "█" } else if upper { "▀" } else if lower { "▄" } else { " " }
+            for dx in 0..zoom { f.buffer.set(at_x + dx, at_y + dy, mark, cell.style) }
+        }
+    } }
+    f.cursor = if small.cursor is .Some(c) { .Some((left + c.0 * zoom, top + c.1 * zoom)) } else { .None }
+    f
+}

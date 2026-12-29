@@ -56,7 +56,7 @@ Options on the command line are for one sitting, except the three below.
 |---|---|
 | `--theme` | `auto`, `dark`, `light`, `terminal` (starts from your terminal's own colours) |
 | `--glyphs` | `auto`, `nerd`, `unicode`, `ascii` |
-| `--size` | `1`, `2`, `3`: bigger letters to type. Needs kitty 0.40 or later |
+| `--size` | `1`, `2`, `3`: bigger letters to type; without it they grow with the window. Needs kitty 0.40 or later |
 
 In other terminals, make everything bigger with the terminal's own zoom, often Ctrl and +.
 `NO_COLOR` is respected. `--line` is a plain mode for terminals that cannot do any of this.

@@ -26,8 +26,6 @@ pub struct List {
     /// The main menu: the big title, a heartbeat, and a question before leaving.
     pub is_home: bool = false
     pub is_leaving: bool = false
-    /// The terminal can draw big letters.
-    pub can_scale: bool = false
     /// A line that the left and right arrows turn down and up.
     pub dial: Option<u64> = .None
 }
@@ -186,7 +184,7 @@ pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, gly
             Item { label: "Colours", note: s.theme.clone() }
             Item { label: "Symbols", note: s.glyphs.clone() }
             Item { label: "Cursor", note: match s.cursor { .Letter => "the letter", .Caret => "a thin line", .Word => "the whole word" } }
-            Item { label: "Letter size", note: if can_scale { "${s.size}" } else { "needs kitty 0.40 or later" }, is_open: can_scale }
+            Item { label: "Letter size", note: if can_scale { if s.size == 0 { "as big as fits" } else { "${s.size}" } } else { "needs kitty 0.40 or later" }, is_open: can_scale }
             Item { label: "Pictures", note: pictures.clone(), is_open: pictures == "on" || pictures == "off" }
         ]
         row

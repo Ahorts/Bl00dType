@@ -4,8 +4,10 @@ namespace bl00dtype.draw
 const KEYBOARD_ROWS: u64 = 5
 const KEYBOARD_COLS: u64 = 43
 
+const KEYBOARD_MIN_ROWS: u64 = 24
+
 /// Whether there is room for it under the text.
-priv fn has_keyboard(area: batatui.Rect, k: Kit) -> bool { k.size == 1 && area.h >= 24 && area.w >= KEYBOARD_COLS + 8 }
+priv fn has_keyboard(area: batatui.Rect) -> bool { area.h >= KEYBOARD_MIN_ROWS && area.w >= KEYBOARD_COLS + 8 }
 
 priv fn draw_keyboard(mut f: batatui.Frame, k: Kit, at: batatui.Rect, lesson: u64, next: Option<u8>, accent: batatui.Style, text: batatui.Style, quiet: batatui.Style) {
     let known = bl00dtype.lessons.known(lesson)
