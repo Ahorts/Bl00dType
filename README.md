@@ -77,13 +77,34 @@ they ease off. The line under the passage is where they are.
 | Prof. Embolus (`embolus`) | Fast, until he gets stuck. Three times. |
 | Ivy Drip (`ivy`) | Starts slow. Does not stay slow. |
 
-## 5. Possible side effects
+## 5. Your career
+
+Every finished run earns XP: right words, times accuracy squared, more for harder packs. Beating a rival
+adds a quarter. A personal best adds 50, and turning up every day adds 20 a day, up to 140. Flatlines
+and leaving early earn nothing.
+
+| Rank | XP | Also needs | Opens |
+|---|---|---|---|
+| Anaemic | 0 | | |
+| Paper Cut | 100 | | |
+| Nosebleed | 300 | | |
+| Donor | 700 | | a donor card |
+| Phlebotomist | 1,500 | a run at 60 BPM | |
+| Haematologist | 3,000 | a run at 75 BPM | `--history`, a chart of your readings |
+| Surgeon | 6,000 | a run at 90 BPM and 95% SpO2 | |
+| Leech | 10,000 | a run at 100 BPM | `vs clot --no-mercy` |
+| Bloodhound | 16,000 | 10 wins against Dr. Clot | `--theme blood-moon` |
+| Vampire | 25,000 | a run at 120 BPM and 97% SpO2 | `--theme nocturne` |
+
+`bl00dtype --profile` shows your medical record. Records need a run of at least ten words.
+
+## 6. Possible side effects
 
 - **Common:** sitting up straight, blaming the keyboard.
 - **Uncommon:** two readings of 110 or more in a row, which moves you up a difficulty.
 - **Rare:** no key for eight seconds. You flatline. Press any key to be resuscitated.
 
-## 6. Bring your own passages
+## 7. Bring your own passages
 
 Put `.pack` files in `~/.local/share/bl00dtype/packs`:
 
@@ -96,12 +117,12 @@ Put `.pack` files in `~/.local/share/bl00dtype/packs`:
 
     Another passage, after a blank line.
 
-## 7. How to store it
+## 8. How to store it
 
 Readings are kept in `~/.local/share/bl00dtype`, choices in `~/.config/bl00dtype/config`. Nothing
 leaves your computer.
 
-## 8. Contents
+## 9. Contents
 
 Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `vendor/batatui` with its
 licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
