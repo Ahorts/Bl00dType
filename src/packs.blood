@@ -1,0 +1,108 @@
+/// Typing passages: reading pack files and choosing what to type next.
+namespace bl00dtype.packs
+
+pub struct Passage {
+    /// Pack and position, such as "triage/2". Kept in the list of recent passages.
+    pub id: str
+    pub pack_name: str
+    pub difficulty: u64
+    pub text: str
+    pub facts: Vec<str> = []
+}
+
+pub struct Pack {
+    /// Short name, from the file name: what `--pack` takes.
+    pub slug: str
+    pub name: str
+    pub difficulty: u64
+    pub passages: Vec<Passage> = []
+}
+
+/// A pack file that breaks the format, and where.
+@derive(Eq, Show)
+pub struct BadPack { pub line: u64, pub problem: str }
+
+/// Reads a pack file. Lines are `@pack Name`, `@difficulty 1-3`, `# comment`, `> fact` for the
+/// passage above, or passage text, with a blank line between passages.
+pub fn parse(slug: str, source: str) -> Pack fails { BadPack } {
+    let pack = Pack { slug: slug.clone(), name: "", difficulty: 0 }
+    let open = false
+    let number: u64 = 0
+    for raw in source.split("\n") {
+        number += 1
+        let line = raw.trim()
+        for i in 0..line.len() {
+            if line.byte(i) < 32 || line.byte(i) > 126 {
+                fail BadPack { line: number, problem: "only plain keyboard characters can be typed" }
+            }
+        }
+        if line.is_empty() { open = false; continue }
+        if line.starts_with("#") { continue }
+        if line.starts_with("@pack ") { pack.name = line[6..].trim(); continue }
+        if line.starts_with("@difficulty ") {
+            pack.difficulty = std.num.parse_u64(line[12..].trim()) ?? 0
+            if pack.difficulty < 1 || pack.difficulty > 3 {
+                fail BadPack { line: number, problem: "difficulty must be 1, 2 or 3" }
+            }
+            continue
+        }
+        if line.starts_with("@") { fail BadPack { line: number, problem: "unknown setting" } }
+        if line.starts_with(">") {
+            if pack.passages.is_empty() { fail BadPack { line: number, problem: "a fact needs a passage above it" } }
+            let last = pack.passages.len() - 1
+            pack.passages[last].facts.push(line[1..].trim())
+            open = false
+            continue
+        }
+        if pack.name.is_empty() || pack.difficulty == 0 {
+            fail BadPack { line: number, problem: "@pack and @difficulty must come before the first passage" }
+        }
+        if open {
+            let last = pack.passages.len() - 1
+            pack.passages[last].text.push(" $line")
+        } else {
+            pack.passages.push(Passage {
+                id: "$slug/${pack.passages.len() + 1}"
+                pack_name: pack.name.clone()
+                difficulty: pack.difficulty
+                text: move line
+            })
+            open = true
+        }
+    }
+    if pack.passages.is_empty() { fail BadPack { line: number, problem: "no passages" } }
+    pack
+}
+
+/// The packs that come with the program.
+pub fn built_in() -> Vec<Pack> fails { BadPack } {
+    let packs: Vec<Pack> = []
+    for source in built_in_sources() { packs.push(parse(source.0, source.1)?) }
+    packs
+}
+
+/// The short name of the pack a user means by its short or full name, in any case.
+pub fn find(packs: [Pack], wanted: str) -> Option<str> {
+    let key = std.text.ascii_lower_str(wanted)
+    for pack in packs {
+        if pack.slug == key || std.text.ascii_lower_str(pack.name) == key { return .Some(pack.slug.clone()) }
+    }
+    .None
+}
+
+/// Picks a random passage, leaving out the `recent` ones (oldest first). If that leaves nothing,
+/// the oldest are allowed back one at a time. None means no passage fits at all.
+pub fn choose(packs: [Pack], slug: Option<str>, difficulty: Option<u64>, recent: [str], mut rng: std.rand.Rng) -> Option<Passage> {
+    for allowed_back in 0..=recent.len() {
+        let fits: Vec<Passage> = []
+        for pack in packs {
+            if slug is .Some(s) { if pack.slug != s { continue } }
+            if difficulty is .Some(d) { if pack.difficulty != d { continue } }
+            for passage in pack.passages {
+                if !(recent[allowed_back..].any { id => id == passage.id }) { fits.push(passage.clone()) }
+            }
+        }
+        if !fits.is_empty() { return .Some(fits[rng.below(fits.len())].clone()) }
+    }
+    .None
+}
