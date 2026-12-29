@@ -1,0 +1,51 @@
+/// Large letters and digits built from blocks.
+namespace bl00dtype.letters
+
+/// Five rows of block letters, `#` for ink, or none if a letter has no drawing yet.
+pub fn title(text: str) -> Option<Vec<str>> {
+    let rows: Vec<str> = ["", "", "", "", ""]
+    for i in 0..text.len() {
+        let shape: [str; 5] = match text[i..i + 1].clone() {
+            "B" => ["##### ", "##  ##", "##### ", "##  ##", "##### "]
+            "D" => ["####  ", "## ## ", "##  ##", "## ## ", "####  "]
+            "E" => ["######", "##    ", "####  ", "##    ", "######"]
+            "L" => ["##    ", "##    ", "##    ", "##    ", "######"]
+            "P" => ["##### ", "##  ##", "##### ", "##    ", "##    "]
+            "T" => ["######", "  ##  ", "  ##  ", "  ##  ", "  ##  "]
+            "Y" => ["##  ##", "##  ##", " #### ", "  ##  ", "  ##  "]
+            "0" => [" #### ", "##  ##", "##  ##", "##  ##", " #### "]
+            _ => return .None
+        }
+        for y in 0..5u64 {
+            if i > 0 { rows[y].push(" ") }
+            rows[y].push(shape[y])
+        }
+    }
+    .Some(rows)
+}
+
+/// Three rows of digits, three columns each with a gap between.
+pub fn number(n: u64, is_ascii: bool) -> Vec<str> {
+    let blocks: [str; 3] = ["█▀█▀█ ▀▀█▀▀██ ██▀▀█▀▀▀▀██▀██▀█", "█ █ █ █▀▀ ▀█▀▀█▀▀██▀█  ██▀█▀▀█", "▀▀▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀"]
+    let lines: [str; 3] = [" _     _  _     _  _  _  _  _ ", "| |  | _| _||_||_ |_   ||_||_|", "|_|  ||_  _|  | _||_|  ||_| _|"]
+    let art = if is_ascii { lines } else { blocks }
+    let rows: Vec<str> = []
+    let digits = "$n"
+    for strip in art {
+        let cells: Vec<str> = []
+        let from: u64 = 0
+        while from < strip.len() {
+            let to = std.text.next_grapheme(strip, from)
+            cells.push(strip[from..to].clone())
+            from = to
+        }
+        let row = ""
+        for i in 0..digits.len() {
+            if i > 0 { row.push(" ") }
+            let at = (digits.byte(i) - '0').to_u64() * 3
+            for x in at..at + 3 { row.push(cells[x]) }
+        }
+        rows.push(move row)
+    }
+    rows
+}
