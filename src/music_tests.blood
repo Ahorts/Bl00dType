@@ -1,10 +1,26 @@
 namespace bl00dtype.music
 
-test "every tune has eight steps to a bar, and only real notes" {
-    for t in [Track.Ward, Track.Rush, Track.Boss] {
+priv fn every() -> Vec<Track> {
+    let all = [Track.Ward, Track.Rush].to_vec()
+    for b in bl00dtype.cast.bosses() { all.push(Track.boss(b.slug)) }
+    all
+}
+test "every boss has their own tune" {
+    let slugs: Vec<str> = []
+    let melodies: Vec<str> = []
+    for t in every() {
+        assert !slugs.contains(t.slug()) && !melodies.contains(tune_of(t).melody)
+        slugs.push(t.slug()); melodies.push(tune_of(t).melody.clone())
+    }
+    assert slugs.len() == 18 && slugs[2] == "boss-nick" && slugs[17] == "boss-donor"
+    assert Track.boss("nobody") == .Rush
+}
+
+test "every tune fills its bars, and only real notes" {
+    for t in every() {
         let tune = tune_of(t)
-        let steps = tune.melody.split(" ")
-        assert steps.len() == tune.chords.split(" ").len() * 8
+        let steps = steps_of(tune)
+        assert steps.len() == tune.chords.split(" ").len() * tune.bar
         for s in steps { assert s == "-" || s == "." || pitch(s) is .Some(_) }
         for c in tune.chords.split(" ") { assert pitch("${if c.ends_with("m") { c[0..c.len() - 1].clone() } else { c.clone() }}2") is .Some(_) }
     }
@@ -15,7 +31,7 @@ test "notes" {
     assert std.f64.abs(frequency(57) - 440.0) < 0.001 && std.f64.abs(frequency(69) - 880.0) < 0.001
 }
 test "a tune is a proper WAV file: audible, never clipped, as long as it says" {
-    for t in [Track.Ward, Track.Rush, Track.Boss] {
+    for t in every() {
         let wav = t.render(2)
         assert (std.text.from_utf8_slice(wav.slice(0, 4)) ?? "") == "RIFF"
         let size = wav[40].to_u64() + wav[41].to_u64() * 256 + wav[42].to_u64() * 65536 + wav[43].to_u64() * 16777216
@@ -29,7 +45,7 @@ test "a tune is a proper WAV file: audible, never clipped, as long as it says" {
     }
 }
 test "only whole bars are deep" {
-    for t in [Track.Ward, Track.Rush, Track.Boss] {
+    for t in every() {
         let tune = tune_of(t)
         assert tune.deep.is_empty() || tune.deep.len() == tune.chords.split(" ").len()
     }

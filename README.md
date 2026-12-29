@@ -82,7 +82,7 @@ they ease off. The line under the passage is where they are.
 | Embolthazar (`embolus`) | Fast, until he gets stuck. Three times. |
 | Intravina (`ivy`) | Starts slow. Does not stay slow. |
 
-There is a band, too: three arcade tunes, played with whatever your computer already has (`pw-play`,
+There is a band, too: eighteen arcade tunes, one for every boss, played with whatever your computer already has (`pw-play`,
 `paplay`, `aplay`, `afplay`, `ffplay`, `mpv` or Windows itself). It asks before it starts.
 
 `bl00dtype race` is for the lift. Five hospital beds, one lift that works, and four other patients who
@@ -152,8 +152,9 @@ Assisted with Claude.
 
 The portraits are original pixel art. They lean on anime faces and old monster films: Nosferatype is
 a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
-Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*. The boss tune opens with J. S. Bach's Toccata
-in D minor; the rest of the music is the program's own.
+Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*. The music borrows
+from J. S. Bach's Toccata in D minor (Nosferatype), W. A. Mozart's Symphony No. 40 (Plasmadeus), the
+chant *Dies irae* (Omnegative) and the chords of *La Folia* (Leucrezia); the rest is the program's own.
 
 This is a joke and not medical advice. If you are worried about your heart, see someone who is not a
 typing test.

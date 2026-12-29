@@ -1,0 +1,88 @@
+/// A tune for every boss. The notes are the program's own, except where it says whose they are.
+namespace bl00dtype.music
+
+/// By slug, weakest boss first.
+priv fn boss_tunes() -> Vec<(str, Tune)> {
+    [
+        // A paper cut on tiptoe.
+        ("nick", Tune {
+            eighth_ms: 230, beat: .Heart, duty: 0.125, chords: "C C F C Am F G C", deep: "....####"
+            melody: "E5 . G5 . E5 . C5 . | E5 G5 . E5 C5 - . . | F5 . A5 . F5 . C5 . | E5 . D5 . C5 - . . | A4 C5 E5 . A4 C5 E5 . | F5 E5 D5 C5 A4 - . . | G4 . B4 . D5 . F5 . | E5 . C5 . C5 - . ."
+        })
+        // A knight's march, with a rest to get his breath back.
+        ("scab", Tune {
+            eighth_ms: 220, beat: .March, chords: "D A D G D A A D", deep: "#.#.#.##"
+            melody: "D5 - - A4 D5 - F#5 - | E5 - - A4 E5 - - . | F#5 - - D5 F#5 - A5 - | G5 - F#5 - E5 - . . | D5 - F#5 - A5 - F#5 - | E5 - C#5 - A4 - . . | A4 B4 C#5 D5 E5 - C#5 - | D5 - - - D5 - . ."
+        })
+        // Blues from the corner of the ring.
+        ("bruise", Tune {
+            eighth_ms: 210, beat: .Rock, duty: 0.25, chords: "A A D A E D A E", deep: "########"
+            melody: "A4 - C5 C#5 E5 - C#5 - | A4 - G4 - A4 - . . | D5 - F5 F#5 A5 - F#5 - | E5 - C#5 - A4 - . . | E5 - G5 G#5 B5 - G#5 - | D5 - F5 - D5 - . . | A4 C5 C#5 E5 G5 E5 C#5 A4 | B4 - D5 - E5 - . ."
+        })
+        // A dance from a cold country, for four feet and a tail.
+        ("rat", Tune {
+            eighth_ms: 200, beat: .Gallop, duty: 0.25, chords: "Em Em B Em Am Em B Em", deep: "..##..##"
+            melody: "E5 - B4 C5 B4 A4 G4 - | E4 G4 B4 - E5 - . . | D#5 - F#5 - B4 - D#5 - | E5 - G5 F#5 E5 - . . | C5 C5 E5 E5 A5 - G5 F#5 | G5 G5 F#5 E5 B4 - . . | F#5 E5 D#5 C5 B4 A4 F#4 B4 | E4 - E5 - E4 - . ."
+        })
+        // Small, sharp and exactly on time.
+        ("needle", Tune {
+            eighth_ms: 190, beat: .Rock, duty: 0.125, chords: "Gm Gm Cm D Gm D# D Gm", deep: "....##.."
+            melody: "G5 . G5 . A#5 . G5 . | D5 . D5 . G5 . . . | D#5 . D#5 . G5 . D#5 . | D5 . F#5 . A5 . . . | A#5 A5 G5 F#5 G5 . D5 . | D#5 F5 G5 A#5 G5 . . . | F#5 . A5 . D5 . F#5 . | G5 . . . G4 . . ."
+        })
+        // A waltz, naturally.
+        ("systolic", Tune {
+            eighth_ms: 190, beat: .Waltz, bar: 6, chords: "Dm Gm A Dm A# Gm A Dm Dm Gm A Dm A# Gm A Dm", deep: "........########"
+            melody: "A5 - - F5 E5 D5 | A#5 - - G5 - D5 | E5 - F5 G5 F5 E5 | F5 - D5 A4 - . | D5 - - F5 - A#5 | A5 - G5 D5 - G5 | C#5 - E5 A5 - G5 | F5 - - D5 - . | D6 - - A5 G5 F5 | G5 A#5 D6 - A#5 G5 | A5 - - C#5 E5 A5 | F5 - A5 D5 - . | D5 F5 A#5 - F5 D5 | G5 - A#5 D5 - G5 | A5 G5 F5 E5 D5 C#5 | D5 - - D5 - ."
+        })
+        // Stern, and pulled tight.
+        ("tourniquet", Tune {
+            eighth_ms: 180, beat: .March, chords: "Am G F E Am G E Am", deep: "..##..##"
+            melody: "A4 - A4 B4 C5 - B4 - | G4 - G4 A4 B4 - D5 - | F4 - A4 - C5 - A4 - | G#4 - B4 - E5 - . . | C5 D5 E5 - C5 D5 E5 - | B4 C5 D5 - G5 - D5 - | E5 D5 C5 B4 G#4 - B4 - | A4 - - - A4 - . ."
+        })
+        // W. A. Mozart, Symphony No. 40, the opening.
+        ("plasma", Tune {
+            eighth_ms: 160, beat: .Gallop, chords: "Gm Gm Gm Cm D D D Gm", deep: "....####"
+            melody: "D#5 D5 D5 - D#5 D5 D5 - | D#5 D5 D5 - A#5 - - . | A#5 A5 G5 - G5 F5 D#5 - | D#5 D5 C5 - C5 - - . | D5 C5 C5 - D5 C5 C5 - | D5 C5 C5 - A5 - - . | A5 G5 F#5 - F#5 D#5 D5 - | D5 C5 A#4 - A#4 - - ."
+        })
+        // One says it, the other says it lower.
+        ("twins", Tune {
+            eighth_ms: 165, beat: .Rock, duty: 0.25, chords: "Em C G D Em C D Em", deep: "....####"
+            melody: "E5 G5 B5 - E4 G4 B4 - | E5 G5 C6 - E4 G4 C5 - | D5 G5 B5 - D4 G4 B4 - | F#5 A5 D6 - F#4 A4 D5 - | B5 A5 G5 F#5 B4 A4 G4 F#4 | C6 B5 A5 G5 C5 B4 A4 G4 | F#5 A4 A5 D5 D6 A4 A5 F#5 | E5 - E4 - E5 - . ."
+        })
+        // A lullaby that has had enough of you.
+        ("haemoglobin", Tune {
+            eighth_ms: 160, beat: .Heart, chords: "F A# F C Dm A# C F", deep: "########"
+            melody: "C5 - A4 - C5 - - A4 | D5 - A#4 - F5 - - . | C5 - F5 - A5 - G5 F5 | E5 - G5 - C5 - - . | A5 - F5 - D5 - F5 - | A#5 - F5 - D5 - - . | E5 F5 G5 A5 A#5 G5 E5 C5 | F5 - - - F5 - . ."
+        })
+        // Everyone kneels, in time.
+        ("aorta", Tune {
+            eighth_ms: 155, beat: .March, chords: "Cm G# A# Cm Fm Cm G Cm", deep: "########"
+            melody: "C5 - - C5 G5 - - - | G#5 - - G5 D#5 - - - | F5 - - D5 A#5 - - - | G5 - D#5 - C5 - . . | F5 G5 G#5 - F5 G5 G#5 - | G5 - D#5 G5 C6 - - - | B5 - G5 - D5 F5 D5 B4 | C5 - C5 - C5 - . ."
+        })
+        // With some of the notes left out, to save time.
+        ("bypass", Tune {
+            eighth_ms: 150, beat: .Gallop, duty: 0.125, chords: "G Em C D G Em D G", deep: "..##..##"
+            melody: "G5 . B5 D6 . B5 G5 . | E5 . G5 B5 . G5 E5 . | C5 . E5 G5 . C6 G5 . | F#5 . A5 D6 . . . . | B5 B5 . G5 D5 . G5 . | B5 . G5 G5 . E5 B4 . | A4 . D5 F#5 . A5 C6 . | B5 . G5 . G5 . . ."
+        })
+        // Over the chords of La Folia, which are older than she admits.
+        ("leucocyte", Tune {
+            eighth_ms: 150, beat: .Rock, duty: 0.25, chords: "Dm A Dm C F C Dm A", deep: "..#.#.##"
+            melody: "D5 - D5 E5 F5 - D5 - | E5 - C#5 - A4 - . . | F5 E5 D5 E5 F5 G5 A5 - | G5 - E5 - C5 - . . | A5 G5 F5 G5 A5 A#5 C6 - | G5 E5 C5 E5 G5 A5 G5 E5 | F5 A5 D6 A5 F5 D5 A4 D5 | C#5 E5 A5 E5 C#5 - A4 -"
+        })
+        // Charging. Charging. Clear.
+        ("defibrillator", Tune {
+            eighth_ms: 140, beat: .Rock, chords: "Em Em D D C C B B", deep: "#.#.#.#."
+            melody: "E4 E4 E5 E4 E4 G5 E4 E4 | E4 F#4 G4 A4 B4 D5 E5 . | D4 D4 D5 D4 D4 F#5 D4 D4 | D4 E4 F#4 A4 D5 F#5 A5 . | C5 C5 E5 G5 C6 G5 E5 C5 | E5 G5 C6 - . . C6 - | B4 C#5 D#5 E5 F#5 G#5 A5 A#5 | B5 - - - . . B5 ."
+        })
+        // The opening is from J. S. Bach's Toccata in D minor, as every vampire would insist.
+        ("nosferatype", Tune {
+            eighth_ms: 165, beat: .Rock, chords: "Dm Dm A Dm Gm Gm A A Dm C A# A Gm Dm A Dm", deep: "########........"
+            melody: "A5 G5 A5 - - - . . | G5 F5 E5 D5 C#5 - D5 - | A4 G4 A4 - . E4 F4 C#4 | D4 - - - . . . . | G4 A#4 D5 G5 - F5 D5 A#4 | G5 - A#5 - A5 G5 F5 D5 | C#5 E5 A5 - G5 E5 C#5 - | A4 C#5 E5 G5 F5 E5 D5 C#5 | D5 F5 A5 D6 - A5 F5 D5 | C5 E5 G5 C6 - G5 E5 C5 | A#4 D5 F5 A#5 - F5 D5 A#4 | A4 C#5 E5 A5 - E5 C#5 A4 | D5 D5 G5 G5 A#5 A#5 G5 G5 | A5 A5 F5 F5 D5 D5 F5 F5 | C#5 D5 E5 F5 G5 E5 C#5 A4 | D5 - - - D4 - . ."
+        })
+        // On the Dies irae, a chant from the thirteenth century. Then faster.
+        ("donor", Tune {
+            eighth_ms: 135, beat: .Gallop, chords: "Dm Dm Am Dm Dm Dm C Dm A# C Dm A Dm Am A Dm", deep: "####....########"
+            melody: "F5 - - - E5 - - - | F5 - - - D5 - - - | E5 - - - C5 - - - | D5 - - - D5 - . . | F5 A5 D6 A5 E5 A5 C#6 A5 | F5 A5 D6 A5 D5 F5 A5 F5 | E5 G5 C6 G5 C5 E5 G5 E5 | D5 F5 A5 D6 A5 F5 D5 . | A#4 D5 F5 A#5 F5 D5 A#4 D5 | C5 E5 G5 C6 G5 E5 C5 E5 | A4 D5 F5 A5 F5 D5 A4 D5 | C#5 E5 A5 C#6 A5 - . . | F6 - E6 - F6 - D6 - | E6 - C6 - D6 - D6 - | A5 G5 F5 E5 D5 C#5 D5 E5 | D5 - - - D5 - . ."
+        })
+    ]
+}
