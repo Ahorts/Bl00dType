@@ -12,6 +12,8 @@ pub struct Screen {
     pub escalated: bool
     /// The "are you sure" prompt is open.
     pub is_leaving: bool = false
+    /// Tab was pressed: Enter starts over.
+    pub is_restarting: bool = false
     /// Time typed so far, as of this frame.
     pub spent_ns: u64 = 0
     pub race: Option<bl00dtype.rival.Race> = .None
@@ -61,7 +63,20 @@ pub fn Screen.standing(s: Screen) -> Option<(u64, i64)> {
 }
 
 @derive(Copy, Eq, Show)
-pub enum Step { Stay, Leave, Next, Retry, Copy, Options, Back }
+pub enum Step {
+    Stay
+    /// Out of the program.
+    Leave
+    Next
+    /// The same text again.
+    Retry
+    /// A fresh start.
+    Restart
+    Copy
+    Options
+    /// Back to where you came from, usually the menu.
+    Back
+}
 
 /// Applies one terminal event. Pasted text is ignored: it is not typing.
 pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sys.Clock } {
@@ -70,11 +85,21 @@ pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sy
     if s.is_leaving {
         let step = answer(mut s.is_leaving, key)
         if !s.is_leaving { s.run.resume() }
-        return step
+        // Leaving a test leads to the menu.
+        return if step == .Leave { .Back } else { step }
     }
+    if s.run.is_lost {
+        return match key { "\r" | "\n" => .Restart, "r" => .Retry, "\x1b" => .Back, _ => .Stay }
+    }
+    if s.is_restarting {
+        s.is_restarting = false
+        if key == "\r" || key == "\n" { return .Restart }
+    }
+    if key == "\t" { s.is_restarting = true; return .Stay }
     // Any key brings a flatlined patient back; it is not typed.
     if s.run.is_flat && key != "\x1b" { s.run.resuscitate(); return .Stay }
     if key == "\x1b" {
+        if s.run.log.is_empty() { return .Back }
         s.is_leaving = true
         s.run.pause()
     } else if key == "\x7f" {
@@ -83,10 +108,8 @@ pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sy
         // Ctrl+Backspace, or Ctrl+W where the terminal cannot tell it from Backspace.
         // shortcut: a terminal set to send ^H for plain Backspace erases words; read stty's erase if one turns up.
         s.run.erase_word()
-    } else if key == "\t" && s.run.log.is_empty() {
-        return .Options
     } else if key.len() == 1 {
-        // Enter, Tab and other control keys are not characters.
+        // Enter and other control keys are not characters.
         if key.byte(0) >= 32 { s.run.press(key.byte(0)) }
     } else if !key.starts_with("\x1b") {
         s.run.press(0)
@@ -114,20 +137,18 @@ pub struct Card {
     pub outcome: Option<bl00dtype.boss.Outcome> = .None
     /// XP earned.
     pub xp: u64 = 0
-    pub is_leaving: bool = false
     pub has_copied: bool = false
 }
 
 pub fn Card.handle(mut c: Card, event: batatui.Event) -> Step {
     let key = if event is .Key(k) { k.clone() } else { return .Stay }
     if key == "\x03" { return .Leave }
-    if c.is_leaving { return answer(mut c.is_leaving, key) }
     match std.text.ascii_lower_str(key) {
         "\r" | "\n" => .Next
         "r" => .Retry
-        "\t" => .Options
+        "o" => .Options
         "s" => { c.has_copied = true; .Copy }
-        "q" | "\x1b" => { c.is_leaving = true; .Stay }
+        "q" | "\x1b" => .Back
         _ => .Stay
     }
 }
@@ -135,7 +156,6 @@ pub fn Card.handle(mut c: Card, event: batatui.Event) -> Step {
 /// The options menu: what to type next and how big.
 pub struct Menu {
     pub orders: bl00dtype.orders.Orders
-    pub rival: Option<bl00dtype.rival.Rival> = .None
     pub size: u64
     /// Whether this terminal can draw bigger letters.
     pub can_scale: bool
@@ -143,6 +163,7 @@ pub struct Menu {
 }
 
 pub const MENU_ROWS: u64 = 6
+pub const HANDS_ROW: u64 = 4
 const WORD_COUNTS: [u64; 4] = [10, 25, 50, 100]
 const TIMES: [u64; 4] = [15, 30, 60, 120]
 
@@ -163,15 +184,7 @@ pub fn Menu.row_at(m: Menu, row: u64) -> (str, Vec<str>, u64) {
         }
         2 => ("Punctuation", if is_random { ["off", "on"] } else { [] }, if o.punctuation { 1 } else { 0 })
         3 => ("Numbers", if is_random { ["off", "on"] } else { [] }, if o.numbers { 1 } else { 0 })
-        4 => {
-            let names: Vec<str> = ["none"]
-            let at: u64 = 0
-            for r in bl00dtype.rival.ALL {
-                if m.rival == Option.Some(r) { at = names.len() }
-                names.push(r.slug())
-            }
-            ("Rival", names, at)
-        }
+        4 => ("Hands", ["steady", "sterile", "bloody"], match o.hands { .Steady => 0, .Sterile => 1, .Bloody => 2 })
         _ => ("Letter size", if m.can_scale { ["1", "2", "3"] } else { [] }, m.size - 1)
     }
 }
@@ -189,7 +202,7 @@ priv fn Menu.turn(mut m: Menu, forward: bool) {
         }
         2 => m.orders.punctuation = to == 1
         3 => m.orders.numbers = to == 1
-        4 => m.rival = bl00dtype.rival.Rival.from_name(choices[to])
+        4 => m.orders.hands = bl00dtype.orders.Hands.from_name(choices[to]) ?? .Steady
         _ => m.size = to + 1
     }
 }
@@ -232,8 +245,8 @@ priv struct View {
     big: str = ""
 }
 
-/// Opens the live screen and sees the patient until they leave. Returns the reports they copied.
-pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Visit, move options: Options) -> Vec<str>
+/// Opens the live screen, at the menu unless there is a first visit, and sees the patient until they leave. Returns the reports they copied.
+pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.clinic.Visit>, move options: Options) -> Vec<str>
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let copied: Vec<str> = []
     let fd = std.os.from_raw(0)
@@ -261,46 +274,59 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
         monitor: bl00dtype.monitor.Monitor.new(std.sys.Clock.now())
     }
     if show_splash(fd, mut view)? == .Leave { return copied }
-    let visit = move first
-    // Rivals introduce themselves once; bosses every time.
+    // Rivals introduce themselves once a sitting; bosses every time.
     let met: Vec<str> = []
+    let next = move first
+    let is_again = false
+    if next is .None && !options.settings.knows_story {
+        let opening = Page { title: "HOW IT BEGAN", lines: bl00dtype.story.told(bl00dtype.story.PROLOGUE) }
+        if show_page(fd, mut view, opening)? == .Leave { return copied }
+        options.settings.knows_story = true
+        if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
+    }
     loop {
-        if visit.race is .Some(race) {
-            let slug = race.who.slug
-            let turn = visit.case_number
-            if race.rival is .None {
-                if show_scene(fd, mut view, bl00dtype.draw.boss_intro(race, turn), race.target_bpm)? == .Leave { return copied }
-            } else if !met.contains(slug) {
-                met.push(slug.clone())
-                if show_scene(fd, mut view, bl00dtype.draw.rival_intro(race, turn), race.target_bpm)? == .Leave { return copied }
-            }
-        }
-        let card = match see(fd, mut view, visit, if clinic.profile.rank == 0 { "" } else { clinic.profile.title() })? {
-            .Done(c) => c.clone()
-            .Left => return copied
-            .Asked => {
-                match show_menu(fd, mut view, mut clinic, mut options)? {
-                    .Next => visit = clinic.admit() ?? { return copied }
-                    .Leave => return copied
-                    _ => {}
+        if next is .None { next = show_home(fd, mut view, mut clinic, mut options)? }
+        let visit = next.take() ?? { return copied }
+        if !is_again {
+            let step = introduce(fd, mut view, clinic, visit, mut met)?
+            if step == .Leave { return copied }
+            if step == .Back {
+                if visit.is_ambush {
+                    if visit.race is .Some(race) { clinic.fled.push(race.who.slug.clone()) }
+                    next = clinic.admit()
                 }
                 continue
             }
         }
-        visit.outcome = card.outcome.clone()
-        if visit.outcome is .Some(o) {
-            if visit.race is .Some(race) {
-                let end = bl00dtype.draw.boss_outcome(race.who, o, time_of_day()?)
-                if show_scene(fd, mut view, end, card.reading.bpm)? == .Leave { return copied }
-            }
+        is_again = false
+        let card = match see(fd, mut view, visit, if clinic.profile.rank == 0 { "" } else { clinic.profile.title() }, clinic.orders.hands)? {
+            .Done(c) => c.clone()
+            .Quit => return copied
+            .Left => continue
+            .Again => { next = .Some(clinic.restart(visit)); is_again = true; continue }
+            .Same => { next = .Some(clinic.readmit(visit)); is_again = true; continue }
         }
+        // On record first: whatever is pressed from here on, nothing is lost.
+        visit.outcome = card.outcome.clone()
         clinic.file(card.reading, visit)?
         let before = clinic.profile.rank
         let award = clinic.reward(card.reading, visit)?
         card.xp = award.xp
+        if visit.outcome is .Some(o) {
+            if visit.race is .Some(race) {
+                let end = bl00dtype.draw.boss_outcome(race.who, o, time_of_day()?)
+                if show_scene(fd, mut view, end, card.reading.bpm)? == .Leave { return copied }
+                if o.is_win && race.who.slug == bl00dtype.story.LAST && bl00dtype.boss.wins(clinic.fights, race.who.slug) == 1 {
+                    let ending = Page { title: "HOW IT ENDED", lines: bl00dtype.story.told(bl00dtype.story.EPILOGUE) }
+                    if show_page(fd, mut view, ending)? == .Leave { return copied }
+                }
+            }
+        }
         if award.is_promoted {
             if show_promotion(fd, mut view, clinic.profile, before)? == .Leave { return copied }
         }
+        let challenger = clinic.challenger(card.reading, visit)
+        if challenger is .Some(boss) { if card.quote.is_empty() { card.quote = "${boss.name} is waiting outside." } }
         loop {
             match show_card(fd, mut view, mut card)? {
                 .Copy => {
@@ -308,19 +334,143 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Vi
                     std.sys.Stdio.write_out(copy(report))?
                     if !copied.contains(report) { copied.push(move report) }
                 }
-                .Retry => { visit = clinic.readmit(visit); break }
-                .Next => { visit = clinic.admit() ?? { return copied }; break }
+                .Retry => { next = .Some(clinic.readmit(visit)); is_again = true; break }
+                .Next => {
+                    next = if challenger is .Some(boss) { .Some(clinic.ambush(boss)) } else { clinic.admit() }
+                    break
+                }
                 .Options => {
                     match show_menu(fd, mut view, mut clinic, mut options)? {
-                        .Next => { visit = clinic.admit() ?? { return copied }; break }
+                        .Next => { next = clinic.admit(); break }
                         .Leave => return copied
                         _ => {}
                     }
                 }
+                .Back => break
                 _ => return copied
             }
         }
     }
+}
+
+/// Whoever you are about to face, and how you came to meet them. Back means not now.
+priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, visit: bl00dtype.clinic.Visit, mut met: Vec<str>) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    let .Some(race) = visit.race else { return .Next }
+    let slug = race.who.slug
+    let turn = visit.case_number
+    let is_new = !met.contains(slug)
+    if is_new { met.push(slug.clone()) }
+    if race.rival is .Some(_) {
+        return if is_new { show_scene(fd, mut v, bl00dtype.draw.rival_intro(race, turn), race.target_bpm)? } else { .Next }
+    }
+    if is_new && !clinic.fights.any({ f => f.slug == slug }) {
+        let number = race.target_bpm / 10 - 4
+        let step = show_scene(fd, mut v, bl00dtype.draw.chapter(race.who, number), 40)?
+        if step != .Next { return step }
+    }
+    show_scene(fd, mut v, bl00dtype.draw.boss_intro(race, turn), race.target_bpm)?
+}
+
+/// The main menu, until it leads to something to type. None means leave.
+priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Option<bl00dtype.clinic.Visit>
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    let row: u64 = 0
+    loop {
+        let rival = options.settings.rival ?? .Clot
+        let menu = home(clinic, rival)
+        menu.row = row
+        if show_list(fd, mut v, mut menu)? != .Next { return .None }
+        row = menu.row
+        let place = PLACES[row]
+        let step: Step = .Back
+        match place {
+            .Test => step = .Next
+            .Race => {
+                let choice = rivals(rival)
+                step = show_list(fd, mut v, mut choice)?
+                if step == .Next {
+                    let picked = bl00dtype.rival.ALL[choice.row]
+                    options.settings.rival = .Some(picked)
+                    if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
+                    clinic.is_fighting = false
+                    clinic.rival = .Some(picked)
+                    return clinic.admit()
+                }
+            }
+            .Boss => {
+                let choice = bosses(clinic)
+                step = show_list(fd, mut v, mut choice)?
+                if step == .Next {
+                    clinic.is_fighting = true
+                    clinic.boss = if choice.items[choice.row].who is .Some(who) { .Some(who.slug.clone()) } else { .None }
+                    return clinic.admit()
+                }
+            }
+            .Story => step = stay_home(show_page(fd, mut v, Page { title: "THE STORY SO FAR", lines: bl00dtype.story.so_far(clinic.fights), keys: "Esc back" })?)
+            .Record => {
+                let plain = bl00dtype.draw.Kit { palette: v.kit.palette.clone(), depth: .None, glyphs: v.kit.glyphs.clone(), is_calm: true }
+                let text = bl00dtype.record.profile(clinic.profile, clinic.races, clinic.fights, clinic.history.len(), plain)
+                let lines = [line.clone() for line in text.trim().split("\n")]
+                step = stay_home(show_page(fd, mut v, Page { title: "FILE", lines, keys: "Esc back" })?)
+            }
+            .Options => step = show_menu(fd, mut v, mut clinic, mut options)?
+            .Out => return .None
+        }
+        if step == .Leave { return .None }
+        if step == .Next {
+            clinic.is_fighting = false
+            clinic.rival = .None
+            return clinic.admit()
+        }
+    }
+}
+
+/// After a page there is nothing to start.
+priv fn stay_home(step: Step) -> Step { if step == .Next { .Back } else { step } }
+
+/// A list, until a line is chosen.
+priv fn show_list(fd: std.os.Fd, mut v: View, mut list: List) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let now = std.sys.Clock.now()
+        v.rest(now)
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.list(mut f, list, v.monitor, v.kit, now)
+        v.present(move f, v.kit.rim(v.monitor, now))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            let step = list.handle(event)
+            if step != .Stay { return step }
+        }
+    }
+}
+
+/// Something to read, until Enter or Esc.
+priv fn show_page(fd: std.os.Fd, mut v: View, move page: Page) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let now = std.sys.Clock.now()
+        v.rest(now)
+        let f = v.term.frame(screen_area(fd)?)
+        let most = bl00dtype.draw.page(mut f, page, v.monitor, v.kit, now)
+        page.top = batatui.min(page.top, most)
+        v.present(move f, v.kit.rim(v.monitor, now))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            let step = page.handle(event)
+            if step != .Stay { return step }
+        }
+    }
+}
+
+/// How fast a heart beats with nothing to do.
+const RESTING_BPM: u64 = 48
+
+/// The monitor of someone who is not typing.
+priv fn View.rest(mut v: View, now: u64) {
+    v.monitor.is_flat = false
+    v.monitor.pace = .None
+    v.monitor.fever = 0.0
+    v.monitor.advance(now, RESTING_BPM)
 }
 
 /// The title, for a second or until a key.
@@ -342,7 +492,7 @@ priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
 /// The options menu. Next means start with the new choices, which are remembered.
 priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clinic, mut options: Options) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
-    let menu = Menu { orders: clinic.orders, rival: clinic.rival, size: options.settings.size, can_scale: v.can_scale }
+    let menu = Menu { orders: clinic.orders, size: options.settings.size, can_scale: v.can_scale }
     loop {
         v.monitor.is_flat = false
         v.monitor.pace = .None
@@ -354,8 +504,6 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             let step = menu.handle(event)
             if step == .Next {
                 clinic.orders = menu.orders
-                clinic.rival = menu.rival
-                options.settings.rival = menu.rival
                 options.settings.orders = menu.orders
                 options.settings.size = menu.size
                 if v.can_scale { v.kit.size = menu.size }
@@ -366,16 +514,18 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
     }
 }
 
-/// How a passage ended: finished, given up, or set aside for the options menu.
-priv enum Ending { Done(Card), Left, Asked }
+/// How a passage ended: finished, left for the menu, left for good, or started over with new words or
+/// the same ones.
+priv enum Ending { Done(Card), Left, Quit, Again, Same }
 
 /// One passage, typed on the live screen.
-priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str) -> Ending
+priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str, hands: bl00dtype.orders.Hands) -> Ending
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
     let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated, race: visit.race.clone(), rank: rank.clone() }
     screen.run.limit_ns = visit.limit_ns
+    screen.run.hands = hands
     let next = std.sys.Clock.now()
     let done_at: Option<u64> = .None
     loop {
@@ -383,13 +533,14 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
         if now >= next {
             next = now + FRAME_NS
             screen.run.check()
-            v.monitor.is_flat = screen.run.is_flat
+            let is_flat = screen.run.is_flat || screen.run.is_lost
+            v.monitor.is_flat = is_flat
             screen.follow(screen.run.elapsed_ns())
-            let bpm = if screen.run.is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.spent_ns) }
+            let bpm = if is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.spent_ns) }
             // Being behind is stressful.
             let is_behind = if screen.standing() is .Some(standing) { standing.1 < 0 } else { false }
             v.monitor.fever = if is_behind { 0.1 } else { 0.0 }
-            v.monitor.pace = .Some(if screen.run.is_flat { 0 } else { screen.run.pace(screen.spent_ns) })
+            v.monitor.pace = .Some(if is_flat { 0 } else { screen.run.pace(screen.spent_ns) })
             v.monitor.advance(now, bpm)
             let f = v.term.frame(screen_area(fd)?)
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
@@ -426,11 +577,11 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, rank: str
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {
             // Once the last letter is in, only Ctrl-C still counts.
             if done_at is .Some(_) { if event is .Key(key) { if key != "\x03" { continue } } }
-            match screen.handle(event) { .Leave => return .Left, .Options => return .Asked, _ => {} }
+            match screen.handle(event) { .Leave => return .Quit, .Back => return .Left, .Restart => return .Again, .Retry => return .Same, _ => {} }
             // Show a key at once instead of on the next frame.
             next = 0
         }
-        if done_at is .None && screen.run.is_done() { done_at = .Some(std.sys.Clock.now()) }
+        if done_at is .None && screen.run.is_done() && !screen.run.is_lost { done_at = .Some(std.sys.Clock.now()) }
     }
 }
 
@@ -442,7 +593,7 @@ priv fn time_of_day() -> str needs { std.sys.Clock } fails { std.sys.IoError } {
 
 priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
-/// A card with a character on it, until Enter, or Esc to leave.
+/// A card with a character on it, until Enter, or Esc to go back.
 priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm: u64) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let opened = std.sys.Clock.now()
@@ -457,7 +608,8 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             if event is .Key(key) {
-                if key == "\x03" || key == "\x1b" { return .Leave }
+                if key == "\x03" { return .Leave }
+                if key == "\x1b" { return .Back }
                 if key == "\r" || key == "\n" || key == " " { return .Next }
             }
         }

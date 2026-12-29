@@ -69,8 +69,8 @@ test "settings are saved, and default to auto" {
         let path = config_path() ?? ""
         assert path == "/home/pat/.config/bl00dtype/config"
         assert load_settings(path)? == Settings {}
-        save_settings(path, Settings { theme: "light", glyphs: "ascii" })?
-        assert load_settings(path)? == Settings { theme: "light", glyphs: "ascii" }
+        save_settings(path, Settings { theme: "light", glyphs: "ascii", knows_story: true, orders: bl00dtype.orders.Orders { hands: .Bloody } })?
+        assert load_settings(path)? == Settings { theme: "light", glyphs: "ascii", knows_story: true, orders: bl00dtype.orders.Orders { hands: .Bloody } }
         std.sys.write_text(path, "nonsense\ntheme = dark \nother=1\n")?
         assert load_settings(path)? == Settings { theme: "dark" }
         let all = Settings {

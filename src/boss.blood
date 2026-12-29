@@ -2,7 +2,7 @@
 namespace bl00dtype.boss
 
 /// A boss opens when your best is within this of their speed.
-const REACH_BPM: u64 = 10
+pub const REACH_BPM: u64 = 10
 
 /// The accuracy a win needs.
 pub fn needed_spo2(bpm: u64) -> u64 { if bpm < 100 { 90 } else { 95 } }
@@ -90,6 +90,12 @@ pub fn next(bosses: [bl00dtype.cast.Character], best_bpm: u64, fights: [Fight]) 
         last = i
     }
     bosses[last].clone()
+}
+
+/// Who comes looking for you after a run this fast: the next boss, if you are nearly at their speed.
+pub fn challenger(bosses: [bl00dtype.cast.Character], best_bpm: u64, fights: [Fight], run_bpm: u64) -> Option<bl00dtype.cast.Character> {
+    let boss = next(bosses, best_bpm, fights)
+    if wins(fights, boss.slug) > 0 || run_bpm + REACH_BPM < boss.bpm { .None } else { .Some(boss) }
 }
 
 /// Finds a boss by short name, full name or any word of it.

@@ -5,7 +5,10 @@ priv fn screen_of(text: str) -> Screen {
     Screen { run: bl00dtype.session.Run.new(move passage), case_number: 142, escalated: true }
 }
 priv fn keys(mut s: Screen, input: str) -> Step needs { std.sys.Clock } {
-    for event in batatui.decode_events(input) { if s.handle(event) == .Leave { return .Leave } }
+    for event in batatui.decode_events(input) {
+        let step = s.handle(event)
+        if step != .Stay { return step }
+    }
     .Stay
 }
 test "keys type, backspace erases, and other keys do nothing" {
@@ -39,14 +42,17 @@ test "q is a letter, and leaving asks first" {
         assert keys(mut s, "\x1b") == .Stay
         assert keys(mut s, "\x1b") == .Stay
         assert !s.is_leaving
-        assert keys(mut s, "\x1by") == .Leave
+        // A test leads back to the menu, not out of the program.
+        assert keys(mut s, "\x1by") == .Back
     }
 }
 test "Ctrl-C leaves at once, even from the prompt" {
     provide { std.sys.Clock.Fixed } {
         let s = screen_of("abc")
         assert keys(mut s, "\x03") == .Leave
-        assert keys(mut s, "\x1b") == .Stay
+        // With nothing typed there is nothing to ask about.
+        assert keys(mut s, "\x1b") == .Back
+        assert keys(mut s, "a\x1b") == .Stay
         assert keys(mut s, "\x03") == .Leave
     }
 }
@@ -70,7 +76,7 @@ test "a key brings a flatlined patient back without being typed" {
         assert s.run.typed.len() == 1 && s.run.mistakes == 0
     }
 }
-test "the card's keys, and leaving asks first" {
+test "the card's keys" {
     let passage = bl00dtype.packs.Passage { id: "t/1", pack_name: "T", difficulty: 1, text: "abc" }
     let reading = bl00dtype.session.Reading { case_number: 1, time: 0, passage: "t/1", difficulty: 1, bpm: 50, spo2: 99, mistakes: 0 }
     let c = Card { reading, passage, problem_keys: [] }
@@ -80,16 +86,10 @@ test "the card's keys, and leaving asks first" {
     assert !c.has_copied
     assert c.handle(.Key("S")) == .Copy
     assert c.has_copied
-    for ask in ["q", "\x1b"] {
-        assert c.handle(.Key(ask.clone())) == .Stay
-        assert c.is_leaving
-        assert c.handle(.Key("\r")) == .Stay
-        assert c.handle(.Key("n")) == .Stay
-        assert !c.is_leaving
-    }
-    assert c.handle(.Key("q")) == .Stay
-    assert c.handle(.Key("y")) == .Leave
-    c.is_leaving = false
+    assert c.handle(.Key("o")) == .Options
+    // Tab then Enter works here as it does while typing.
+    assert c.handle(.Key("\t")) == .Stay && c.handle(.Key("\r")) == .Next
+    assert c.handle(.Key("q")) == .Back && c.handle(.Key("\x1b")) == .Back
     assert c.handle(.Key("\x03")) == .Leave
 }
 test "copied text is sent as base64" {
@@ -121,8 +121,8 @@ test "the options menu changes what it shows, and goes round at the ends" {
     let _ = press(mut m, "\x1b[C\x1b[C")
     assert m.orders.kind == .Time
     let _ = press(mut m, "\x1b[B\x1b[C\x1b[B \x1b[B \x1b[B\x1b[D\x1b[B\x1b[D")
-    assert m.rival == Option.Some(bl00dtype.rival.Rival.Ivy)
-    assert m.orders == bl00dtype.orders.Orders { kind: .Time, seconds: 60, punctuation: true, numbers: true }
+    assert m.row == MENU_ROWS - 1
+    assert m.orders == bl00dtype.orders.Orders { kind: .Time, seconds: 60, punctuation: true, numbers: true, hands: .Bloody }
     assert m.size == 3
     let _ = press(mut m, "\x1b[B")
     assert m.row == 0
@@ -143,15 +143,39 @@ test "a length that is not on the menu stays until it is changed" {
     let _ = press(mut m, "\x1b[C")
     assert m.size == 1
 }
-test "Tab opens the options, but not in the middle of a passage" {
+test "Tab then Enter starts over, and any other key goes on" {
     provide { std.sys.Clock.Fixed } {
         let s = screen_of("abc")
-        assert s.handle(.Key("\t")) == .Options
-        assert keys(mut s, "a") == .Stay
-        assert s.handle(.Key("\t")) == .Stay
+        assert keys(mut s, "a\t") == .Stay
+        assert s.is_restarting && s.run.typed.len() == 1
+        assert keys(mut s, "b") == .Stay
+        assert !s.is_restarting && s.run.typed.len() == 2
+        // Enter alone does nothing.
+        assert keys(mut s, "\r") == .Stay
+        assert keys(mut s, "\t\r") == .Restart
     }
 }
-
+test "bloody hands end on a wrong letter, sterile ones on a wrong word" {
+    provide { std.sys.Clock.Fixed } {
+        let bloody = screen_of("ab cd")
+        bloody.run.hands = .Bloody
+        assert keys(mut bloody, "ab") == .Stay && !bloody.run.is_lost
+        assert keys(mut bloody, "x") == .Stay && bloody.run.is_lost
+        // Nothing more goes in, and there are three ways on.
+        assert keys(mut bloody, "cd\x7f") == .Stay && bloody.run.typed.len() == 3
+        assert keys(mut bloody, "\r") == .Restart && keys(mut bloody, "r") == .Retry && keys(mut bloody, "\x1b") == .Back
+        let sterile = screen_of("ab cd")
+        sterile.run.hands = .Sterile
+        // A slip put right before the space is forgiven.
+        assert keys(mut sterile, "ax\x7fb ") == .Stay && !sterile.run.is_lost
+        assert keys(mut sterile, "cx") == .Stay && sterile.run.is_lost
+        let early = screen_of("ab cd")
+        early.run.hands = .Sterile
+        assert keys(mut early, "a ") == .Stay && early.run.is_lost
+        let steady = screen_of("ab cd")
+        assert keys(mut steady, "xx xx") == .Stay && !steady.run.is_lost && steady.run.is_done()
+    }
+}
 test "only right letters count in a race" {
     provide { std.sys.Clock.Test } {
         let s = screen_of("abcdefghij")

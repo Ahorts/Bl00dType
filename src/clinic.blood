@@ -15,6 +15,8 @@ pub struct Clinic {
     /// Bosses leave their tricks at home.
     pub no_quirks: bool = false
     pub fights: Vec<bl00dtype.boss.Fight> = []
+    /// Bosses you have run from. They leave you alone until next time.
+    pub fled: Vec<str> = []
     /// Dr. Clot's margin stays at its highest.
     pub no_mercy: bool = false
     pub profile: bl00dtype.rank.Profile = bl00dtype.rank.Profile {}
@@ -35,6 +37,8 @@ pub struct Visit {
     pub race: Option<bl00dtype.rival.Race> = .None
     /// How a boss fight ended.
     pub outcome: Option<bl00dtype.boss.Outcome> = .None
+    /// The boss came to you.
+    pub is_ambush: bool = false
 }
 
 /// The next passage, or none if nothing fits what was asked for.
@@ -53,8 +57,27 @@ pub fn Clinic.admit(mut c: Clinic) -> Option<Visit> {
 
 /// The same passage again, as a new case, and as a new race if there is a rival.
 pub fn Clinic.readmit(mut c: Clinic, last: Visit) -> Visit {
-    if last.outcome is .Some(_) { if last.race is .Some(race) { return c.face(race.who) } }
+    if last.race is .Some(race) { if race.rival is .None { return c.face(race.who) } }
     c.visit(last.passage.clone(), false, last.limit_ns)
+}
+
+/// Starts over: new words, but the same boss.
+pub fn Clinic.restart(mut c: Clinic, last: Visit) -> Visit {
+    if last.race is .Some(race) { if race.rival is .None { return c.readmit(last) } }
+    c.admit() ?? c.readmit(last)
+}
+
+/// The boss who comes looking for you after this reading, if any.
+pub fn Clinic.challenger(c: Clinic, reading: bl00dtype.session.Reading, visit: Visit) -> Option<bl00dtype.cast.Character> {
+    if visit.outcome is .Some(_) || reading.flatlined || reading.spo2 < 90 { return .None }
+    let boss = bl00dtype.boss.challenger(bl00dtype.cast.bosses(), c.profile.best_bpm, c.fights, reading.bpm) ?? { return .None }
+    if c.fled.contains(boss.slug) { .None } else { .Some(boss) }
+}
+
+pub fn Clinic.ambush(mut c: Clinic, boss: bl00dtype.cast.Character) -> Visit {
+    let visit = c.face(boss)
+    visit.is_ambush = true
+    visit
 }
 
 /// A fight with a boss, over their own words.

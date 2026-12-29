@@ -1,0 +1,48 @@
+/// The story, from the front desk to the top shelf. Each boss's own part is in their file.
+namespace bl00dtype.story
+
+pub const PROLOGUE: [str; 5] = [
+    "You only came in about a paper cut. The form at the front desk gave you a second one."
+    "The machine that takes your pulse has been broken since spring, so Dr. B. Lood sat you down at a keyboard. \"Same thing,\" said Dr. Lood. \"Type.\""
+    "You typed. Down in the blood bank, a lock clicked open. Every cut, clot and old complaint in the building heard your heart, and got up."
+    "There are sixteen of them between you and the front door. They only respect one thing, and it is how fast you type."
+    "There is a seventeenth name on the staff list. Somebody has scratched it out so hard that the pen went through the paper."
+]
+
+pub const EPILOGUE: [str; 4] = [
+    "The fridge stops humming. One by one they come up the stairs behind you: the paper cut, the knight, the Count in his slippers. None of them wants to fight."
+    "Dr. B. Lood is holding the front door open. It is nearly morning. You could go home. You could even get that finger looked at."
+    "But there is a black cape on the hook, and under it a name badge. It is the seventeenth name on the list, and it is yours."
+    "It does not have to be tonight. The cape will wait until you have earned it."
+]
+
+/// The last boss. Beating them ends the story.
+pub const LAST: str = "donor"
+
+/// The story up to now: how it began, everyone you have faced, and the end if you got there.
+pub fn so_far(fights: [bl00dtype.boss.Fight]) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in PROLOGUE { tell(mut out, part) }
+    let bosses = bl00dtype.cast.bosses()
+    for i in 0..bosses.len() {
+        let b = bosses[i].clone()
+        if !fights.any({ f => f.slug == b.slug }) { continue }
+        out.push("${i + 1}. ${b.name}")
+        tell(mut out, "${b.story} ${if bl00dtype.boss.wins(fights, b.slug) > 0 { "You won." } else { "They are still there." }}")
+    }
+    if bl00dtype.boss.wins(fights, LAST) > 0 { for part in EPILOGUE { tell(mut out, part) } } else { out.push("To be continued.") }
+    out
+}
+
+/// A paragraph, and a gap after it.
+priv fn tell(mut out: Vec<str>, part: str) {
+    out.push(part.clone())
+    out.push("")
+}
+
+/// The opening or the ending, as paragraphs with gaps.
+pub fn told(parts: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in parts { tell(mut out, part) }
+    out
+}

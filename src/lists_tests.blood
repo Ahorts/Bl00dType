@@ -1,0 +1,63 @@
+namespace bl00dtype.draw
+
+priv fn plain_list(l: bl00dtype.ui.List, k: Kit, w: u64, h: u64) -> str {
+    let (m, now) = monitor_at(48)
+    let f = frame(w, h)
+    list(mut f, l, m, k, now)
+    f.buffer.plain()
+}
+priv fn new_clinic() -> bl00dtype.clinic.Clinic { bl00dtype.clinic.Clinic { packs: [], rng: std.rand.Rng { state: 1 } } }
+
+test "the menu fits every size, and shows every line" {
+    let l = bl00dtype.ui.home(new_clinic(), .Embolus)
+    for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (200, 60)] {
+        let shown = plain_list(l, kit(.Unicode, .Full, false), w, h)
+        for item in l.items { assert shown.contains(item.label) }
+        assert shown.contains("Anaemic   0 XP")
+    }
+    assert plain_list(l, kit(.Unicode, .Full, false), 80, 24).contains("██")
+    assert is_ascii(plain_list(l, kit(.Ascii, .None, false), 80, 24))
+    for (w, h) in [(0u64, 0u64), (1, 1), (49, 18), (50, 17)] { let _ = plain_list(l, kit(.Nerd, .Indexed, false), w, h) }
+    l.is_leaving = true
+    assert plain_list(l, kit(.Unicode, .Full, false), 80, 24).contains("medical advice?")
+}
+test "the picked boss is always in view, with a face where it fits" {
+    let l = bl00dtype.ui.bosses(new_clinic())
+    for row in 0..l.items.len() {
+        l.row = row
+        for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
+            let shown = plain_list(l, kit(.Unicode, .Full, false), w, h)
+            assert shown.contains("> ${l.items[row].label}")
+            assert shown.contains("▀") == (w == 80)
+        }
+    }
+}
+test "every part of the story can be read to the end at the smallest size" {
+    let p = bl00dtype.ui.Page { title: "T", lines: bl00dtype.story.told(bl00dtype.story.PROLOGUE) }
+    let (m, now) = monitor_at(48)
+    let k = kit(.Unicode, .Full, false)
+    let f = frame(MIN_COLS, MIN_ROWS)
+    let most = page(mut f, p, m, k, now)
+    assert most > 0 && f.buffer.plain().contains("Down for more")
+    p.top = most
+    let last = frame(MIN_COLS, MIN_ROWS)
+    assert page(mut last, p, m, k, now) == most
+    assert last.buffer.plain().contains("the paper.")
+    // At the usual size it all shows at once.
+    let whole = frame(80, 24)
+    assert page(mut whole, p, m, k, now) == 0
+}
+test "every chapter fits, with the way out" {
+    let all = bl00dtype.cast.bosses()
+    for i in 0..all.len() {
+        for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
+            let f = frame(w, h)
+            let (m, now) = monitor_at(48)
+            scene(mut f, chapter(all[i], i + 1), m, kit(.Unicode, .Full, false), now, 0)
+            let shown = f.buffer.plain()
+            assert shown.contains("CHAPTER ${i + 1}") && shown.contains("Esc not now")
+            let words = all[i].story.split(" ")
+            assert shown.contains(words[words.len() - 1])
+        }
+    }
+}

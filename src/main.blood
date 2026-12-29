@@ -35,6 +35,8 @@ struct Args {
     punctuation: bool = false
     /// Add numbers to random words
     numbers: bool = false
+    /// What a mistake costs: steady, sterile (a wrong word ends the test) or bloody (a wrong letter does)
+    hands: Option<str> = .None
     /// Colours: auto, dark, light, terminal, or one you have earned: blood-moon, nocturne. Remembered
     theme: Option<str> = .None
     /// Symbols: auto, nerd, unicode or ascii. Remembered
@@ -155,7 +157,10 @@ priv fn admit(args: Args) -> u8
         orders.numbers = args.numbers
         if orders.kind == .Passages { orders.kind = .Time }
     }
-    let rival = settings.rival
+    if args.hands is .Some(name) {
+        orders.hands = bl00dtype.orders.Hands.from_name(name) ?? { return complain("hands must be steady, sterile or bloody") }
+    }
+    let rival: Option<bl00dtype.rival.Rival> = .None
     let is_fighting = false
     if args.mode is .Some(mode) {
         if mode == "boss" { is_fighting = true } else if mode != "vs" { return complain("unknown command \"$mode\". Try vs or boss") }
@@ -165,7 +170,6 @@ priv fn admit(args: Args) -> u8
         if wants_random || args.pack is .Some(_) || args.difficulty is .Some(_) || args.replay || args.no_mercy {
             return complain("bosses bring their own words, so the only choices are who and --no-quirks")
         }
-        rival = .None
         if args.rival is .Some(name) {
             let .Some(found) = bl00dtype.boss.find(bl00dtype.cast.bosses(), name) else { return complain("no boss called \"$name\". Try --bosses") }
             if !bl00dtype.boss.is_open(found, patient.best_bpm, fights) {
@@ -176,7 +180,7 @@ priv fn admit(args: Args) -> u8
     } else if args.no_quirks {
         return complain("--no-quirks goes with boss")
     } else if args.mode is .Some(_) {
-        rival = .Some(rival ?? .Clot)
+        rival = .Some(settings.rival ?? .Clot)
         if args.rival is .Some(name) {
             rival = bl00dtype.rival.Rival.from_name(name)
             if rival is .None { return complain("no rival called \"$name\". Try clot, embolus or ivy") }
@@ -206,7 +210,7 @@ priv fn admit(args: Args) -> u8
     }
     if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
         if args.mode is .Some(_) { return complain("a race needs the live screen") }
-        clinic.rival = .None
+        if args.hands is .Some(_) { return complain("--hands needs the live screen") }
         if clinic.orders.kind == .Time {
             // Line mode cannot stop anyone when the time is up.
             if args.time is .Some(_) { return complain("--time needs the live screen; try --words") }
@@ -231,11 +235,14 @@ priv fn admit(args: Args) -> u8
         settings
         config
     }
-    let visit = clinic.admit() ?? { return complain(NO_PASSAGE) }
+    // Asking for something starts it; otherwise there is a menu.
+    let is_direct = args.mode is .Some(_) || wants_random || args.pack is .Some(_) || args.difficulty is .Some(_) || args.hands is .Some(_)
+    let visit: Option<bl00dtype.clinic.Visit> = .None
+    if is_direct { visit = .Some(clinic.admit() ?? { return complain(NO_PASSAGE) }) }
     if args.replay {
         let again: Option<bl00dtype.store.Rerun> = if clinic.dir is .Some(d) { bl00dtype.store.last_race(d)? } else { .None }
         let .Some(last) = again else { return complain("there is no race to replay yet") }
-        visit = clinic.replay(last)
+        visit = .Some(clinic.replay(last))
         clinic.rival = .Some(last.rival)
     }
     // Not every terminal lets programs copy, so copied reports are printed as well.

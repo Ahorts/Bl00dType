@@ -176,3 +176,29 @@ test "beating Count Systolic is remembered" {
         assert c.profile.has_beaten_count
     }
 }
+test "a boss comes to you when a run nearly reaches them, unless you ran away" {
+    provide { std.sys.MemFs } {
+        let c = open_clinic(.None)?
+        let .Some(v) = c.admit() else { fail std.NotFound {} }
+        assert c.challenger(reading_of(v, 39), v) is .None
+        let boss = c.challenger(reading_of(v, 40), v) ?? bl00dtype.cast.rival("clot")
+        assert boss.slug == "nick"
+        let sloppy = reading_of(v, 90)
+        sloppy.spo2 = 89
+        assert c.challenger(sloppy, v) is .None
+        let fight = c.ambush(boss)
+        assert fight.is_ambush && fight.passage.id == "boss/nick"
+        // Starting over keeps the boss, and changes the words of anything else.
+        assert c.restart(fight).passage.id == "boss/nick"
+        assert !c.restart(v).passage.id.starts_with("boss/")
+        fight.outcome = .Some(bl00dtype.boss.Outcome { is_win: true, mine: 60, theirs: 50, reason: "" })
+        assert c.challenger(reading_of(fight, 60), fight) is .None
+        c.file(reading_of(fight, 60), fight)?
+        // Next in line, once you have been fast enough.
+        assert c.challenger(reading_of(v, 60), v) is .None
+        c.profile.best_bpm = 60
+        assert (c.challenger(reading_of(v, 60), v) ?? boss).slug == "scab"
+        c.fled.push("scab")
+        assert c.challenger(reading_of(v, 60), v) is .None
+    }
+}

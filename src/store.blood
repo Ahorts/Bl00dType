@@ -35,8 +35,10 @@ pub struct Settings {
     /// How many cells tall and wide the letters to type are.
     pub size: u64 = 1
     pub orders: bl00dtype.orders.Orders = bl00dtype.orders.Orders {}
-    /// Who to race, if anyone.
+    /// Who you raced last.
     pub rival: Option<bl00dtype.rival.Rival> = .None
+    /// The opening of the story has been shown.
+    pub knows_story: bool = false
 }
 
 pub const MAX_SIZE: u64 = 3
@@ -62,6 +64,8 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
             "text" => s.orders.kind = bl00dtype.orders.Kind.from_name(value) ?? s.orders.kind
             "words" => s.orders.words = within(value, bl00dtype.orders.MAX_WORDS) ?? s.orders.words
             "seconds" => s.orders.seconds = within(value, bl00dtype.orders.MAX_SECONDS) ?? s.orders.seconds
+            "hands" => s.orders.hands = bl00dtype.orders.Hands.from_name(value) ?? s.orders.hands
+            "story" => s.knows_story = value == "read"
             "punctuation" => s.orders.punctuation = value == "true"
             "numbers" => s.orders.numbers = value == "true"
             _ => {}
@@ -74,7 +78,7 @@ pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sy
     std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
     let o = s.orders
     let look = "theme=${s.theme}\nglyphs=${s.glyphs}\nsize=${s.size}\n"
-    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
+    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\nstory=${if s.knows_story { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
     std.sys.write_text(path, "$look$typing")?
 }
 
