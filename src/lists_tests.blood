@@ -110,3 +110,26 @@ test "chapters stand out: headings in capitals, news on its own line" {
         assert !shown.contains("# ") && !shown.contains("+ You")
     }
 }
+
+test "a big window gets a lobby: a larger title, larger entries and the next boss" {
+    let l = bl00dtype.ui.home(new_clinic(), .Clot)
+    let (m, now) = monitor_at(48)
+    let k = kit(.Unicode, .Full, false)
+    for (w, h) in [(LOBBY_COLS, LOBBY_ROWS), (188u64, 44u64), (300, 100)] {
+        l.row = 3
+        let shown = plain_list(l, k, w, h)
+        for item in l.items { assert shown.contains(item.label) }
+        assert shown.contains("> Fight a boss") && shown.contains("Snick is waiting") && !shown.contains("lessons survived")
+        assert is_ascii(plain_list(l, kit(.Ascii, .None, false), w, h))
+        assert big_menu(batatui.rect(0, 0, w, h), l, m, k, now).0.is_empty()
+    }
+    l.can_scale = true
+    let (place, letters) = big_menu(batatui.rect(0, 0, 188, 44), l, m, k, now)
+    assert !place.is_empty() && letters.contains("\x1b]66;s=2;> Fight a boss") && letters.contains("s=2;  Settings")
+    // The cells under big letters are blank, and a question comes first.
+    assert !plain_list(l, k, 188, 44).contains("Settings")
+    l.is_leaving = true
+    assert big_menu(batatui.rect(0, 0, 188, 44), l, m, k, now).0.is_empty()
+    assert plain_list(l, k, 188, 44).contains("medical advice?")
+    assert big_menu(batatui.rect(0, 0, 80, 24), bl00dtype.ui.home(new_clinic(), .Clot), m, k, now).0.is_empty()
+}

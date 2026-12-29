@@ -595,24 +595,25 @@ priv fn draw_box(mut f: batatui.Frame, k: Kit, heat: f64, accent: batatui.Style,
 }
 
 /// Block letters going from bright to dark, with blood running down from them for the first second.
-priv fn draw_bleeding(mut f: batatui.Frame, k: Kit, title: [str], at: batatui.Rect, longest: u64, ms: u64, back: bl00dtype.heat.Rgb) {
+priv fn draw_bleeding(mut f: batatui.Frame, k: Kit, title: [str], at: batatui.Rect, scale: u64, longest: u64, ms: u64, back: bl00dtype.heat.Rgb) {
     let red = k.palette.accent.at(1.0)
     let deep = bl00dtype.heat.mix(red, back, 0.45)
     let is_ascii = k.glyphs.set == .Ascii
     let ink = if is_ascii { "#" } else { "█" }
-    for x in 0..title[0].len() {
-        for y in 0..5u64 {
-            if title[y].byte(x) != '#' { continue }
-            f.buffer.set(at.x + x, at.y + y, ink, batatui.fg(k.depth.ink(bl00dtype.heat.mix(red, deep, y.to_f64() / 4.0))))
+    let tall = 5 * scale
+    for x in 0..title[0].len() * scale {
+        for y in 0..tall {
+            if title[y / scale].byte(x / scale) != '#' { continue }
+            f.buffer.set(at.x + x, at.y + y, ink, batatui.fg(k.depth.ink(bl00dtype.heat.mix(red, deep, y.to_f64() / (tall - 1).to_f64()))))
         }
-        if title[4].byte(x) != '#' { continue }
+        if title[4].byte(x / scale) != '#' { continue }
         // In half-cell steps, the longest first to start.
-        let length = batatui.min(DRIPS[x % DRIPS.len()], longest)
-        let halves = batatui.min(length * 2, batatui.sub(ms, (5 - length) * 60) / 90)
+        let length = batatui.min(DRIPS[x / scale % DRIPS.len()], longest)
+        let halves = batatui.min(length * scale * 2, batatui.sub(ms, (5 - length) * 60) * scale / 90)
         for y in 0..(halves + 1) / 2 {
             let is_tip = halves % 2 == 1 && y == halves / 2
             let mark = if is_ascii { if is_tip { "'" } else { "|" } } else if is_tip { "▀" } else { "█" }
-            f.buffer.set(at.x + x, at.y + 5 + y, mark, batatui.fg(k.depth.ink(deep)))
+            f.buffer.set(at.x + x, at.y + tall + y, mark, batatui.fg(k.depth.ink(deep)))
         }
     }
 }
@@ -637,9 +638,11 @@ pub fn splash(mut f: batatui.Frame, k: Kit, ms: u64) {
         f.buffer.label(area.row(area.h / 2), bl00dtype.meta.TITLE, .Center, bold(batatui.fg(k.depth.ink(red))))
         return
     }
-    let art = area.centered(title[0].len(), 11)
-    draw_bleeding(mut f, k, title, art, 5, ms, back)
-    f.buffer.label(batatui.rect(area.x, art.y + 10, area.w, 1), bl00dtype.meta.TAGLINE, .Center, quiet)
+    let scale: u64 = 1
+    while scale < 3 && area.w >= title[0].len() * (scale + 1) + 4 && area.h >= 10 * (scale + 1) + 4 { scale += 1 }
+    let art = area.centered(title[0].len() * scale, 10 * scale + 1)
+    draw_bleeding(mut f, k, title, art, scale, 5, ms, back)
+    f.buffer.label(batatui.rect(area.x, art.y + 10 * scale, area.w, 1), bl00dtype.meta.TAGLINE, .Center, quiet)
 }
 
 /// How long the red takes to fill the screen, and when all of a promotion has been seen.
