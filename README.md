@@ -74,8 +74,8 @@ they ease off. The line under the passage is where they are.
 | Rival | |
 |---|---|
 | Dr. Clot (`clot`) | Your speed, and then some. |
-| Prof. Embolus (`embolus`) | Fast, until he gets stuck. Three times. |
-| Ivy Drip (`ivy`) | Starts slow. Does not stay slow. |
+| Embolthazar (`embolus`) | Fast, until he gets stuck. Three times. |
+| Intravina (`ivy`) | Starts slow. Does not stay slow. |
 
 ## 5. Your career
 
@@ -127,6 +127,10 @@ leaves your computer.
 Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `vendor/batatui` with its
 licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
 Assisted with Claude.
+
+The portraits are original pixel art. They lean on anime faces and old monster films: Nosferatype is
+a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
+Voltaire, Hippocrates, Xerxes, Lucrezia Borgia and Dumas's *The Count of Monte Cristo*.
 
 This is a joke and not medical advice. If you are worried about your heart, see someone who is not a
 typing test.

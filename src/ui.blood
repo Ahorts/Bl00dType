@@ -401,6 +401,11 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
             .Boss => {
                 let choice = bosses(clinic)
                 step = show_list(fd, mut v, mut choice)?
+                // The ones out of reach can still be read about.
+                while step == .Next && !choice.items[choice.row].is_open {
+                    if choice.items[choice.row].who is .Some(who) { step = show_scene(fd, mut v, bl00dtype.draw.dossier(who), RESTING_BPM)? }
+                    if step != .Leave { step = show_list(fd, mut v, mut choice)? }
+                }
                 if step == .Next {
                     clinic.is_fighting = true
                     clinic.boss = if choice.items[choice.row].who is .Some(who) { .Some(who.slug.clone()) } else { .None }

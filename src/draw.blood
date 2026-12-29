@@ -397,7 +397,7 @@ priv fn draw_race(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dty
     if s.spent_ns < s.said_until_ns && page_of(s.run, passage_room(f.buffer.area, 0), k.size).at.y > inside.y + 4 {
         let _ = f.buffer.write(inside.row(4), quoted(s.said), k.ink(k.palette.text, heat))
     }
-    if f.buffer.area.w >= TEXT_WIDTH + 48 && f.buffer.area.h >= 24 && k.size == 1 {
+    if f.buffer.area.w >= TEXT_WIDTH + 2 * bl00dtype.cast.PIXELS + 8 && f.buffer.area.h >= ART_ROWS + 16 && k.size == 1 {
         portrait(mut f, k, batatui.rect(inside.right() - bl00dtype.cast.PIXELS, 5, bl00dtype.cast.PIXELS, ART_ROWS), race.who.portrait, heat, false)
     }
     // Against the clock, the lanes are as long as the rival will get.

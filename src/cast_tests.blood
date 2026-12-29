@@ -9,7 +9,9 @@ test "every character is complete" {
         let c = all[i].clone()
         assert !c.name.is_empty() && !c.short.is_empty() && !c.about.is_empty()
         assert !c.passed.is_empty() && !c.wins.is_empty() && !c.loses.is_empty()
-        assert c.short.len() <= 13
+        assert !c.move_name.is_empty() && !c.move_does.is_empty() && !c.weakness.is_empty()
+        // Under a portrait, in a narrow column.
+        assert c.short.len() <= 13 && c.name.len() <= PIXELS && c.about.len() <= PIXELS + 2
         assert c.starts.len() == 2 && c.leads.len() == 2
         // Said during the race, on one line of the smallest screen.
         assert c.leads[0].len() <= 42 && c.leads[1].len() <= 42 && c.passed.len() <= 42
@@ -18,7 +20,8 @@ test "every character is complete" {
             assert row.len() == PIXELS
             for x in 0..PIXELS { assert row.byte(x) == '.' || color(row.byte(x)) is .Some(_) }
         }
-        assert (c.bpm > 0) == (i >= count)
+        // Every boss has a trick.
+        assert (c.bpm > 0) == (i >= count) && (c.quirk == .None) == (i < count)
         assert (c.passage.is_empty()) == (i < count) && c.story.is_empty() == (i < count)
     }
 }

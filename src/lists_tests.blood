@@ -28,7 +28,8 @@ test "the picked boss is always in view, with a face where it fits" {
         for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
             let shown = plain_list(l, kit(.Unicode, .Full, false), w, h)
             assert shown.contains("> ${l.items[row].label}")
-            assert shown.contains("▀") == (w == 80)
+            let who = l.items[row].who ?? bl00dtype.cast.rival("clot")
+            assert shown.contains(who.name) == (w == 80 || who.name == who.short)
         }
     }
 }

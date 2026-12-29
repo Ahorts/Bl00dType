@@ -5,7 +5,7 @@ namespace bl00dtype.ui
 pub struct Item {
     pub label: str
     pub note: str = ""
-    /// Whether it can be chosen.
+    /// Whether it is ready for you. If not, there is only something to read.
     pub is_open: bool = true
     /// Whose face to show beside the list.
     pub who: Option<bl00dtype.cast.Character> = .None
@@ -28,7 +28,7 @@ pub fn List.handle(mut l: List, event: batatui.Event) -> Step {
     if l.is_leaving { return answer(mut l.is_leaving, key) }
     let n = l.items.len()
     match key {
-        "\r" | "\n" | " " | "\x1b[C" | "l" => { if l.items[l.row].is_open { return .Next } }
+        "\r" | "\n" | " " | "\x1b[C" | "l" => return .Next
         "\x1b[A" | "k" => l.row = (l.row + n - 1) % n
         "\x1b[B" | "j" | "\t" => l.row = (l.row + 1) % n
         "\x1b" | "q" => { if !l.is_home { return .Back }; l.is_leaving = true }
@@ -51,7 +51,7 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
     for i in 0..bosses.len() {
         let b = bosses[i].clone()
         if bl00dtype.boss.wins(c.fights, b.slug) > 0 { continue }
-        waiting = if bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights) { "${b.name} is waiting" } else { "${b.name} opens at ${b.bpm - bl00dtype.boss.REACH_BPM} BPM" }
+        waiting = if bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights) { "${b.short} is waiting" } else { "${b.short} opens at ${b.bpm - bl00dtype.boss.REACH_BPM} BPM" }
         break
     }
     List {
@@ -92,7 +92,7 @@ pub fn bosses(c: bl00dtype.clinic.Clinic) -> List {
         if b.slug == next.slug { row = i }
         let is_open = bl00dtype.boss.is_open(b, c.profile.best_bpm, c.fights)
         let note = if bl00dtype.boss.wins(c.fights, b.slug) > 0 { "beaten" } else if is_open { "waiting" } else { "opens at ${b.bpm - bl00dtype.boss.REACH_BPM}" }
-        items.push(Item { label: "${if b.bpm < 100 { " " } else { "" }}${b.bpm}  ${b.name}", note, is_open, who: .Some(b.clone()) })
+        items.push(Item { label: "${if b.bpm < 100 { " " } else { "" }}${b.bpm}  ${b.short}", note, is_open, who: .Some(b.clone()) })
     }
     List { title: "BOSSES", items, row }
 }

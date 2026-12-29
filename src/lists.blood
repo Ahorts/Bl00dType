@@ -38,7 +38,7 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
     // The list scrolls to keep the picked line in view.
     let room = batatui.min(l.items.len(), if l.is_home { area.h - 8 - top } else { foot.y - 1 - top })
     let first = batatui.min(batatui.sub(l.row, room / 2), l.items.len() - room)
-    let has_faces = l.items[l.row].who.is_some() && area.w >= 78
+    let has_faces = l.items[l.row].who.is_some() && area.w >= 78 && area.h >= ART_ROWS + 8
     let left = if l.is_home { inside.x + batatui.sub(inside.w, widest + 38) / 2 } else { inside.x }
     let right = inside.right() - if has_faces { bl00dtype.cast.PIXELS + 2 } else { 0 }
     for y in 0..room {
@@ -48,11 +48,15 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
         let line = batatui.rect(left, top + y, right - left, 1)
         let ink = if is_picked { accent } else if item.is_open { text } else { quiet }
         let _ = f.buffer.write(line, "${if is_picked { "> " } else { "  " }}${item.label}", ink)
-        let _ = f.buffer.write(batatui.rect(left + widest + 5, line.y, batatui.sub(right, left + widest + 5), 1), item.note, quiet)
+        let space = batatui.sub(right, left + widest + 5)
+        if item.note.len() <= space || !has_faces { let _ = f.buffer.write(batatui.rect(left + widest + 5, line.y, space, 1), item.note, quiet) }
     }
     if has_faces {
         if l.items[l.row].who is .Some(who) {
-            portrait(mut f, k, batatui.rect(inside.right() - bl00dtype.cast.PIXELS, 3, bl00dtype.cast.PIXELS, ART_ROWS), who.portrait, m.heat, !l.items[l.row].is_open)
+            let side = batatui.rect(inside.right() - bl00dtype.cast.PIXELS, 2, bl00dtype.cast.PIXELS, ART_ROWS)
+            portrait(mut f, k, side, who.portrait, m.heat, !l.items[l.row].is_open)
+            f.buffer.label(batatui.rect(side.x, side.bottom() + 1, side.w, 1), who.name, .Center, accent)
+            f.buffer.label(batatui.rect(side.x, side.bottom() + 2, side.w, 1), who.about, .Center, text)
         }
     }
     let _ = f.buffer.write(foot, if l.is_home { l.status } else { "Enter choose    Esc back" }, quiet)
