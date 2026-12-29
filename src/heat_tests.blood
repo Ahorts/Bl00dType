@@ -38,3 +38,10 @@ test "ramps hit their stops and blend between them" {
     assert ramp.at(-1.0) == ramp.stops[0]
     assert ramp.at(9.0) == ramp.stops[3]
 }
+test "a beat glows for 80 ms and is gone by 280" {
+    assert glow(0) == 1.0
+    assert glow(80) == 1.0
+    assert near(glow(180), 0.5)
+    assert glow(280) == 0.0
+    assert glow(100000) == 0.0
+}
