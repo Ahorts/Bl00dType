@@ -153,6 +153,12 @@ Assisted with Claude.
 
 In kitty and Ghostty the cast and their rooms are real, moving pictures, painted for this program.
 
+Every boss has a short film, which plays before you first meet them; press `w` on their card to see it again. Everything in
+them is drawn for this program, but the staging tips its hat to *Jujutsu Kaisen* (O Negative), *JoJo's Bizarre Adventure* (Lou,
+the Count, Skipocrates), *Dragon Ball* (Joltaire, the twins), *Fate* (Torniquemada), *Attack on Titan* (Aortaxerxes), *Sailor
+Moon* (Leucrezia), *Berserk* (Scabbard), *Hellsing* (Jabberwock), *Food Wars!* (Mother), old samurai films (Snick) and Boney M.
+(Ratsputin).
+
 The portraits are original pixel art. They lean on anime faces and old monster films: Nosferatype is
 a nod to Count Orlok from *Nosferatu* (F. W. Murnau, 1922). Other names borrow from Rasputin, Mozart,
 Voltaire, Hippocrates, Xerxes, Lucrezia Borgia, Torquemada, Lewis Carroll's
