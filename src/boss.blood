@@ -1,0 +1,103 @@
+/// Boss fights: who may be fought, who won, and the record of it. No terminal code.
+namespace bl00dtype.boss
+
+/// A boss opens when your best is within this of their speed.
+const REACH_BPM: u64 = 10
+
+/// The accuracy a win needs.
+pub fn needed_spo2(bpm: u64) -> u64 { if bpm < 100 { 90 } else { 95 } }
+
+/// The XP for beating a boss for the first time.
+pub fn bounty(bpm: u64) -> u64 { 300 + 10 * bpm }
+
+/// How a fight ended.
+@derive(Eq, Show)
+pub struct Outcome {
+    pub is_win: bool
+    pub mine: u64
+    pub theirs: u64
+    /// What happened, in words.
+    pub reason: str
+}
+
+/// You win by finishing your text first, accurately, and alive.
+pub fn judge(race: bl00dtype.rival.Race, reading: bl00dtype.session.Reading, elapsed_ns: u64) -> Outcome {
+    let name = race.who.name
+    let mine = reading.bpm
+    let theirs = race.their_bpm(elapsed_ns)
+    let need = needed_spo2(race.target_bpm)
+    if race.has_finished(elapsed_ns) {
+        let short = std.num.max(batatui.sub(theirs, mine), 1)
+        return Outcome { is_win: false, mine, theirs, reason: "You were $short BPM short." }
+    }
+    if reading.flatlined { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but you flatlined. The dead cannot win." } }
+    if reading.spo2 < need { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but your SpO2 was ${reading.spo2}%. It takes $need%." } }
+    Outcome { is_win: true, mine, theirs, reason: "$name was outtyped at $mine BPM." }
+}
+
+/// One fight, as kept in the log.
+@derive(Eq, Show)
+pub struct Fight {
+    /// Seconds since 1970, UTC.
+    pub time: i64
+    pub case_number: u64
+    pub slug: str
+    pub mine: u64
+    pub spo2: u64
+    pub is_win: bool
+    /// Fought with --no-quirks.
+    pub is_plain: bool
+}
+
+pub fn Fight.to_row(f: Fight) -> str {
+    "${f.time}\t${f.case_number}\t${f.slug}\t${f.mine}\t${f.spo2}\t${if f.is_win { "win" } else { "loss" }}\t${if f.is_plain { "plain" } else { "quirks" }}"
+}
+
+pub fn Fight.from_row(row: str) -> Option<Fight> {
+    let cells = row.split("\t")
+    if cells.len() != 7 { return .None }
+    let fight = try {
+        Fight {
+            time: std.num.parse_i64(cells[0])?
+            case_number: std.num.parse_u64(cells[1])?
+            slug: cells[2].clone()
+            mine: std.num.parse_u64(cells[3])?
+            spo2: std.num.parse_u64(cells[4])?
+            is_win: cells[5] == "win"
+            is_plain: cells[6] == "plain"
+        }
+    } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    .Some(fight)
+}
+
+pub fn wins(fights: [Fight], slug: str) -> u64 {
+    let n: u64 = 0
+    for f in fights { if f.is_win && f.slug == slug { n += 1 } }
+    n
+}
+
+/// The slowest is always open, and so is any boss you have beaten.
+pub fn is_open(boss: bl00dtype.cast.Character, best_bpm: u64, fights: [Fight]) -> bool {
+    boss.bpm <= 50 || best_bpm + REACH_BPM >= boss.bpm || wins(fights, boss.slug) > 0
+}
+
+/// Who to fight next: the slowest open boss still standing, or else the fastest open one.
+pub fn next(bosses: [bl00dtype.cast.Character], best_bpm: u64, fights: [Fight]) -> bl00dtype.cast.Character {
+    let last: u64 = 0
+    for i in 0..bosses.len() {
+        if !is_open(bosses[i], best_bpm, fights) { continue }
+        if wins(fights, bosses[i].slug) == 0 { return bosses[i].clone() }
+        last = i
+    }
+    bosses[last].clone()
+}
+
+/// Finds a boss by short name, full name or any word of it.
+pub fn find(bosses: [bl00dtype.cast.Character], wanted: str) -> Option<bl00dtype.cast.Character> {
+    let key = std.text.ascii_lower_str(wanted)
+    for b in bosses {
+        let name = std.text.ascii_lower_str(b.name)
+        if b.slug == key || name == key || name.split(" ").contains(key) { return .Some(b.clone()) }
+    }
+    .None
+}

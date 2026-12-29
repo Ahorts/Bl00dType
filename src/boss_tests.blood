@@ -1,0 +1,109 @@
+namespace bl00dtype.boss
+
+const SEC: u64 = 1000000000
+
+priv fn boss(slug: str) -> bl00dtype.cast.Character { find(bl00dtype.cast.bosses(), slug) ?? bl00dtype.cast.Character { slug: "none" } }
+priv fn fight(slug: str, is_win: bool) -> Fight { Fight { time: 1700000000, case_number: 7, slug: slug.clone(), mine: 61, spo2: 97, is_win, is_plain: false } }
+priv fn reading(bpm: u64, spo2: u64) -> bl00dtype.session.Reading {
+    bl00dtype.session.Reading { case_number: 1, time: 0, passage: "boss/x", difficulty: 1, bpm, spo2, mistakes: 0 }
+}
+/// A run over a boss's passage with keys at these seconds, wrong where asked.
+priv fn run_of(race: bl00dtype.rival.Race, at: [u64], mistakes: u64) -> bl00dtype.session.Run {
+    let r = bl00dtype.session.Run.new(bl00dtype.packs.Passage { id: "b/x", pack_name: "Boss", difficulty: 1, text: race.who.passage.clone() })
+    for s in at {
+        let expected = r.passage.text.byte(r.typed.len())
+        r.log.push(bl00dtype.session.Keystroke { at_ns: s * SEC, expected, key: expected })
+        r.typed.push(expected)
+    }
+    r.mistakes = mistakes
+    r
+}
+
+test "every boss ends on their own speed when left alone" {
+    for b in bl00dtype.cast.bosses() {
+        if b.quirk == .Mimic { continue }
+        for seed in 1..20u64 {
+            let race = bl00dtype.rival.Race.duel(b, seed, true)
+            let at = race.lands_ns[race.lands_ns.len() - 1]
+            assert race.has_finished(at) && !race.has_finished(at - 20000000)
+            let speed = race.their_bpm(at * 2)
+            assert speed + 1 >= b.bpm && speed <= b.bpm + 1
+        }
+    }
+}
+test "a win takes speed, accuracy and a pulse" {
+    let race = bl00dtype.rival.Race.duel(boss("systolic"), 1, true)
+    let end = race.lands_ns[race.lands_ns.len() - 1]
+    assert judge(race, reading(104, 95), end - SEC).is_win
+    assert judge(race, reading(104, 94), end - SEC).reason.contains("94%. It takes 95%")
+    assert judge(race, reading(90, 100), end + SEC).reason == "You were 10 BPM short."
+    assert !judge(race, reading(100, 100), end).is_win
+    let flat = reading(104, 100)
+    flat.flatlined = true
+    assert !judge(race, flat, end - SEC).is_win
+    assert needed_spo2(90) == 90 && needed_spo2(100) == 95
+}
+test "Sir Scab stops after a sentence" {
+    let race = bl00dtype.rival.Race.duel(boss("scab"), 1, true)
+    let plain = bl00dtype.rival.Race.duel(boss("scab"), 1, false)
+    let stop = race.who.passage.find(". ") ?? 0
+    assert race.lands_ns[stop + 1] - race.lands_ns[stop] > 700000000
+    assert plain.lands_ns[stop + 1] - plain.lands_ns[stop] < 700000000
+}
+test "Nurse Needle and the Baron start fast" {
+    for slug in ["needle", "plasma"] {
+        let race = bl00dtype.rival.Race.duel(boss(slug), 3, true)
+        let early = race.their_bpm(8 * SEC)
+        assert early > race.target_bpm * 11 / 100 * 10
+    }
+}
+test "Mr. Bruise gains while you stop, and only then" {
+    let race = bl00dtype.rival.Race.duel(boss("bruise"), 1, true)
+    let steady = race.letters_at(9 * SEC)
+    race.watch(run_of(race, [0, 1, 2, 3, 4, 5, 6, 7, 8], 0), 9 * SEC)
+    assert race.letters_at(9 * SEC) == steady
+    race.watch(run_of(race, [0, 1, 2, 6], 0), 9 * SEC)
+    // Three seconds too long, then two.
+    let gained = race.letters_at(9 * SEC) - steady
+    assert gained >= 22 && gained <= 36
+}
+test "Sister Tourniquet makes mistakes cost 0.3 seconds" {
+    let race = bl00dtype.rival.Race.duel(boss("tourniquet"), 1, true)
+    let later = race.letters_at(13 * SEC)
+    race.watch(run_of(race, [0], 10), 10 * SEC)
+    assert race.letters_at(10 * SEC) == later
+    let plain = bl00dtype.rival.Race.duel(boss("tourniquet"), 1, false)
+    plain.watch(run_of(plain, [0], 10), 10 * SEC)
+    assert plain.letters_at(10 * SEC) < later
+}
+test "the Lab Rat copies you, then pulls ahead" {
+    let race = bl00dtype.rival.Race.duel(boss("rat"), 1, true)
+    let run = run_of(race, [n / 4 for n in 0..60u64], 0)
+    race.watch(run, 15 * SEC)
+    assert race.letters_at(15 * SEC) == 60
+    race.watch(run, 25 * SEC)
+    // 88 BPM for ten seconds.
+    assert race.letters_at(25 * SEC) == 60 + 73
+    assert race.has_finished(600 * SEC)
+}
+test "bosses open within ten of your best, and are fought in order" {
+    let all = bl00dtype.cast.bosses()
+    assert next(all, 0, []).slug == "nick"
+    assert !is_open(all[1], 49, []) && is_open(all[1], 50, [])
+    assert next(all, 100, [fight("nick", true), fight("scab", false)]).slug == "scab"
+    // The next one is out of reach: the fastest you can fight, again.
+    assert next(all, 0, [fight("nick", true)]).slug == "nick"
+    let fights = [fight(b.slug, true) for b in all]
+    assert next(all, 0, fights).slug == "plasma"
+}
+test "bosses are found by any part of the name" {
+    let all = bl00dtype.cast.bosses()
+    for name in ["scab", "Sir Scab", "SCAB"] { assert (find(all, name) ?? all[0].clone()).slug == "scab" }
+    assert (find(all, "baron") ?? all[0].clone()).slug == "plasma"
+    assert find(all, "dave") is .None
+}
+test "a fight survives the log, and damage is noticed" {
+    let f = fight("scab", true)
+    assert Fight.from_row(f.to_row()) == Option.Some(f)
+    for bad in ["", "a\tb\tc\td\te\tf\tg", "1\t2\tscab"] { assert Fight.from_row(bad) is .None }
+}

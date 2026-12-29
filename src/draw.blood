@@ -342,11 +342,11 @@ priv fn draw_bar(mut f: batatui.Frame, k: Kit, row: batatui.Rect, done: u64, tot
 /// Two lanes in place of the drip, and who leads in words above the passage.
 priv fn draw_race(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dtype.ui.Screen, race: bl00dtype.rival.Race, bpm: u64, accent: batatui.Style, label: batatui.Style, quiet: batatui.Style, heat: f64) {
     let (theirs, lead) = s.standing() ?? (0, 0)
-    let name = race.rival.name()
+    let name = race.who.name
     let is_ahead = lead >= 0
     let mood = bold(k.ink(if is_ahead { k.palette.good } else { k.palette.mistake }, heat))
     let words = lead.abs() / 5
-    let news = if s.run.log.is_empty() { race.rival.warning() }
+    let news = if s.run.log.is_empty() { "$name: ${race.who.about}" }
         else if s.run.limit_ns is .None && theirs == race.lands_ns.len() { "$name has finished." }
         else if words == 0 { "Neck and neck." }
         else { "${if is_ahead { "You lead" } else { "$name leads" }} by $words ${if words == 1 { "word" } else { "words" }}." }
@@ -357,7 +357,7 @@ priv fn draw_race(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, s: bl00dty
     }
     // Against the clock, the lanes are as long as the rival will get.
     let total = race.lands_ns.len()
-    let lanes = [("YOU", s.run.correct(), bpm, label), (std.text.ascii_upper_str(name), theirs, bl00dtype.metrics.live_bpm(theirs, s.spent_ns), quiet)]
+    let lanes = [("YOU", s.run.correct(), bpm, label), (std.text.ascii_upper_str(race.who.short), theirs, bl00dtype.metrics.live_bpm(theirs, s.spent_ns), quiet)]
     for y in 0..2u64 {
         let row = inside.row(inside.h - 8 + y)
         let (who, done, speed, ink) = lanes[y]
