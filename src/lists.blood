@@ -35,6 +35,8 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
     if l.is_home {
         top = home_title(mut f, k, area, accent, k.background(m, now_ns), floor, ms)
         draw_ecg(mut f, k, batatui.rect(0, 0, area.w, area.h), m, k.background(m, now_ns), quiet)
+        // On the line above the ECG, if all of it fits.
+        if !l.tannoy.is_empty() && l.tannoy.len() + 14 <= area.w { let _ = f.buffer.write(batatui.rect(8, area.h - 7, area.w - 10, 1), " ${l.tannoy} ", quiet) }
     }
     if !l.about.is_empty() {
         for row in bl00dtype.line.wrap(l.about, batatui.min(inside.w, 72)).split("\n") { let _ = f.buffer.write(batatui.rect(inside.x, top, inside.w, 1), row, text); top += 1 }

@@ -91,3 +91,10 @@ test "the flashing question is all there at the smallest size, and nothing in it
         assert shown.contains("seizure") && shown.contains("> Show me the effects") && shown.contains("keep it still")
     }
 }
+test "the loudspeaker always fits a normal window, and takes turns" {
+    for i in 0..bl00dtype.tannoy.LINES.len() {
+        let l = bl00dtype.ui.home(new_clinic(), .Clot)
+        l.tannoy = bl00dtype.tannoy.line(i * 9000, 0)
+        assert l.tannoy == bl00dtype.tannoy.LINES[i] && plain_list(l, kit(.Unicode, .Full, false), 80, 24).contains(l.tannoy)
+    }
+}

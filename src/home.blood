@@ -21,6 +21,8 @@ pub struct List {
     /// A line at the bottom, such as the patient's rank.
     pub status: str = ""
     pub scenery: bl00dtype.draw.Backdrop = .Night
+    /// What the loudspeaker is saying.
+    pub tannoy: str = ""
     /// The main menu: the big title, a heartbeat, and a question before leaving.
     pub is_home: bool = false
     pub is_leaving: bool = false
@@ -62,14 +64,14 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
         title: bl00dtype.meta.TITLE
         items: [
             Item { label: "Take your pulse", note: c.orders.describe() }
-            Item { label: "Learn the keys", note: "${bl00dtype.lessons.passed(c.lessons)} of ${bl00dtype.lessons.ALL.len()} lessons" }
+            Item { label: "Learn the keys", note: "${bl00dtype.lessons.passed(c.lessons)} of ${bl00dtype.lessons.ALL.len()} lessons survived" }
             Item { label: "Race a rival", note: rival.name() }
             Item { label: "Fight a boss", note: move waiting }
-            Item { label: "The story so far", note: "$beaten of ${bosses.len()} beaten" }
-            Item { label: "Medical record" }
+            Item { label: "The story so far", note: "$beaten of ${bosses.len()} in the morgue" }
+            Item { label: "Medical record", note: "it was like that when we found it" }
             Item { label: "Doctor's orders", note: "words, time, numbers, bloody hands" }
             Item { label: "Settings", note: "flashing, music, colours" }
-            Item { label: "Discharge yourself" }
+            Item { label: "Discharge yourself", note: "against medical advice" }
         ]
         status: "${c.profile.title()}   ${c.profile.xp} XP   best ${c.profile.best_bpm} BPM"
         is_home: true
@@ -123,7 +125,7 @@ pub fn effects_question() -> List {
         title: "BEFORE WE START"
         about: "This program flashes, shakes and pulses as you type. The next screen shows you how, so you can choose. If flashing lights could give you a seizure, skip it and keep everything still. Settings can change this at any time."
         items: [
-            Item { label: "Show me the effects", note: "flashing and shaking" }
+            Item { label: "Show me the effects", note: "flashing, shaking, some dread" }
             Item { label: "Skip it, keep it still", note: "no flashing or shaking" }
         ]
         keys: "Arrows and Enter    Esc keep it still"
@@ -175,10 +177,15 @@ pub fn after(names: [str], name: str) -> str {
 
 /// Asked once, after the guide.
 pub fn first_question() -> List {
-    List { title: "ONE QUESTION", items: [
-        Item { label: "I can type without looking", note: "to the menu" }
-        Item { label: "Teach me the keys", note: "from the very first one" }
-    ], row: 0, scenery: .Rain }
+    List {
+        title: "ONE LAST FORM"
+        about: "Can the patient type without looking at their hands? Tick one. Use your own blood."
+        items: [
+            Item { label: "Yes. Let the bloodbath begin", note: "to the menu" }
+            Item { label: "What is a home row?", note: "a kind nurse, 18 short lessons" }
+        ]
+        scenery: .Rain
+    }
 }
 
 /// Before lesson `n`.
