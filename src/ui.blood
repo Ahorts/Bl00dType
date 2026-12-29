@@ -547,6 +547,7 @@ priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, v
         let step = show_scene(fd, mut v, bl00dtype.draw.chapter(race.who, number), 40)?
         if step != .Next { return step }
     }
+    if is_new && !v.kit.is_calm { if show_film(fd, mut v, race.who)? == .Leave { return .Leave } }
     show_scene(fd, mut v, bl00dtype.draw.boss_intro(race, turn), race.target_bpm)?
 }
 
@@ -956,6 +957,37 @@ priv fn time_of_day() -> str needs { std.sys.Clock } fails { std.sys.IoError } {
 
 priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
+/// A boss's film, with their tune, until it ends or a key is pressed.
+priv fn show_film(fd: std.os.Fd, mut v: View, who: bl00dtype.cast.Character) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
+    if !bl00dtype.films.has(who.slug) { return .Next }
+    let before = v.track
+    v.track = bl00dtype.music.Track.card(who.slug)
+    defer { v.track = before }
+    let has_picture = v.kit.has_pictures
+    let reel = bl00dtype.films.letters(who.slug)
+    if has_picture { std.sys.Stdio.write_out(bl00dtype.films.upload(who.slug))? }
+    defer { if has_picture { std.sys.Stdio.write_out(bl00dtype.films.FORGET) ?? () } }
+    let placed: Option<batatui.Rect> = .None
+    let shown: Option<u64> = .None
+    let opened = std.sys.Clock.now()
+    loop {
+        let ms = (std.sys.Clock.now() - opened) / 1000000
+        if ms >= bl00dtype.films.length_ms() { return .Next }
+        let f = v.canvas(fd, 1)?
+        let at = bl00dtype.draw.film_area(v.area, bl00dtype.draw.film_size(v.kit, v.area))
+        bl00dtype.draw.film(mut f, v.kit, who, reel, ms, has_picture)
+        v.present(move f, bl00dtype.heat.Rgb { r: 6, g: 2, b: 4 })?
+        if has_picture {
+            // Turned to the next frame together with the words, not by the terminal's own clock.
+            let n = bl00dtype.films.frame_at(ms)
+            if placed != Option.Some(at) { placed = .Some(at); std.sys.Stdio.write_out(bl00dtype.films.place(at.x, at.y, at.w, at.h))? }
+            if shown != Option.Some(n) { shown = .Some(n); std.sys.Stdio.write_out(bl00dtype.films.turn(n))? }
+        }
+        for event in read_events((FRAME_NS / 1000000).to_i32())? { if event is .Key(key) { return if key == "\x03" { .Leave } else { .Next } } }
+    }
+}
+
 /// A card with a character on it, until Enter, or Esc to go back.
 priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm: u64) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
@@ -974,6 +1006,7 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             if event is .Key(key) {
+                if key == "w" && scene.has_film && !v.kit.is_calm { if show_film(fd, mut v, scene.who)? == .Leave { return .Leave } }
                 if key == "\x03" { return .Leave }
                 if key == "\x1b" { return .Back }
                 if key == "\r" || key == "\n" || key == " " { return .Next }

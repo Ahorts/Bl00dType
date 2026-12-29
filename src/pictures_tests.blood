@@ -14,7 +14,7 @@ test "pictures are sent whole, in small pieces, and only move if they may" {
         let .Some(id) = id_of(name) else { fail std.NotFound {} }
         let frames = frames_of(name)
         // A pose that comes back is not stored twice.
-        assert if name.starts_with("grey") { frames.len() == 1 } else { frames.len() >= 2 && frames.len() <= 4 }
+        assert if name.starts_with("grey") { frames.len() == 1 } else { frames.len() >= 2 && frames.len() <= 6 }
         let moving = upload(id, 32, 16, false)
         for piece in moving.split("\x1b\\") {
             if piece.is_empty() { continue }

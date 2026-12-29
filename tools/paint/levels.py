@@ -60,8 +60,9 @@ def rat(t):
 def needle(t):
     a=L(t); room(a,'#0A0814','#1A1428','#120C1C'); a.rect(360,34,130,182,'#FFF3DC',0); a.rect(360,34,130,182,a.lin('#FFE9B8','#C99A5A')); a.path('M360 216 H490 L620 320 H250Z','#FFD98A',opacity=.25)
     a.path('M360 34 L300 14 V236 L360 216Z',a.lin('#2A2038','#120C1C'),stroke=INK,stroke_width=4); a.ell(312,134,5,5,'#C9A24A')
-    a.path('M404 216 Q396 150 410 120 Q404 92 425 86 Q446 92 440 120 Q454 150 446 216Z','#0A0612'); a.path('M408 88 L412 66 H438 L442 88Z','#0A0612'); cross(a,425,77,6,'#E0182D',0); a.line('M448 150 L500 112','#0A0612',12); a.line(f'M500 112 L540 82','#DCE8FF',4); a.glow(542,80,20+5*wob(t),'#FFFFFF',.9)
-    for x in(414,436): a.ell(x,108,3,3,'#FF2A5C')
+    a.path('M388 216 Q384 150 404 128 L446 128 Q466 150 462 216Z M372 88 Q425 104 478 88 Q450 100 448 110 Q440 126 425 128 Q410 126 402 110 Q400 100 372 88Z M400 90 L404 52 Q425 44 446 52 L450 90Z','#0A0612'); a.path('M414 106 L396 146 L408 150 L430 116Z','#1A1020')
+    a.line('M402 146 L392 172','#DCE8FF',3); a.glow(392,174,16+3*wob(t),'#FFFFFF',.9)
+    for x in(414,436): a.glow(x,105,15+3*wob(t),'#4CFFE0',.9); a.ell(x,105,5,5,'#B8FFF4')
     for k in range(5): a.rect(30+k*50,60,36,60,a.lin('#1C1630','#0E0A18'),3,stroke='#2A2240',stroke_width=2); a.line(f'M{48+k*50} 66 v40','#4A6A8A',4,opacity=.5)
     fog(a,296,'#8A7AC0',.14,t); vig(a); return a
 def systolic(t):

@@ -167,3 +167,17 @@ pub fn bench_render_tune(mut b: std.perf.Bencher) -> u64 {
     while b.step() { total = total.wrapping_add(bl00dtype.music.Track.boss("donor").render(1, 1.0, bl00dtype.music.Band {}).len()) }
     total
 }
+
+/// A frame of a film in letters, in a large window.
+pub fn bench_film_188x44(mut b: std.perf.Bencher) -> u64 {
+    let boss = bl00dtype.cast.bosses()[1].clone()
+    let reel = bl00dtype.films.letters(boss.slug)
+    let k = bl00dtype.draw.Kit { palette: bl00dtype.theme.dark(), depth: .Full, glyphs: bl00dtype.theme.GlyphSet.Unicode.glyphs(), is_calm: false }
+    let total: u64 = 0
+    while b.step() {
+        let f = batatui.Terminal {}.frame(batatui.rect(0, 0, 188, 44))
+        bl00dtype.draw.film(mut f, k, boss, reel, 2000, false)
+        total = total.wrapping_add(f.buffer.cells.len())
+    }
+    total
+}

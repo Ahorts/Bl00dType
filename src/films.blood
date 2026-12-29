@@ -1,0 +1,38 @@
+/// A short film of every boss. Terminals with kitty's graphics protocol get the pictures; the rest get
+/// the same film in letters. No terminal code: only what to send.
+namespace bl00dtype.films
+
+/// The film's number in the terminal, away from the pictures'. Only one is there at a time.
+const ID: u64 = 0xB20D00
+
+pub fn has(slug: str) -> bool { NAMES.find_index({ n => n == slug }) is .Some(_) }
+
+priv fn index(slug: str) -> u64 { NAMES.find_index({ n => n == slug }) ?? 0 }
+
+/// Sends every frame of a film, stopped at the first.
+pub fn upload(slug: str) -> str {
+    let out = ""
+    let all = pictures_of(index(slug))
+    bl00dtype.pictures.send(mut out, "a=t,f=100,t=d,i=$ID,q=2", all[0])
+    for n in 1..all.len() { bl00dtype.pictures.send(mut out, "a=f,f=100,t=d,i=$ID,X=1,z=$FRAME_MS,q=2", all[n]) }
+    out.push("\x1b_Ga=a,i=$ID,s=1,c=1,q=2\x1b\\")
+    out
+}
+
+/// Puts the film on the screen, from this cell, counted from 0.
+pub fn place(x: u64, y: u64, cols: u64, rows: u64) -> str { "\x1b[${y + 1};${x + 1}H\x1b_Ga=p,i=$ID,p=1,c=$cols,r=$rows,C=1,q=2\x1b\\" }
+
+/// Turns to a frame, counted from 0.
+pub fn turn(n: u64) -> str { "\x1b_Ga=a,i=$ID,c=${n + 1},q=2\x1b\\" }
+
+/// Takes it off, and frees its memory.
+pub const FORGET: str = "\x1b_Ga=d,d=I,i=$ID,q=2\x1b\\"
+
+/// A film in letters. Each frame is its letters and a hexadecimal digit for the colour of each.
+pub struct Reel { pub frames: Vec<(str, str)>, pub colours: [u32; 16] }
+
+pub fn letters(slug: str) -> Reel { letters_of(index(slug)) }
+
+/// How long it lasts, with a moment on the last frame.
+pub fn length_ms() -> u64 { FRAMES * FRAME_MS + 900 }
+pub fn frame_at(ms: u64) -> u64 { std.num.min(ms / FRAME_MS, FRAMES - 1) }

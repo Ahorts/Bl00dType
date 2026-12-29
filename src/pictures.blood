@@ -3,9 +3,9 @@
 /// colour that says which picture. No terminal code: only what to send.
 namespace bl00dtype.pictures
 
-/// How long each frame shows. The last is a blink.
-const FRAME_MS: u64 = 550
-const BLINK_MS: u64 = 160
+/// How long each frame shows: rooms are slow, and what burns is not.
+const ROOM_MS: u64 = 450
+const FACE_MS: u64 = 140
 /// The picture numbers, which must not clash with other programs' in the same window.
 const FIRST_ID: u64 = 0xB10D00
 /// The most base64 the protocol takes at once.
@@ -57,7 +57,7 @@ pub fn can_show(reply: str, terminal: str) -> bool {
 }
 
 /// One command, in as many pieces as it takes.
-priv fn send(mut out: str, keys: str, data: str) {
+pub fn send(mut out: str, keys: str, data: str) {
     let at: u64 = 0
     while at < data.len() {
         let end = std.num.min(at + CHUNK, data.len())
@@ -71,16 +71,16 @@ priv fn send(mut out: str, keys: str, data: str) {
 /// Sends a picture, to be `cols` by `rows` cells big, and starts it moving unless it should keep still.
 pub fn upload(id: u64, cols: u64, rows: u64, is_still: bool) -> str {
     let frames = frames_of(NAMES[id - FIRST_ID])
+    let ms = if is_place(id) { ROOM_MS } else { FACE_MS }
     let out = ""
     send(mut out, "a=t,f=100,t=d,i=$id,q=2", frames[0].2)
     if !is_still && frames.len() > 1 {
         for n in 1..frames.len() {
             let (x, y, data) = frames[n]
-            let ms = if n + 1 == frames.len() { BLINK_MS } else { FRAME_MS }
             // On top of the first frame, replacing what is there.
             send(mut out, "a=f,f=100,t=d,i=$id,x=$x,y=$y,c=1,X=1,z=$ms,q=2", data)
         }
-        out.push("\x1b_Ga=a,i=$id,r=1,z=$FRAME_MS,q=2\x1b\\\x1b_Ga=a,i=$id,s=3,v=1,q=2\x1b\\")
+        out.push("\x1b_Ga=a,i=$id,r=1,z=$ms,q=2\x1b\\\x1b_Ga=a,i=$id,s=3,v=1,q=2\x1b\\")
     }
     out.push(place(id, cols, rows))
     out
