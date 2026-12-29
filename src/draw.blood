@@ -139,7 +139,7 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
         f.buffer.label(foot, "Start typing. Tab, Enter restarts.", .Left, quiet)
     } else {
         let used = f.buffer.write(foot, band.name, label)
-        let _ = f.buffer.write(batatui.rect(foot.x + used, foot.y, batatui.sub(foot.w, used + 12), 1), ". ${band.line}", quiet)
+        let _ = f.buffer.write(batatui.rect(foot.x + used, foot.y, batatui.sub(foot.w, used + 12), 1), ". ${band.lines[0]}", quiet)
     }
     f.buffer.label(foot, "Esc menu", .Right, quiet)
     if s.run.is_flat { draw_box(mut f, k, heat, accent, ["Flatlined.", "Press any key to resuscitate."]) }
@@ -174,7 +174,7 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     }
     let width = batatui.min(area.w - 2, 68)
     let band = bl00dtype.verdict.diagnose(r.bpm)
-    let lines: Vec<batatui.Span> = [batatui.span(band.name, label), batatui.span(band.line, text)]
+    let lines: Vec<batatui.Span> = [batatui.span(band.name, label), batatui.span(if width < 68 { band.lines[0].clone() } else { band.line(r.case_number) }, text)]
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { lines.push(batatui.span("${k.glyphs.warning} Arrhythmia detected", warning)) }
     if r.flatlined { lines.push(batatui.span("${k.glyphs.warning} Flatlined, then resuscitated", warning)) }
     if !card.problem_keys.is_empty() {

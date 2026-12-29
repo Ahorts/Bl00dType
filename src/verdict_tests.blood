@@ -14,7 +14,7 @@ test "spec thresholds" {
     assert diagnose(0).name == "Bradycardia"
     assert diagnose(19).name == "Bradycardia"
     assert diagnose(20).name == "Low blood pressure"
-    assert diagnose(40).line == "Healthy. Boring, but healthy."
+    assert diagnose(40).lines[0] == "Healthy. Boring, but healthy."
     assert diagnose(79).name == "Elevated"
     assert diagnose(80).name == "Stage 1 Hypertension"
     assert diagnose(139).name == "Stage 2 Hypertension"
@@ -29,4 +29,12 @@ test "severe means Stage 2 or crisis" {
     assert !is_severe(109)
     assert is_severe(110)
     assert is_severe(140)
+}
+test "the doctor has something else to say now and then, and it fits" {
+    for b in bands() {
+        let seen: Vec<str> = []
+        for n in 0..60u64 { if !seen.contains(b.line(n)) { seen.push(b.line(n)) } }
+        assert seen.len() == b.lines.len() && b.line(9) == b.line(9)
+        for line in b.lines { assert line.len() <= 62 }
+    }
 }

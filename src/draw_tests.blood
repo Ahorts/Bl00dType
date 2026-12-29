@@ -210,7 +210,7 @@ test "the card shows every result, even on the smallest screen and with a long f
             let shown = card_drawn(card_of(bpm, batatui.repeat("fact ", 200)), kit(.Unicode, .Full, false), w, h).buffer.plain()
             for part in ["CHECKUP RESULTS · CASE #0142", "o options", "SpO2", "88%", "Irregular beats", "Problem keys: R x3, space x2, E x1", "Arrhythmia detected",
                 "Flatlined, then resuscitated", "Chronic inflammation of the letter R", "Dr. B. Lood (not a doctor)", "Enter next", "q menu",
-                bl00dtype.verdict.diagnose(bpm).name, bl00dtype.verdict.diagnose(bpm).line, "╔", "╝"] { assert shown.contains(part) }
+                bl00dtype.verdict.diagnose(bpm).name, if w < 80 { bl00dtype.verdict.diagnose(bpm).lines[0].clone() } else { bl00dtype.verdict.diagnose(bpm).line(142) }, "╔", "╝"] { assert shown.contains(part) }
         }
     }
 }
