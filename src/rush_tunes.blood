@@ -1,0 +1,24 @@
+/// Tunes to type to. All are the program's own.
+namespace bl00dtype.music
+
+priv fn rush_tunes() -> Vec<(str, Tune)> {
+    [
+        ("rush", Tune {
+            eighth_ms: 200, beat: .Rock, strings: "........########", organ: "....####........", chords: "Am Am F G Am Am F E Dm Dm Am Am F G E E"
+            melody: "A4 C5 E5 A5 - G5 E5 - A5 - G5 E5 D5 C5 D5 - C5 - A4 C5 F5 - E5 C5 D5 - B4 D5 G5 - F5 D5 A4 C5 E5 A5 - B5 A5 - G5 - E5 G5 E5 D5 C5 - A4 C5 F5 A5 - G5 F5 E5 G#4 B4 E5 - D5 B4 G#4 . D5 - F5 A5 - F5 D5 - A5 G5 F5 E5 D5 - F5 - E5 - C5 E5 A5 - E5 C5 E5 D5 C5 B4 A4 - . . F5 - A5 C6 - A5 F5 - G5 - B5 D6 - B5 G5 - E5 F5 E5 D5 C5 B4 A4 G#4 B4 - E5 - G#5 - B5 ."
+        })
+        // Half past three. Something is humming, and it is not the fridge.
+        ("graveyard-shift", Tune {
+            eighth_ms: 210, beat: .Rock, duty: 0.25, chords: "Dm Dm A# F Gm Gm A A Dm Dm A# C Gm A Dm Dm", strings: "....####", organ: "........########", bell: "#..."
+            melody: "D4 F4 A4 - D5 - A4 - | E5 - D5 - A4 - F4 - | D5 - A#4 - F4 - A#4 - | C5 - A4 - F4 - . . | G4 A#4 D5 - G5 - D5 - | F5 - D5 - A#4 - G4 - | A4 C#5 E5 - A5 - G5 - | E5 - C#5 - A4 - . . | D5 - - - F5 - A5 - | G#5 - A5 - F5 - D5 - | A#5 - A5 - F5 - D5 - | E5 - G5 - C5 - - - | D5 - A#4 - G4 - A#4 - | C#5 - E5 - G5 - - - | F5 E5 D5 A4 F4 A4 D5 F5 | D5 - - - A4 - . ."
+        })
+        // Everybody is running. Nobody has said where.
+        ("code-blue", Tune {
+            eighth_ms: 185, beat: .Metal, duty: 0.125, root: "D2", chords: "0 0 3 0 0 0 1 0 5 5 3 3 1 1 0 6", strings: "........########", bell: "#......."
+            riff: "0-000-000-003-1- 0-000-000-0-5-3-"
+            melody: "D5 - - - A4 - D5 - | F5 - E5 - D5 - . . | F5 - - - C5 - F5 - | D5 - C5 - A4 - . . | D5 - - - A4 - D5 - | G#5 - G5 - F5 - D5 - | D#5 - - - G4 - A#4 - | A4 - - - . . . . | G4 A#4 D5 - A#4 - G4 - | G4 A#4 D#5 - D5 - A#4 - | F4 A4 C5 - A4 - F4 - | A4 C5 F5 - E5 - C5 - | D#5 - A#4 - G4 - A#4 - | G5 - D#5 - A#4 - - - | A4 D5 F5 - A5 - F5 - | G#4 - C5 - D#5 - C5 -"
+        })
+    ]
+}
+
+pub fn Track.for_typing() -> Vec<Track> { [Track.Rush(n) for n in 0..rush_tunes().len()] }

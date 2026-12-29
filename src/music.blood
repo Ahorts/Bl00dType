@@ -6,8 +6,8 @@ namespace bl00dtype.music
 pub enum Track {
     /// The menus: slow, with a heartbeat for a drum.
     Ward
-    /// Typing.
-    Rush
+    /// Typing, by number.
+    Rush(u64)
     /// A boss, by number. Each has their own.
     Boss(u64)
     /// A race, by number: two versions of every tune.
@@ -51,26 +51,29 @@ priv fn tune_of(t: Track) -> Tune {
             eighth_ms: 300, beat: .Heart, chords: "Am Am F F Dm Dm E E", deep: "..##.###", strings: "....####", bell: "#..."
             melody: "A4 - . E5 - D5 C5 - B4 - C5 - A4 - - . F4 - . C5 - B4 A4 - G4 - A4 - F4 - - . D5 - . F5 - E5 D5 - C5 - B4 - A4 - . . B4 - . G#4 - . E5 - D5 - B4 - G#4 - - ."
         }
-        .Rush => Tune {
-            eighth_ms: 200, beat: .Rock, strings: "........########", organ: "....####........", chords: "Am Am F G Am Am F E Dm Dm Am Am F G E E"
-            melody: "A4 C5 E5 A5 - G5 E5 - A5 - G5 E5 D5 C5 D5 - C5 - A4 C5 F5 - E5 C5 D5 - B4 D5 G5 - F5 D5 A4 C5 E5 A5 - B5 A5 - G5 - E5 G5 E5 D5 C5 - A4 C5 F5 A5 - G5 F5 E5 G#4 B4 E5 - D5 B4 G#4 . D5 - F5 A5 - F5 D5 - A5 G5 F5 E5 D5 - F5 - E5 - C5 E5 A5 - E5 C5 E5 D5 C5 B4 A4 - . . F5 - A5 C6 - A5 F5 - G5 - B5 D6 - B5 G5 - E5 F5 E5 D5 C5 B4 A4 G#4 B4 - E5 - G#5 - B5 ."
-        }
+        .Rush(n) => rush_tunes()[n].1.clone()
         .Boss(n) => boss_tunes()[n].1.clone()
         .Race(n) => { let t = race_tunes()[n / 2].1.clone(); if n % 2 == 0 { t } else { remix(t) } }
     }
 }
 
-pub fn Track.slug(t: Track) -> str { match t { .Ward => "ward", .Rush => "rush", .Boss(n) => "boss-${boss_tunes()[n].0}", .Race(n) => "race-${race_tunes()[n / 2].0}-${n % 2 + 1}" } }
+pub fn Track.slug(t: Track) -> str { match t { .Ward => "ward", .Rush(n) => rush_tunes()[n].0.clone(), .Boss(n) => "boss-${boss_tunes()[n].0}", .Race(n) => "race-${race_tunes()[n / 2].0}-${n % 2 + 1}" } }
 
 /// The tune of the boss with this slug.
 pub fn Track.boss(slug: str) -> Track {
     let all = boss_tunes()
     for i in 0..all.len() { if all[i].0 == slug { return .Boss(i) } }
-    .Rush
+    .Rush(0)
 }
 
 /// What plays while this character's card is up: a boss's own tune, or the menu's for anyone else.
 pub fn Track.card(slug: str) -> Track { if Track.boss(slug) is .Boss(n) { .Boss(n) } else { .Ward } }
+
+/// One of these by chance, but not the one before. `roll` is any number.
+pub fn Track.pick(from: Vec<Track>, last: Option<Track>, roll: u64) -> Track {
+    let fresh = [t for t in from if last != Option.Some(t)]
+    if fresh.is_empty() { from[0] } else { fresh[roll % fresh.len()] }
+}
 
 priv fn steps_of(t: Tune) -> Vec<str> { [step.clone() for step in t.melody.split(" ") if step != "|"] }
 
