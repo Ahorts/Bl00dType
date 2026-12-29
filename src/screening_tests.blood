@@ -1,0 +1,32 @@
+namespace bl00dtype.draw
+
+test "every boss has a film, and it fits every window" {
+    for b in bl00dtype.cast.bosses() {
+        assert bl00dtype.films.has(b.slug)
+        let reel = bl00dtype.films.letters(b.slug)
+        assert reel.frames.len() == bl00dtype.films.FRAMES
+        for frame in reel.frames { assert frame.0.len() == bl00dtype.films.COLS * bl00dtype.films.ROWS && frame.1.len() == frame.0.len() && is_ascii(frame.0) }
+        for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (188, 44), (300, 80), (60, 70)] {
+            let at = film_area(batatui.rect(0, 0, w, h), 1)
+            assert at.right() <= w && at.bottom() + 2 <= h && at.w == at.h * 4 && at.w > 0
+        }
+        // The name comes with the light, and the move after it.
+        let (early, late) = (frame(80, 24), frame(80, 24))
+        film(mut early, kit(.Unicode, .Full, false), b, reel, 0, false)
+        film(mut late, kit(.Unicode, .Full, false), b, reel, bl00dtype.films.length_ms(), false)
+        let name = std.text.ascii_upper_str(b.name)
+        assert !early.buffer.plain().contains(name) && late.buffer.plain().contains(name) && late.buffer.plain().contains(b.move_name)
+        assert is_ascii(late.buffer.plain())
+        // Under a real picture there is nothing but the words.
+        let bare = frame(80, 24)
+        film(mut bare, kit(.Unicode, .Full, false), b, reel, bl00dtype.films.length_ms(), true)
+        assert !bare.buffer.plain().contains("%") && bare.buffer.plain().contains(name)
+    }
+    assert !bl00dtype.films.has("clot")
+}
+test "a film is offered on a boss's card, unless everything should keep still" {
+    let boss = bl00dtype.cast.bosses()[0].clone()
+    let s = dossier(boss, .None)
+    assert foot_of(s, kit(.Unicode, .Full, false)).contains("w watch") && !foot_of(s, kit(.Unicode, .Full, true)).contains("w watch")
+    assert !foot_of(chapter(boss, 1), kit(.Unicode, .Full, false)).contains("w watch")
+}

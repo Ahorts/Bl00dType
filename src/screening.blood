@@ -1,0 +1,38 @@
+/// The screen a boss's film is shown on.
+namespace bl00dtype.draw
+
+/// Where the film goes: as large as fits, twice as wide as it is high, with two rows under it for the words.
+pub fn film_area(area: batatui.Rect, size: u64) -> batatui.Rect {
+    let rows = std.num.min(batatui.sub(area.h, 3 * size), area.w / 4)
+    batatui.rect(area.x + (area.w - rows * 4) / 2, area.y + (area.h - 3 * size - rows) / 2, rows * 4, rows)
+}
+
+/// How big the words under a film are.
+pub fn film_size(k: Kit, area: batatui.Rect) -> u64 { k.times(area, ROOMY.0, ROOMY.1) }
+
+/// A frame of a film, in letters unless a picture goes on top, and who it is once they are out of the dark.
+pub fn film(mut f: batatui.Frame, k: Kit, who: bl00dtype.cast.Character, reel: bl00dtype.films.Reel, ms: u64, has_picture: bool) {
+    let area = f.buffer.area
+    let black = bl00dtype.heat.Rgb { r: 6, g: 2, b: 4 }
+    f.buffer.paint(area, batatui.Style { bg: k.depth.ink(black) })
+    let size = film_size(k, area)
+    let at = film_area(area, size)
+    let n = bl00dtype.films.frame_at(ms)
+    if !has_picture {
+        let (marks, colours) = reel.frames[n].clone()
+        let inks = [batatui.fg(k.depth.ink(rgb_of(c))) for c in reel.colours]
+        for y in 0..at.h {
+            let row = y * bl00dtype.films.ROWS / at.h * bl00dtype.films.COLS
+            for x in 0..at.w {
+                let i = row + x * bl00dtype.films.COLS / at.w
+                if marks.byte(i) != ' ' { f.buffer.set(at.x + x, at.y + y, marks[i..i + 1].clone(), inks[hex(colours.byte(i))]) }
+            }
+        }
+    }
+    let words = batatui.fg(k.depth.ink(bl00dtype.heat.Rgb { r: 255, g: 241, b: 241 }))
+    let soft = batatui.fg(k.depth.ink(bl00dtype.heat.Rgb { r: 176, g: 158, b: 162 }))
+    let line = batatui.rect(area.x, at.bottom() + size / 2, area.w, size)
+    // Halfway through, they step into the light.
+    if n * 2 >= bl00dtype.films.FRAMES { label_big(mut f, line, size, std.text.ascii_upper_str(who.name), bold(words)) }
+    if n * 3 >= bl00dtype.films.FRAMES * 2 { label_big(mut f, batatui.rect(area.x, line.y + size, area.w, size), size, who.move_name, soft) }
+}

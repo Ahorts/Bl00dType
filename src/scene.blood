@@ -27,6 +27,8 @@ pub struct Scene {
     /// Words that fill the screen behind the card, if any.
     pub backdrop: str = ""
     pub keys: str
+    /// Whether `w` shows their film.
+    pub has_film: bool = false
 }
 
 /// Before a race with a rival, the first time they turn up.
@@ -64,7 +66,7 @@ priv fn stats(who: bl00dtype.cast.Character) -> Vec<(str, Tone)> {
 pub fn dossier(who: bl00dtype.cast.Character, blocker: Option<bl00dtype.cast.Character>) -> Scene {
     let lines: Vec<(str, Tone)> = [(if blocker is .Some(first) { "You have to beat ${first.short} first." } else { "Opens when your best is ${who.bpm - bl00dtype.boss.REACH_BPM} BPM." }, .Strong), ("", .Plain)]
     lines.append_move(stats(who))
-    Scene { title: "SPECIMEN", who: who.clone(), lines, keys: "Esc back" }
+    Scene { title: "SPECIMEN", who: who.clone(), lines, keys: "Esc back", has_film: true }
 }
 
 /// Before a boss fight.
@@ -72,7 +74,7 @@ pub fn boss_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
     let who = race.who
     let lines: Vec<(str, Tone)> = [(quoted(who.starts[turn % who.starts.len()]), .Strong), ("", .Plain)]
     lines.append_move(stats(who))
-    Scene { title: "BOSS · ${race.target_bpm} BPM", who: who.clone(), lines, keys: "Enter begin    Esc flee" }
+    Scene { title: "BOSS · ${race.target_bpm} BPM", who: who.clone(), lines, keys: "Enter begin    Esc flee", has_film: true }
 }
 
 /// After a boss fight. `clock` is the time of day, such as "03:15".
@@ -135,7 +137,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
                 picture(mut f, batatui.rect(inside.x, inside.y, size.0, size.1), id)
                 let _ = f.buffer.write(inside.row(size.1 + 1), spaced(sc.who, inside.w), label)
                 for y in 0..rows.len() { let _ = f.buffer.write(inside.row(size.1 + 3 + y), rows[y].0, k.ink(k.palette.text, heat)) }
-                f.buffer.label(batatui.rect(area.x, batatui.min(box.bottom(), area.h - 1), area.w, 1), sc.keys, .Center, quiet)
+                f.buffer.label(batatui.rect(area.x, batatui.min(box.bottom(), area.h - 1), area.w, 1), foot_of(sc, k), .Center, quiet)
                 return
             }
         }
@@ -186,7 +188,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
     let foot = batatui.rect(area.x, whole.bottom() - 1, area.w, 1)
     f.buffer.clear(foot)
     f.buffer.paint(foot, batatui.Style { bg: k.depth.ink(edge) })
-    f.buffer.label(foot, sc.keys, .Center, quiet)
+    f.buffer.label(foot, foot_of(sc, k), .Center, quiet)
 }
 
 priv fn wrapped(lines: [(str, Tone)], width: u64) -> Vec<(str, Tone)> {
@@ -291,3 +293,6 @@ pub fn pictures_in(f: batatui.Frame) -> Vec<(u64, u64, u64)> {
     for p in last { if bl00dtype.pictures.place_of(f.buffer.cells[p.1].symbol) is .Some(at) { found.push((p.0, at.1 + 1, at.0 + 1)) } }
     found
 }
+
+/// What to press. Films move, so there are none for those who want it still.
+priv fn foot_of(sc: Scene, k: Kit) -> str { if sc.has_film && !k.is_calm { "${sc.keys}    w watch" } else { sc.keys.clone() } }
