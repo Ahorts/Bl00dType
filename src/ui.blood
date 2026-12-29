@@ -397,6 +397,9 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         }
         let challenger = clinic.challenger(card.reading, visit)
         if challenger is .Some(boss) { if card.quote.is_empty() { card.quote = "${boss.name} is waiting outside." } }
+        if visit.race is .None && card.quote.is_empty() {
+            if bl00dtype.boss.heckle(bl00dtype.cast.bosses(), clinic.fights, card.reading.bpm, card.reading.case_number) is .Some(said) { card.quote = "${said.0}: ${bl00dtype.draw.quoted(said.1)}" }
+        }
         loop {
             match show_card(fd, mut view, mut card)? {
                 .Copy => {

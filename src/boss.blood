@@ -100,6 +100,25 @@ pub fn next(bosses: [bl00dtype.cast.Character], best_bpm: u64, fights: [Fight]) 
     bosses[last].clone()
 }
 
+/// What a boss has to say about an ordinary run: who, and the words. Those you have not beaten and are
+/// nowhere near are rude about it, and now and then one you did beat is sore. `n` picks, so the same case
+/// always gets the same answer.
+pub fn heckle(bosses: [bl00dtype.cast.Character], fights: [Fight], run_bpm: u64, n: u64) -> Option<(str, str)> {
+    let rude: Vec<bl00dtype.cast.Character> = []
+    let sore: Vec<bl00dtype.cast.Character> = []
+    for b in bosses {
+        if wins(fights, b.slug) > 0 { sore.push(b.clone()) } else if run_bpm + REACH_BPM < b.bpm { rude.push(b.clone()) }
+    }
+    let rng = std.rand.Rng { state: n + 1 }
+    if !sore.is_empty() && (rude.is_empty() || rng.below(4) == 0) {
+        let b = sore[rng.below(sore.len())].clone()
+        return .Some((b.short, b.grudge))
+    }
+    if rude.is_empty() { return .None }
+    let b = rude[rng.below(rude.len())].clone()
+    .Some((b.short, std.text.join(b.sass[rng.below(b.sass.len())].split("{bpm}"), "$run_bpm")))
+}
+
 /// Who comes looking for you after a run this fast: the next boss, if you are nearly at their speed.
 pub fn challenger(bosses: [bl00dtype.cast.Character], best_bpm: u64, fights: [Fight], run_bpm: u64) -> Option<bl00dtype.cast.Character> {
     let boss = next(bosses, best_bpm, fights)

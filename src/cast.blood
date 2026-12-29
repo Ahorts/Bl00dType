@@ -54,6 +54,9 @@ pub struct Character {
     pub move_name: str = ""
     pub move_does: str = ""
     pub weakness: str = ""
+    /// Bosses only: what they think of your results before you beat them, and after.
+    pub sass: Vec<str> = []
+    pub grudge: str = ""
     /// Bosses only: their speed, their trick and what they make you type.
     pub bpm: u64 = 0
     pub quirk: Quirk = .None
@@ -108,6 +111,8 @@ pub fn parse(slug: str, source: str) -> Character fails { BadCharacter } {
             "passed:" => c.passed = value
             "wins:" => c.wins = value
             "loses:" => c.loses = value
+            "sass:" => c.sass.push(value)
+            "grudge:" => c.grudge = value
             _ => fail BadCharacter { slug: slug.clone(), line: number }
         }
     }
