@@ -17,6 +17,7 @@ pub struct List {
     pub row: u64 = 0
     /// A line at the bottom, such as the patient's rank.
     pub status: str = ""
+    pub scenery: bl00dtype.draw.Backdrop = .Night
     /// The main menu: the big title, a heartbeat, and a question before leaving.
     pub is_home: bool = false
     pub is_leaving: bool = false
@@ -78,7 +79,7 @@ pub fn rivals(last: bl00dtype.rival.Rival) -> List {
         let who = bl00dtype.cast.rival(r.slug())
         items.push(Item { label: r.name(), note: who.about.clone(), who: .Some(who.clone()) })
     }
-    List { title: "RIVALS", items, row }
+    List { title: "RIVALS", items, row, scenery: .Cells }
 }
 
 /// Every boss. The next one to beat is picked already.

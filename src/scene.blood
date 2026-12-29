@@ -118,6 +118,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
         for y in 0..area.h { let _ = f.buffer.write(area.row(y), line[y * 7 % (sc.backdrop.len() + 2)..], faint) }
     }
 
+    draw_backdrop(mut f, k, if sc.backdrop.is_empty() { area } else { batatui.rect(0, 0, 0, 0) }, .Cells, edge, heat, now_ns / 1000000)
     let width = batatui.min(area.w - 2, 76)
     let art_width = bl00dtype.cast.PIXELS
     let text_width = width - art_width - 8

@@ -3,7 +3,7 @@ namespace bl00dtype.draw
 priv fn plain_list(l: bl00dtype.ui.List, k: Kit, w: u64, h: u64) -> str {
     let (m, now) = monitor_at(48)
     let f = frame(w, h)
-    list(mut f, l, m, k, now)
+    list(mut f, l, m, k, now, 5000)
     f.buffer.plain()
 }
 priv fn new_clinic() -> bl00dtype.clinic.Clinic { bl00dtype.clinic.Clinic { packs: [], rng: std.rand.Rng { state: 1 } } }
@@ -60,5 +60,27 @@ test "every chapter fits, with the way out" {
             let words = all[i].story.split(" ")
             assert shown.contains(words[words.len() - 1])
         }
+    }
+}
+test "the scenery moves, keeps still when calm, and never hides the text" {
+    let k = kit(.Unicode, .Full, false)
+    for which in [Backdrop.Night, Backdrop.Cells, Backdrop.Rain] {
+        let (a, b, still, later) = (frame(80, 24), frame(80, 24), frame(80, 24), frame(80, 24))
+        let back = k.palette.background.at(0.0)
+        draw_backdrop(mut a, k, a.buffer.area, which, back, 0.0, 1000)
+        draw_backdrop(mut b, k, b.buffer.area, which, back, 0.0, 12000)
+        assert a.buffer.plain().contains("▀") && a.buffer.cells != b.buffer.cells
+        let calm = kit(.Unicode, .Full, true)
+        draw_backdrop(mut still, calm, still.buffer.area, which, back, 0.0, 1000)
+        draw_backdrop(mut later, calm, later.buffer.area, which, back, 0.0, 12000)
+        assert still.buffer.cells == later.buffer.cells
+        for (w, h) in [(1u64, 1u64), (5, 3), (300, 90)] { let f = frame(w, h); draw_backdrop(mut f, k, f.buffer.area, which, back, 0.0, 99999999) }
+        let none = frame(80, 24)
+        draw_backdrop(mut none, kit(.Unicode, .None, false), none.buffer.area, which, back, 0.0, 1000)
+        assert !none.buffer.plain().contains("▀")
+    }
+    for p in [bl00dtype.theme.dark(), bl00dtype.theme.light(), bl00dtype.theme.blood_moon(), bl00dtype.theme.nocturne()] {
+        let behind = bl00dtype.heat.mix(p.background.at(0.15), p.accent.at(0.15), FAINTNESS)
+        for ink in [p.text, p.untyped, p.accent] { assert bl00dtype.theme.contrast(ink.at(0.15), behind) >= 3.9 }
     }
 }
