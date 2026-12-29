@@ -1,0 +1,192 @@
+namespace bl00dtype.draw
+
+const MS: u64 = 1000000
+
+priv fn kit(set: bl00dtype.theme.GlyphSet, depth: bl00dtype.theme.Depth, is_calm: bool) -> Kit {
+    Kit { palette: bl00dtype.theme.dark(), depth, glyphs: set.glyphs(), is_calm }
+}
+priv fn screen_of(text: str) -> bl00dtype.ui.Screen {
+    let passage = bl00dtype.packs.Passage { id: "t/1", pack_name: "Test Ward", difficulty: 1, text: text.clone() }
+    bl00dtype.ui.Screen { run: bl00dtype.session.Run.new(move passage), case_number: 142, escalated: false }
+}
+/// A monitor that has run at `bpm` for ten seconds, and the time it shows.
+priv fn monitor_at(bpm: u64) -> (bl00dtype.monitor.Monitor, u64) {
+    let m = bl00dtype.monitor.Monitor.new(0)
+    for step in 1..=300u64 { m.advance(step * 33 * MS, bpm) }
+    (m, 9900 * MS)
+}
+priv fn frame(w: u64, h: u64) -> batatui.Frame { batatui.Terminal {}.frame(batatui.rect(0, 0, w, h)) }
+priv fn drawn(s: bl00dtype.ui.Screen, bpm: u64, k: Kit, w: u64, h: u64) -> batatui.Frame {
+    let (m, now) = monitor_at(bpm)
+    let f = frame(w, h)
+    screen(mut f, s, m, bpm, k, now)
+    f
+}
+priv fn is_ascii(text: str) -> bool {
+    for i in 0..text.len() { if text.byte(i) > 126 { return false } }
+    true
+}
+
+test "letters are coloured by how they were typed" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("abcd")
+        s.run.press('a')
+        s.run.press('x')
+        let f = drawn(s, 0, kit(.Unicode, .Full, false), 80, 24)
+        let p = bl00dtype.theme.dark()
+        let b = f.buffer
+        let row = b.plain().split("\n").find_index({ line => line.contains("abcd") }) ?? 0
+        let x = b.index(4, row)
+        assert b.cells[x].symbol == "a"
+        assert b.cells[x].style.fg == full_color(p.good.at(0.0))
+        assert b.cells[x + 1].style.fg == full_color(p.mistake.at(0.0))
+        assert b.cells[x + 1].style.add == batatui.UNDERLINED
+        assert b.cells[x + 2].style.add == batatui.REVERSED
+        assert b.cells[x + 3].style.fg == full_color(p.untyped.at(0.0))
+    }
+}
+priv fn full_color(c: bl00dtype.heat.Rgb) -> batatui.Color { .Rgb(c.r, c.g, c.b) }
+
+test "the monitor shows its parts at 80x24 with every built-in passage" {
+    provide { std.sys.Clock.Fixed } {
+        for pack in bl00dtype.packs.built_in()? {
+            for passage in pack.passages {
+                let shown = drawn(screen_of(passage.text), 0, kit(.Unicode, .Full, false), 80, 24).buffer.plain()
+                assert shown.contains("BL00DTYPE ── CASE #0142 · TEST WARD")
+                assert shown.contains("SpO2 100%")
+                assert shown.contains("Dose 0%")
+                assert shown.contains("ECG")
+                for r in rows(passage.text, 72) { assert shown.contains(passage.text[r.0..r.1].trim()) }
+            }
+        }
+    }
+}
+test "the frame changes from rounded to square to double with heat" {
+    provide { std.sys.Clock.Fixed } {
+        let k = kit(.Unicode, .Full, false)
+        assert drawn(screen_of("abc"), 40, k, 80, 24).buffer.cells[0].symbol == "╭"
+        assert drawn(screen_of("abc"), 90, k, 80, 24).buffer.cells[0].symbol == "┌"
+        assert drawn(screen_of("abc"), 150, k, 80, 24).buffer.cells[0].symbol == "╔"
+        assert !drawn(screen_of("abc"), 119, k, 80, 24).buffer.plain().contains("CRISIS")
+        assert drawn(screen_of("abc"), 150, k, 80, 24).buffer.plain().contains("CRISIS")
+    }
+}
+test "ASCII glyphs draw nothing but ASCII" {
+    provide { std.sys.Clock.Fixed } {
+        for bpm in [0u64, 90, 150] {
+            let s = screen_of("abc def")
+            s.run.press('a')
+            s.escalated = true
+            s.is_leaving = true
+            assert is_ascii(drawn(s, bpm, kit(.Ascii, .Full, false), 80, 24).buffer.plain())
+        }
+        for ms in [0u64, 500, 1000] {
+            let f = frame(80, 24)
+            splash(mut f, kit(.Ascii, .Full, false), ms)
+            assert is_ascii(f.buffer.plain())
+        }
+    }
+}
+test "NO_COLOR and 256 colours reach every cell" {
+    provide { std.sys.Clock.Fixed } {
+        for bpm in [0u64, 150] {
+            let s = screen_of("abc def")
+            s.run.press('x')
+            s.is_leaving = true
+            for c in drawn(s, bpm, kit(.Unicode, .None, false), 80, 24).buffer.cells {
+                assert c.style.fg is .Reset | .Inherit
+                assert c.style.bg is .Reset | .Inherit
+            }
+            for c in drawn(s, bpm, kit(.Unicode, .Indexed, false), 80, 24).buffer.cells {
+                assert !(c.style.fg is .Rgb(_, _, _)) && !(c.style.bg is .Rgb(_, _, _))
+            }
+        }
+    }
+}
+test "calm mode keeps the screen still through a crisis" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("abc")
+        let k = kit(.Unicode, .Full, true)
+        let m = monitor_at(200).0
+        let first = frame(80, 24)
+        screen(mut first, s, m, 200, k, 9900 * MS)
+        for later in 1..40u64 {
+            let f = frame(80, 24)
+            screen(mut f, s, m, 200, k, 9900 * MS + later * 10 * MS)
+            for i in 0..f.buffer.cells.len() {
+                assert f.buffer.cells[i].style == first.buffer.cells[i].style
+                // Only the small heart may change.
+                if f.buffer.cells[i].symbol != first.buffer.cells[i].symbol { assert f.buffer.cells[i].symbol is "♡" | "♥" }
+            }
+        }
+    }
+}
+test "text stays readable while the screen flashes" {
+    for p in [bl00dtype.theme.dark(), bl00dtype.theme.light()] {
+        let back = bl00dtype.heat.mix(p.background.at(1.0), p.accent.at(1.0), FLASH)
+        let label = bl00dtype.heat.mix(p.accent.at(1.0), p.text.at(1.0), 0.6)
+        assert bl00dtype.theme.contrast(label, back) >= 4.0
+        for ink in [p.text, p.untyped, p.good, p.mistake] { assert bl00dtype.theme.contrast(ink.at(1.0), back) >= 4.0 }
+    }
+}
+test "a passage too long for the room scrolls with the cursor" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("${batatui.repeat("word ", 600)}end")
+        let k = kit(.Unicode, .Full, false)
+        assert !drawn(s, 0, k, 80, 24).buffer.plain().contains("end")
+        for _ in 0..2999 { s.run.press('w') }
+        let shown = drawn(s, 0, k, 80, 24).buffer.plain()
+        assert shown.contains("end")
+        assert shown.contains("Dose 99%")
+        assert shown.contains("BL00DTYPE")
+    }
+}
+test "a full dose is complete, and leaving asks" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("ab")
+        s.run.press('a')
+        s.run.press('b')
+        assert drawn(s, 0, kit(.Nerd, .Full, false), 80, 24).buffer.plain().contains("Dose complete")
+        s.is_leaving = true
+        assert drawn(s, 0, kit(.Nerd, .Full, false), 80, 24).buffer.plain().contains("y leave    n stay")
+    }
+}
+test "odd sizes never crash" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of(bl00dtype.packs.built_in()?[0].passages[0].text)
+        s.is_leaving = true
+        for w in [0u64, 1, 2, 49, 50, 79, 300] {
+            for h in [0u64, 1, 2, 17, 18, 100] {
+                let _ = drawn(s, 200, kit(.Unicode, .Full, false), w, h)
+                let f = frame(w, h)
+                splash(mut f, kit(.Unicode, .Full, false), 700)
+            }
+        }
+    }
+}
+test "the ECG trace joins up" {
+    assert trace_mark(1, 1, 1, false) == "─"
+    assert trace_mark(1, 1, 2, false) == ""
+    assert trace_mark(1, 3, 1, false) == "╯"
+    assert trace_mark(1, 3, 2, false) == "│"
+    assert trace_mark(1, 3, 3, false) == "╭"
+    assert trace_mark(3, 0, 3, false) == "╮"
+    assert trace_mark(3, 0, 0, false) == "╰"
+    assert trace_mark(0, 1, 1, true) == "/"
+}
+test "blood runs further down the splash with time" {
+    let k = kit(.Unicode, .Full, false)
+    let inked: Vec<u64> = []
+    for ms in [0u64, 400, 1000] {
+        let f = frame(80, 24)
+        splash(mut f, k, ms)
+        assert f.buffer.plain().contains(bl00dtype.meta.TAGLINE)
+        inked.push(f.buffer.cells.filter({ c => c.symbol == "█" || c.symbol == "▀" }).len())
+    }
+    assert inked[0] < inked[1] && inked[1] < inked[2]
+}
+test "rows keep every character" {
+    assert rows("", 10).is_empty()
+    assert rows("one two three", 8) == [(0, 8), (8, 13)]
+    assert rows("abcdefghij", 4) == [(0, 4), (4, 8), (8, 10)]
+}

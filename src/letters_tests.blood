@@ -1,0 +1,22 @@
+namespace bl00dtype.letters
+
+test "the title has a drawing and fits 80 columns" {
+    let .Some(rows) = title(bl00dtype.meta.TITLE) else { fail std.NotFound {} }
+    assert rows.len() == 5
+    for row in rows {
+        assert row.len() == rows[0].len()
+        assert row.len() <= 76
+    }
+    assert title("?") is .None
+}
+test "digits line up in both styles" {
+    for is_ascii in [true, false] {
+        for n in [0u64, 7, 42, 1234567890] {
+            let rows = number(n, is_ascii)
+            assert rows.len() == 3
+            for row in rows { assert batatui.width(row) == "$n".len() * 4 - 1 }
+        }
+    }
+    assert number(1, false) == ["▀█ ", " █ ", "▀▀▀"]
+    assert number(4, true) == ["   ", "|_|", "  |"]
+}

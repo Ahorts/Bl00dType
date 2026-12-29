@@ -4,15 +4,43 @@ namespace bl00dtype.store
 const RECENT_KEPT: u64 = 5
 
 /// Where the program keeps its files, or none when there is no home folder.
-pub fn data_dir() -> Option<str> needs { std.sys.Env } {
-    if std.sys.Env.var("XDG_DATA_HOME") is .Some(base) {
+pub fn data_dir() -> Option<str> needs { std.sys.Env } { folder("XDG_DATA_HOME", ".local/share") }
+
+/// The program's folder inside an XDG base folder, or inside `usual` in the home folder.
+priv fn folder(variable: str, usual: str) -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var(variable) is .Some(base) {
         // The XDG rules say to ignore a relative path.
-        if base.starts_with("/") { return .Some(std.path.join(base, bl00dtype.meta.COMMAND)) }
+        if base.starts_with("/") { return .Some("$base/${bl00dtype.meta.COMMAND}") }
     }
     if std.sys.Env.var("HOME") is .Some(home) {
-        if home.starts_with("/") { return .Some("$home/.local/share/${bl00dtype.meta.COMMAND}") }
+        if home.starts_with("/") { return .Some("$home/$usual/${bl00dtype.meta.COMMAND}") }
     }
     .None
+}
+
+/// The saved settings file, or none when there is no home folder.
+pub fn config_path() -> Option<str> needs { std.sys.Env } {
+    if folder("XDG_CONFIG_HOME", ".config") is .Some(dir) { .Some("$dir/config") } else { .None }
+}
+
+/// How the screen should look, by name. Anything unset is "auto".
+@derive(Eq, Show)
+pub struct Settings { pub theme: str = "auto", pub glyphs: str = "auto" }
+
+pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys.IoError } {
+    let s = Settings {}
+    for row in read_or_empty(path)?.split("\n") {
+        let parts = row.split("=")
+        if parts.len() != 2 { continue }
+        let value = parts[1].trim().clone()
+        match parts[0].trim() { "theme" => s.theme = move value, "glyphs" => s.glyphs = move value, _ => {} }
+    }
+    s
+}
+
+pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    std.sys.write_text(path, "theme=${s.theme}\nglyphs=${s.glyphs}\n")?
 }
 
 /// The file's text, or nothing if it does not exist yet or is not text.

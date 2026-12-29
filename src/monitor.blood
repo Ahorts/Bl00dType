@@ -1,0 +1,66 @@
+/// What moves on the bedside monitor: shown heat, heartbeats and the ECG. No terminal code.
+namespace bl00dtype.monitor
+
+const FRAME_NS: u64 = 33000000
+/// Someone still finding the keys has a pulse too: the heart never beats slower than this.
+const RESTING_BPM: u64 = 40
+/// Heights on the ECG run from 0 to 3, and it rests on this one.
+pub const BASELINE: u8 = 1
+
+pub struct Monitor {
+    /// Eases towards the real heat.
+    pub heat: f64 = 0.0
+    pub beats: u64 = 0
+    /// ECG heights, one a column, newest last. A byte a frame, so it is never trimmed.
+    pub lead: Vec<u8> = []
+    priv frame_at: u64
+    priv beat_at: u64
+    /// Whether the last beat may flash the whole screen.
+    priv flashes: bool = false
+    /// Columns since the last beat.
+    priv trace: u64 = 0
+}
+
+pub fn Monitor.new(now_ns: u64) -> Monitor {
+    Monitor { frame_at: now_ns, beat_at: now_ns }
+}
+
+/// Brings the monitor up to `now_ns`, one column of ECG a frame.
+pub fn Monitor.advance(mut m: Monitor, now_ns: u64, bpm: u64) {
+    let pulse_bpm = std.num.max(bpm, RESTING_BPM)
+    let pulse_ns = (bl00dtype.heat.pulse_ms(pulse_bpm) ?? 1000) * 1000000
+    // After a long stall, such as a suspended laptop, skip ahead instead of replaying it.
+    if now_ns > m.frame_at + 60 * FRAME_NS { m.frame_at = now_ns - FRAME_NS; m.beat_at = m.frame_at }
+    while m.frame_at + FRAME_NS <= now_ns {
+        m.frame_at += FRAME_NS
+        m.heat = bl00dtype.heat.ease(m.heat, bl00dtype.heat.of_bpm(bpm))
+        m.trace += 1
+        if m.frame_at >= m.beat_at + pulse_ns {
+            // Keep the remainder, so beats falling between frames do not slow the heart.
+            m.beat_at = std.num.max(m.beat_at + pulse_ns, m.frame_at - FRAME_NS)
+            m.beats += 1
+            m.trace = 0
+            m.flashes = bl00dtype.heat.flash_ms(pulse_bpm) == bl00dtype.heat.pulse_ms(pulse_bpm) || m.beats % 2 == 0
+        }
+        m.lead.push(wave(m.trace))
+    }
+}
+
+/// The heartbeat's shape, by column: spike, dip, rest, a small second bump. It is shorter than
+/// the fastest pulse.
+priv fn wave(column: u64) -> u8 {
+    match column { 0 => 3, 1 => 0, 4 => 2, _ => BASELINE }
+}
+
+/// How brightly the last beat still glows, 0 to 1.
+pub fn Monitor.glow(m: Monitor, now_ns: u64) -> f64 { bl00dtype.heat.glow(m.since_beat_ms(now_ns)) }
+
+/// Like `glow`, but only for beats slow enough to flash the whole screen safely.
+pub fn Monitor.flash(m: Monitor, now_ns: u64) -> f64 { if m.flashes { m.glow(now_ns) } else { 0.0 } }
+
+/// Whether the panel is knocked aside: a moment on every third beat, at the very top.
+pub fn Monitor.is_trembling(m: Monitor, now_ns: u64) -> bool {
+    m.heat > 0.9 && m.beats % 3 == 0 && m.since_beat_ms(now_ns) < 80
+}
+
+priv fn Monitor.since_beat_ms(m: Monitor, now_ns: u64) -> u64 { (now_ns - std.num.min(m.beat_at, now_ns)) / 1000000 }

@@ -1,0 +1,254 @@
+/// Draws the bedside monitor and the splash into a frame. Reads state, changes none.
+namespace bl00dtype.draw
+
+pub const MIN_COLS: u64 = 50
+pub const MIN_ROWS: u64 = 18
+const TEXT_WIDTH: u64 = 72
+/// How far a full-screen flash moves the background towards the accent.
+const FLASH: f64 = 0.12
+/// How much darker the outermost cells are.
+const VIGNETTE: f64 = 0.3
+
+/// How far blood runs from each column of the title, in cells, repeating. 0 stays dry.
+const DRIPS: [u64; 17] = [3, 0, 0, 5, 0, 0, 0, 2, 0, 0, 4, 0, 0, 1, 0, 0, 0]
+
+/// What to draw with.
+pub struct Kit {
+    pub palette: bl00dtype.theme.Palette
+    pub depth: bl00dtype.theme.Depth
+    pub glyphs: bl00dtype.theme.Glyphs
+    /// No flashing, glowing or trembling.
+    pub is_calm: bool
+}
+
+pub fn Kit.ink(k: Kit, ramp: bl00dtype.heat.Ramp, heat: f64) -> batatui.Style { batatui.fg(k.depth.ink(ramp.at(heat))) }
+
+/// The background now, flash included.
+pub fn Kit.background(k: Kit, m: bl00dtype.monitor.Monitor, now_ns: u64) -> bl00dtype.heat.Rgb {
+    let back = k.palette.background.at(m.heat)
+    if k.is_calm || !bl00dtype.heat.is_crisis(m.heat) { return back }
+    bl00dtype.heat.mix(back, k.palette.accent.at(m.heat), FLASH * m.flash(now_ns))
+}
+
+/// The outermost cells, a shade darker.
+pub fn Kit.edge(k: Kit, back: bl00dtype.heat.Rgb) -> bl00dtype.heat.Rgb {
+    bl00dtype.heat.mix(back, bl00dtype.heat.Rgb { r: 0, g: 0, b: 0 }, if bl00dtype.theme.is_light(back) { VIGNETTE / 4.0 } else { VIGNETTE })
+}
+
+priv fn bold(style: batatui.Style) -> batatui.Style { style.patch(batatui.mods(batatui.BOLD)) }
+
+/// Rounded when calm, square when flushed, double in a crisis.
+priv fn frame_block(k: Kit, heat: f64, style: batatui.Style) -> batatui.Block {
+    let is_crisis = bl00dtype.heat.is_crisis(heat)
+    if k.glyphs.set == .Ascii {
+        let bar = if is_crisis { "=" } else { "-" }
+        return batatui.Block {
+            border_style: style
+            custom: .Some(batatui.BorderSet {
+                top_left: "+", top_right: "+", bottom_left: "+", bottom_right: "+"
+                left: "|", right: "|", top: bar.clone(), bottom: bar.clone()
+            })
+        }
+    }
+    batatui.Block { border_style: style, kind: if is_crisis { .Double } else if heat > 0.4 { .Plain } else { .Rounded } }
+}
+
+/// The whole monitor: vitals, passage, drip, ECG and diagnosis.
+pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor.Monitor, bpm: u64, k: Kit, now_ns: u64) {
+    let area = f.buffer.area
+    let heat = m.heat
+    let glow = if k.is_calm { 0.0 } else { m.glow(now_ns) }
+    let back = k.background(m, now_ns)
+    let edge = k.edge(back)
+    let accent_color = bl00dtype.heat.mix(k.palette.accent.at(heat), k.palette.text.at(heat), glow * 0.4)
+    let accent = bold(batatui.fg(k.depth.ink(accent_color)))
+    // Small print leans towards the text colour as things heat up: red on crimson is hard to read.
+    let label = bold(batatui.fg(k.depth.ink(bl00dtype.heat.mix(accent_color, k.palette.text.at(heat), heat * 0.6))))
+    let quiet = k.ink(k.palette.untyped, heat)
+    let warning = bold(k.ink(k.palette.warning, heat))
+    f.buffer.paint(area, batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(back) })
+    if area.w < MIN_COLS || area.h < MIN_ROWS {
+        f.buffer.label(area.row(area.h / 2), "The patient needs more room.", .Center, accent)
+        return
+    }
+    for side in [area.row(0), area.row(area.h - 1), area.column(0), area.column(area.w - 1)] {
+        f.buffer.paint(side, batatui.Style { bg: k.depth.ink(edge) })
+    }
+    let border = batatui.fg(k.depth.ink(bl00dtype.heat.mix(edge, accent_color, 0.5 + glow * 0.5)))
+    f.render_widget(frame_block(k, heat, border), area)
+    let rule = batatui.repeat(k.glyphs.rule, 2)
+    let _ = f.buffer.write(batatui.rect(2, 0, area.w - 4, 1), " ${bl00dtype.meta.TITLE} $rule ${bl00dtype.line.case_label(s.case_number)} ${k.glyphs.dot} ${std.text.ascii_upper_str(s.run.passage.pack_name)} ", label)
+
+    let inside = area.inner(3, 1)
+    let spo2 = bl00dtype.metrics.spo2(s.run.presses, s.run.mistakes)
+    draw_vitals(mut f, k, inside, bpm, spo2, if m.glow(now_ns) > 0.0 { k.glyphs.heart_big } else { k.glyphs.heart_small }, accent, label)
+    let notes: Vec<batatui.Span> = []
+    if bl00dtype.heat.is_crisis(heat) { notes.push(batatui.span(" ${k.glyphs.warning} CRISIS ", accent.patch(batatui.mods(batatui.REVERSED)))) }
+    if bl00dtype.verdict.has_arrhythmia(spo2) { notes.push(batatui.span("${k.glyphs.warning} Arrhythmia", warning)) }
+    if s.escalated { notes.push(batatui.span("${k.glyphs.warning} Escalating treatment", warning)) }
+    for y in 0..notes.len() { let _ = f.buffer.write(inside.row(y), notes[y].content, notes[y].style) }
+
+    let shake: u64 = if !k.is_calm && m.is_trembling(now_ns) { 1 } else { 0 }
+    draw_passage(mut f, k, batatui.rect(inside.x + shake, 5, inside.w, area.h - 14), s.run, heat, back)
+    draw_drip(mut f, k, inside.row(area.h - 9), s.run, accent, quiet)
+    draw_ecg(mut f, k, area, m, back, border)
+
+    let band = bl00dtype.verdict.diagnose(bpm)
+    let foot = inside.row(area.h - 3)
+    if s.run.log.is_empty() {
+        f.buffer.label(foot, "Start typing when you are ready.", .Left, quiet)
+    } else {
+        let used = f.buffer.write(foot, band.name, label)
+        let _ = f.buffer.write(batatui.rect(foot.x + used, foot.y, batatui.sub(foot.w, used + 12), 1), ". ${band.line}", quiet)
+    }
+    f.buffer.label(foot, "Esc to leave", .Right, quiet)
+    if s.is_leaving { draw_leaving(mut f, k, heat, accent) }
+}
+
+priv fn draw_vitals(mut f: batatui.Frame, k: Kit, inside: batatui.Rect, bpm: u64, spo2: u64, heart: str, accent: batatui.Style, label: batatui.Style) {
+    let digits = bl00dtype.letters.number(batatui.min(bpm, 999), k.glyphs.set == .Ascii)
+    let width = batatui.width(digits[0])
+    for y in 0..digits.len() { f.buffer.label(inside.row(y), digits[y], .Right, accent) }
+    let left = batatui.rect(inside.x, inside.y, inside.w - width - 2, 3)
+    f.buffer.label(left.row(0), "$heart BPM", .Right, label)
+    f.buffer.label(left.row(2), "SpO2 $spo2%", .Right, label)
+}
+
+priv fn draw_passage(mut f: batatui.Frame, k: Kit, room: batatui.Rect, run: bl00dtype.session.Run, heat: f64, back: bl00dtype.heat.Rgb) {
+    let text = run.passage.text
+    let width = batatui.min(TEXT_WIDTH, room.w - 1)
+    let lines = rows(text, width)
+    let at = run.typed.len()
+    let page = room.centered(width, lines.len())
+    // A passage taller than the room scrolls with the cursor.
+    let current: u64 = 0
+    for line in lines { if line.1 <= at { current += 1 } }
+    let top = batatui.min(batatui.sub(current, page.h / 2), lines.len() - page.h)
+    let untyped = k.ink(k.palette.untyped, heat)
+    let good = k.ink(k.palette.good, heat)
+    // Underlined too, so a wrong space shows and colour is not the only sign.
+    let mistake = k.ink(k.palette.mistake, heat).patch(batatui.mods(batatui.UNDERLINED))
+    let cursor = batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(back), add: batatui.REVERSED }
+    for y in 0..page.h {
+        let (from, to) = lines[top + y]
+        for i in from..to {
+            let style = if i > at { untyped } else if i == at { cursor } else if run.is_right(i) { good } else { mistake }
+            f.buffer.set(page.x + i - from, page.y + y, text[i..i + 1].clone(), style)
+        }
+    }
+}
+
+/// The passage as a dose running in, in half-block steps.
+priv fn draw_drip(mut f: batatui.Frame, k: Kit, row: batatui.Rect, run: bl00dtype.session.Run, accent: batatui.Style, quiet: batatui.Style) {
+    let done = run.typed.len()
+    let total = run.passage.text.len()
+    let progress = if run.is_done() { "Dose complete" } else { "Dose ${done * 100 / total}%" }
+    let used = f.buffer.write(row, "${k.glyphs.drip} ", accent)
+    f.buffer.label(row, progress, .Right, if run.is_done() { accent } else { quiet })
+    let width = row.w - used - 14
+    let halves = done * width * 2 / total
+    for x in 0..width {
+        let mark = if x * 2 + 1 < halves { k.glyphs.full } else if x * 2 < halves { k.glyphs.half } else { k.glyphs.empty }
+        f.buffer.set(row.x + used + x, row.y, mark, if x * 2 < halves { accent } else { quiet })
+    }
+}
+
+/// The ECG: four rows, newest on the right, fading with age like phosphor.
+priv fn draw_ecg(mut f: batatui.Frame, k: Kit, area: batatui.Rect, m: bl00dtype.monitor.Monitor, back: bl00dtype.heat.Rgb, border: batatui.Style) {
+    let strip = batatui.rect(area.x + 1, area.h - 7, area.w - 2, 5)
+    let _ = f.buffer.write(strip.row(0), batatui.repeat(k.glyphs.rule, strip.w), border)
+    let _ = f.buffer.write(batatui.rect(strip.x + 2, strip.y, 8, 1), " ${k.glyphs.monitor} ", k.ink(k.palette.good, m.heat))
+    let green = k.palette.good.at(m.heat)
+    for x in 0..strip.w {
+        let age = strip.w - 1 - x
+        let from = height(m.lead, age + 1)
+        let to = height(m.lead, age)
+        let bright = 1.0 - 0.75 * age.to_f64() / strip.w.to_f64()
+        let style = batatui.fg(k.depth.ink(bl00dtype.heat.mix(back, green, bright)))
+        for h in 0..4u8 {
+            let mark = trace_mark(from, to, h, k.glyphs.set == .Ascii)
+            if !mark.is_empty() { f.buffer.set(strip.x + x, strip.bottom() - 1 - h.to_u64(), mark, style) }
+        }
+    }
+}
+
+/// The trace's height `age` columns ago; it rests before the first column.
+priv fn height(lead: Vec<u8>, age: u64) -> u8 {
+    if age < lead.len() { lead[lead.len() - 1 - age] } else { bl00dtype.monitor.BASELINE }
+}
+
+/// What a column shows at height `h` when the trace goes `from` one height `to` another.
+priv fn trace_mark(from: u8, to: u8, h: u8, is_ascii: bool) -> str {
+    if from == to { return if h != to { "" } else if is_ascii { "-" } else { "─" } }
+    if h < std.num.min(from, to) || h > std.num.max(from, to) { return "" }
+    let rises = to > from
+    if is_ascii { return if h != from && h != to { "|" } else if rises { "/" } else { "\\" } }
+    if h == from { if rises { "╯" } else { "╮" } } else if h == to { if rises { "╭" } else { "╰" } } else { "│" }
+}
+
+priv fn draw_leaving(mut f: batatui.Frame, k: Kit, heat: f64, accent: batatui.Style) {
+    let area = f.buffer.area
+    let box = area.centered(batatui.min(46, area.w), 5)
+    let text = batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(k.palette.background.at(heat)) }
+    f.buffer.clear(box)
+    f.buffer.paint(box, text)
+    let block = frame_block(k, heat, accent)
+    f.render_widget(block, box)
+    let inner = block.inner(box)
+    f.buffer.label(inner.row(0), "Discharge yourself against", .Center, accent)
+    f.buffer.label(inner.row(1), "medical advice?", .Center, accent)
+    f.buffer.label(inner.row(2), "y leave    n stay", .Center, text)
+}
+
+/// The title in block letters, with blood running down from it for the first second.
+pub fn splash(mut f: batatui.Frame, k: Kit, ms: u64) {
+    let area = f.buffer.area
+    let back = k.palette.background.at(0.0)
+    let red = k.palette.accent.at(1.0)
+    let deep = bl00dtype.heat.mix(red, back, 0.45)
+    let is_ascii = k.glyphs.set == .Ascii
+    f.buffer.paint(area, batatui.Style { fg: k.depth.ink(k.palette.text.at(0.0)), bg: k.depth.ink(back) })
+    let quiet = k.ink(k.palette.untyped, 0.0)
+    let title = bl00dtype.letters.title(bl00dtype.meta.TITLE) ?? []
+    if title.is_empty() || area.w < title[0].len() + 4 || area.h < 16 {
+        f.buffer.label(area.row(area.h / 2), bl00dtype.meta.TITLE, .Center, bold(batatui.fg(k.depth.ink(red))))
+        return
+    }
+    let art = area.centered(title[0].len(), 11)
+    let ink = if is_ascii { "#" } else { "█" }
+    for x in 0..art.w {
+        for y in 0..5u64 {
+            if title[y].byte(x) != '#' { continue }
+            f.buffer.set(art.x + x, art.y + y, ink, batatui.fg(k.depth.ink(bl00dtype.heat.mix(red, deep, y.to_f64() / 4.0))))
+        }
+        if title[4].byte(x) != '#' { continue }
+        // In half-cell steps, the longest first to start.
+        let length = DRIPS[x % DRIPS.len()]
+        let halves = batatui.min(length * 2, batatui.sub(ms, (5 - length) * 60) / 90)
+        for y in 0..(halves + 1) / 2 {
+            let is_tip = halves % 2 == 1 && y == halves / 2
+            let mark = if is_ascii { if is_tip { "'" } else { "|" } } else if is_tip { "▀" } else { "█" }
+            f.buffer.set(art.x + x, art.y + 5 + y, mark, batatui.fg(k.depth.ink(deep)))
+        }
+    }
+    f.buffer.label(batatui.rect(area.x, art.y + 10, area.w, 1), bl00dtype.meta.TAGLINE, .Center, quiet)
+}
+
+/// Splits text into rows of at most `width`, as start and end positions. A row keeps the space
+/// that ends it, so every character has a place on the screen.
+pub fn rows(text: str, width: u64) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let start: u64 = 0
+    let word: u64 = 0
+    for i in 0..text.len() {
+        if i - start >= width {
+            // A word longer than the row has to be cut.
+            let cut = if word > start { word } else { i }
+            out.push((start, cut))
+            start = cut
+        }
+        if text.byte(i) == ' ' { word = i + 1 }
+    }
+    if start < text.len() { out.push((start, text.len())) }
+    out
+}

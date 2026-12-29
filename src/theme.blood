@@ -1,4 +1,4 @@
-/// Colours for the dark and light looks.
+/// Colours, glyphs and what the terminal can show.
 namespace bl00dtype.theme
 
 /// Every colour the monitor uses, each warming with heat.
@@ -38,10 +38,225 @@ pub fn light() -> Palette {
     }
 }
 
+/// Calm in the terminal's own background and text, flushing into the dark or light look. Green
+/// and red stay ours: a terminal theme may use neither for its "green" and "red".
+pub fn blended(back: bl00dtype.heat.Rgb, text: bl00dtype.heat.Rgb) -> Palette {
+    let p = if is_light(back) { light() } else { dark() }
+    let calm = p.background.stops[0]
+    p.background.stops[0] = back
+    p.background.stops[1] = bl00dtype.heat.mix(back, p.background.stops[1], 0.6)
+    if contrast(text, back) >= READABLE { p.text.stops[0] = text }
+    // A mid-toned background can swallow colours picked for near black or white: push those
+    // towards the text's end of the scale until they read.
+    let far = if is_light(calm) { rgb(0x000000) } else { rgb(0xFFFFFF) }
+    p.text = readable(p.text, p.background, far)
+    p.untyped = readable(p.untyped, p.background, far)
+    p.good = readable(p.good, p.background, far)
+    p.mistake = readable(p.mistake, p.background, far)
+    p.warning = readable(p.warning, p.background, far)
+    p.accent = readable(p.accent, p.background, far)
+    p
+}
+
+/// WCAG contrast that small text needs.
+const READABLE: f64 = 4.5
+
+priv fn readable(ink: bl00dtype.heat.Ramp, back: bl00dtype.heat.Ramp, far: bl00dtype.heat.Rgb) -> bl00dtype.heat.Ramp {
+    let out = ink
+    for i in 0..2u64 {
+        for step in 0..=10u64 {
+            out.stops[i] = bl00dtype.heat.mix(ink.stops[i], far, step.to_f64() / 10.0)
+            // A little over, as blending between stops can dip.
+            if contrast(out.stops[i], back.stops[i]) >= READABLE + 0.4 { break }
+        }
+    }
+    out
+}
+
+pub fn is_light(c: bl00dtype.heat.Rgb) -> bool { luminance(c) > 0.18 }
+
+priv fn linear_light(channel: u8) -> f64 {
+    let v = channel.to_f64() / 255.0
+    if v <= 0.03928 { v / 12.92 } else { std.f64.pow((v + 0.055) / 1.055, 2.4) }
+}
+
+priv fn luminance(c: bl00dtype.heat.Rgb) -> f64 {
+    0.2126 * linear_light(c.r) + 0.7152 * linear_light(c.g) + 0.0722 * linear_light(c.b)
+}
+
+/// WCAG contrast ratio, 1 to 21.
+pub fn contrast(a: bl00dtype.heat.Rgb, b: bl00dtype.heat.Rgb) -> f64 {
+    let x = luminance(a) + 0.05
+    let y = luminance(b) + 0.05
+    if x > y { x / y } else { y / x }
+}
+
 priv fn ramp(calm: u32, dusky: u32, flushed: u32, crisis: u32) -> bl00dtype.heat.Ramp {
     bl00dtype.heat.Ramp { stops: [rgb(calm), rgb(dusky), rgb(flushed), rgb(crisis)] }
 }
 
 priv fn rgb(hex: u32) -> bl00dtype.heat.Rgb {
     bl00dtype.heat.Rgb { r: (hex >> 16 & 255).to_u8(), g: (hex >> 8 & 255).to_u8(), b: (hex & 255).to_u8() }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Look { Auto, Dark, Light, Terminal }
+
+pub fn Look.from_name(name: str) -> Option<Look> {
+    match name { "auto" => .Some(.Auto), "dark" => .Some(.Dark), "light" => .Some(.Light), "terminal" => .Some(.Terminal), _ => .None }
+}
+
+/// The terminal's own colours, when it answers.
+@derive(Copy, Eq, Show)
+pub struct Ground { pub text: bl00dtype.heat.Rgb, pub back: bl00dtype.heat.Rgb }
+
+pub fn Look.palette(look: Look, ground: Option<Ground>) -> Palette {
+    match (look, ground) {
+        (.Light, _) => light()
+        (.Terminal, .Some(g)) => blended(g.back, g.text)
+        (.Auto, .Some(g)) => if is_light(g.back) { light() } else { dark() }
+        _ => dark()
+    }
+}
+
+/// Finds the text and background colours in a terminal's answer, such as
+/// `ESC ] 11 ; rgb:2929/1515/1313 BEL`.
+pub fn Ground.from_reply(reply: str) -> Option<Ground> {
+    if color_reply(reply, "]10;rgb:") is .Some(text) {
+        if color_reply(reply, "]11;rgb:") is .Some(back) { return .Some(Ground { text, back }) }
+    }
+    .None
+}
+
+priv fn color_reply(reply: str, code: str) -> Option<bl00dtype.heat.Rgb> {
+    let from = reply.find(code) ?? return .None
+    let at = from + code.len()
+    let channels: Vec<u8> = []
+    while channels.len() < 3 {
+        // One to four hex digits each: the first two are the ones that matter.
+        let value: u64 = 0
+        let digits: u64 = 0
+        while at < reply.len() && hex_digit(reply.byte(at)) is .Some(d) {
+            if digits < 2 { value = value * 16 + d }
+            digits += 1
+            at += 1
+        }
+        if digits == 0 { return .None }
+        channels.push((if digits == 1 { value * 17 } else { value }).to_u8())
+        at += 1
+    }
+    .Some(bl00dtype.heat.Rgb { r: channels[0], g: channels[1], b: channels[2] })
+}
+
+priv fn hex_digit(c: u8) -> Option<u64> {
+    if c >= '0' && c <= '9' { return .Some((c - '0').to_u64()) }
+    if c >= 'a' && c <= 'f' { return .Some((c - 'a').to_u64() + 10) }
+    if c >= 'A' && c <= 'F' { return .Some((c - 'A').to_u64() + 10) }
+    .None
+}
+
+/// How much colour the terminal takes.
+@derive(Copy, Eq, Show)
+pub enum Depth { Full, Indexed, None }
+
+pub fn depth() -> Depth needs { std.sys.Env } {
+    if !env("NO_COLOR").is_empty() { return .None }
+    let color = env("COLORTERM")
+    if color == "truecolor" || color == "24bit" || env("TERM").contains("kitty") { .Full } else { .Indexed }
+}
+
+pub fn Depth.ink(d: Depth, c: bl00dtype.heat.Rgb) -> batatui.Color {
+    match d { .Full => .Rgb(c.r, c.g, c.b), .Indexed => .Indexed(nearest_256(c)), .None => .Reset }
+}
+
+/// The closest of the 256 colours: the 6x6x6 cube or the grey ramp.
+pub fn nearest_256(c: bl00dtype.heat.Rgb) -> u8 {
+    let r = cube_step(c.r)
+    let g = cube_step(c.g)
+    let b = cube_step(c.b)
+    let grey = std.num.min((batatui.sub((c.r.to_u64() + c.g.to_u64() + c.b.to_u64()) / 3, 3)) / 10, 23)
+    let level = 8 + grey * 10
+    if gap(c, level, level, level) < gap(c, cube_level(r), cube_level(g), cube_level(b)) {
+        (232 + grey).to_u8()
+    } else { (16 + 36 * r + 6 * g + b).to_u8() }
+}
+
+priv fn cube_level(step: u64) -> u64 { if step == 0 { 0 } else { 55 + step * 40 } }
+
+priv fn cube_step(channel: u8) -> u64 {
+    let v = channel.to_u64()
+    if v < 48 { 0 } else if v < 115 { 1 } else { (v - 35) / 40 }
+}
+
+priv fn gap(c: bl00dtype.heat.Rgb, r: u64, g: u64, b: u64) -> u64 {
+    let x = c.r.to_i64() - r.to_i64()
+    let y = c.g.to_i64() - g.to_i64()
+    let z = c.b.to_i64() - b.to_i64()
+    (x * x + y * y + z * z).to_u64()
+}
+
+/// The variable's value, or nothing.
+priv fn env(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+
+@derive(Copy, Eq, Show)
+pub enum GlyphSet { Nerd, Unicode, Ascii }
+
+pub fn GlyphSet.from_name(name: str) -> Option<GlyphSet> {
+    match name { "nerd" => .Some(.Nerd), "unicode" => .Some(.Unicode), "ascii" => .Some(.Ascii), _ => .None }
+}
+
+/// Guesses the best glyphs, as a terminal cannot say which font it uses. kitty, Ghostty and
+/// WezTerm bring the Nerd Font symbols with them. Elsewhere an installed Nerd Font is a good sign,
+/// unless this is a remote session: then the fonts here are not the ones on the user's screen.
+pub fn detect_glyphs(has_nerd_font: () -> bool) -> GlyphSet needs { std.sys.Env } {
+    let term = env("TERM")
+    let program = std.text.ascii_lower_str(env("TERM_PROGRAM"))
+    if term.contains("kitty") || term.contains("ghostty") || program == "ghostty" || program == "wezterm" { return .Nerd }
+    let locale = env("LC_ALL")
+    if locale.is_empty() { locale = env("LC_CTYPE") }
+    if locale.is_empty() { locale = env("LANG") }
+    locale = std.text.ascii_lower_str(locale).clone()
+    // The Linux console has a few hundred glyphs and no icons.
+    if term == "linux" || !(locale.contains("utf-8") || locale.contains("utf8")) { return .Ascii }
+    if env("SSH_CONNECTION").is_empty() && has_nerd_font() { .Nerd } else { .Unicode }
+}
+
+/// Asks fontconfig for a font with the Nerd Font heartbeat symbol.
+pub fn has_nerd_font() -> bool needs { std.sys.Process } {
+    let ask = std.sys.command("fc-list")
+    ask.args = [":charset=f21e", "family"]
+    ask.timeout_ns = 1000000000
+    try { !std.sys.Process.run_status(ask)?.stdout.is_empty() } catch { std.sys.IoError { .. } => false }
+}
+
+/// The marks the screen is drawn with. All but the hearts, drip and monitor are one column.
+pub struct Glyphs {
+    pub set: GlyphSet
+    pub heart_small: str
+    pub heart_big: str
+    pub warning: str
+    pub drip: str
+    pub monitor: str
+    pub rule: str
+    pub dot: str
+    pub full: str
+    pub half: str
+    pub empty: str
+}
+
+pub fn GlyphSet.glyphs(set: GlyphSet) -> Glyphs {
+    match set {
+        .Nerd => Glyphs {
+            set, heart_small: "\u{f08a}", heart_big: "\u{f004}", warning: "\u{f071}", drip: "\u{f043}", monitor: "\u{f21e}"
+            ..GlyphSet.Unicode.glyphs()
+        }
+        .Unicode => Glyphs {
+            set, heart_small: "♡", heart_big: "♥", warning: "!", drip: "IV", monitor: "ECG"
+            rule: "─", dot: "·", full: "▓", half: "▒", empty: "░"
+        }
+        .Ascii => Glyphs {
+            set, heart_small: "<3", heart_big: "<3", warning: "!", drip: "IV", monitor: "ECG"
+            rule: "-", dot: "-", full: "#", half: "=", empty: "."
+        }
+    }
 }

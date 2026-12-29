@@ -9,6 +9,12 @@ struct Args {
     packs: bool = false
     /// Only use passages of this difficulty, 1 to 3
     difficulty: Option<u64> = .None
+    /// Colours: auto, dark, light or terminal. Remembered
+    theme: Option<str> = .None
+    /// Symbols: auto, nerd, unicode or ascii. Remembered
+    glyphs: Option<str> = .None
+    /// No flashing, glowing or trembling
+    calm: bool = false
     /// Type the passage as one line, without the live screen
     line: bool = false
 }
@@ -30,7 +36,7 @@ priv fn complain(problem: str) -> u8 needs { std.sys.Stdio } {
 }
 
 priv fn admit(args: Args) -> u8
-    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Tty, std.sys.Clock, std.sys.Random, std.os.Libc }
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Tty, std.sys.Clock, std.sys.Random, std.sys.Process, std.os.Libc }
     fails { std.sys.IoError, bl00dtype.packs.BadPack } {
     let packs = bl00dtype.packs.built_in()?
     let dir = bl00dtype.store.data_dir()
@@ -47,6 +53,17 @@ priv fn admit(args: Args) -> u8
         std.sys.Stdio.write_out(pack_list(packs))?
         return 0
     }
+    let settings = bl00dtype.store.Settings {}
+    let config = bl00dtype.store.config_path()
+    if config is .Some(path) { settings = bl00dtype.store.load_settings(path)? }
+    if args.theme is .Some(name) {
+        if bl00dtype.theme.Look.from_name(name) is .None { return complain("theme must be auto, dark, light or terminal") }
+        settings.theme = name.clone()
+    }
+    if args.glyphs is .Some(name) {
+        if name != "auto" && bl00dtype.theme.GlyphSet.from_name(name) is .None { return complain("glyphs must be auto, nerd, unicode or ascii") }
+        settings.glyphs = name.clone()
+    }
     if args.difficulty is .Some(d) {
         if d < 1 || d > 3 { return complain("difficulty must be 1, 2 or 3") }
     }
@@ -55,6 +72,7 @@ priv fn admit(args: Args) -> u8
         slug = bl00dtype.packs.find(packs, wanted)
         if slug is .None { return complain("no pack called \"$wanted\". Try --packs") }
     }
+    if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
     // An explicit choice beats the doctor's.
     let step_up: Option<u64> = if args.pack is .None && args.difficulty is .None { bl00dtype.session.escalation(history) } else { .None }
     let difficulty = if step_up is .Some(_) { step_up } else { args.difficulty }
@@ -67,7 +85,14 @@ priv fn admit(args: Args) -> u8
     let taken = if is_plain {
         bl00dtype.line.run(passage, case_number, step_up.is_some())?
     } else {
-        bl00dtype.ui.type_passage(passage.clone(), case_number, step_up.is_some())?
+        let options = bl00dtype.ui.Options {
+            look: bl00dtype.theme.Look.from_name(settings.theme) ?? .Auto
+            depth: bl00dtype.theme.depth()
+            // "auto", or a name in the file we do not know, means guess.
+            glyphs: bl00dtype.theme.GlyphSet.from_name(settings.glyphs) ?? bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() })
+            is_calm: args.calm
+        }
+        bl00dtype.ui.type_passage(passage.clone(), case_number, step_up.is_some(), options)?
     }
     let .Some(reading) = taken else {
         std.sys.Stdio.write_out("\nNo reading taken.\n")?

@@ -11,8 +11,9 @@ pub struct Ramp { pub stops: [Rgb; 4] }
 /// The CRISIS banner and full-screen pulse show above this.
 const CRISIS: f64 = 0.75
 const FASTEST_PULSE_MS: u64 = 300
-/// Three red flashes a second can trigger seizures, so the whole screen flashes slower than that.
-const FASTEST_FLASH_MS: u64 = 340
+/// Three red flashes a second can trigger seizures, so the whole screen flashes slower than that,
+/// with room for a beat to land a frame early.
+const FASTEST_FLASH_MS: u64 = 360
 
 pub fn of_bpm(bpm: u64) -> f64 { std.num.clamp((bpm.to_f64() - 30.0) / 120.0, 0.0, 1.0) }
 
@@ -46,4 +47,9 @@ pub fn Ramp.at(ramp: Ramp, heat: f64) -> Rgb {
     let place = std.num.clamp(heat, 0.0, 1.0) * 3.0
     let i = std.num.min(place.to_u64(), 2)
     mix(ramp.stops[i], ramp.stops[i + 1], place - i.to_f64())
+}
+
+/// How brightly a beat still glows `ms` after it: full for 80 ms, then fading out over 200.
+pub fn glow(ms: u64) -> f64 {
+    if ms <= 80 { 1.0 } else if ms >= 280 { 0.0 } else { (280 - ms).to_f64() / 200.0 }
 }

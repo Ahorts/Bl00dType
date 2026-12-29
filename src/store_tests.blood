@@ -55,3 +55,17 @@ test "good user packs load and bad ones only warn" {
         assert warnings[1].starts_with("triage.pack:")
     }
 }
+
+test "settings are saved, and default to auto" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        assert config_path() is .None
+        std.sys.Env.Test.set("HOME", "/home/pat")
+        let path = config_path() ?? ""
+        assert path == "/home/pat/.config/bl00dtype/config"
+        assert load_settings(path)? == Settings {}
+        save_settings(path, Settings { theme: "light", glyphs: "ascii" })?
+        assert load_settings(path)? == Settings { theme: "light", glyphs: "ascii" }
+        std.sys.write_text(path, "nonsense\ntheme = dark \nother=1\n")?
+        assert load_settings(path)? == Settings { theme: "dark" }
+    }
+}

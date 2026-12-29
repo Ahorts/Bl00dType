@@ -8,12 +8,6 @@ priv fn keys(mut s: Screen, input: str) -> Step needs { std.sys.Clock } {
     for event in batatui.decode_events(input) { if s.handle(event) == .Leave { return .Leave } }
     .Stay
 }
-priv fn drawn(s: Screen, w: u64, h: u64) -> batatui.Frame needs { std.sys.Clock } {
-    let f = batatui.Terminal {}.frame(batatui.rect(0, 0, w, h))
-    s.draw(mut f)
-    f
-}
-
 test "keys type, backspace erases, and other keys do nothing" {
     provide { std.sys.Clock.Fixed } {
         let s = screen_of("queue here")
@@ -56,50 +50,6 @@ test "Ctrl-C leaves at once, even from the prompt" {
         assert keys(mut s, "\x03") == .Leave
     }
 }
-test "typed letters are coloured and the cursor follows" {
-    provide { std.sys.Clock.Fixed } {
-        let s = screen_of("abcd")
-        let _ = keys(mut s, "ax")
-        let f = drawn(s, 80, 24)
-        let p = bl00dtype.theme.dark()
-        let b = f.buffer
-        let x = b.index(4, 12)
-        assert b.cells[x].symbol == "a"
-        assert b.cells[x].style.fg == color(p.good.at(0.0))
-        assert b.cells[x + 1].symbol == "b"
-        assert b.cells[x + 1].style.fg == color(p.mistake.at(0.0))
-        assert b.cells[x + 2].style.bg == color(p.text.at(0.0))
-        assert b.cells[x + 3].style.fg == color(p.untyped.at(0.0))
-    }
-}
-test "the longest passage fits 80x24, and tiny screens do not crash" {
-    provide { std.sys.Clock.Fixed } {
-        for pack in bl00dtype.packs.built_in()? {
-            for passage in pack.passages {
-                let s = screen_of(passage.text)
-                let shown = drawn(s, 80, 24).buffer.plain()
-                assert shown.contains("BL00DTYPE ── CASE #0142")
-                assert shown.contains("TEST WARD")
-                for r in rows(passage.text, 72) { assert shown.contains(passage.text[r.0..r.1].trim()) }
-                s.is_leaving = true
-                assert drawn(s, 80, 24).buffer.plain().contains("y leave    n stay")
-                for w in [0u64, 1, 39, 40] { for h in [0u64, 1, 15, 16] { let _ = drawn(s, w, h) } }
-            }
-        }
-    }
-}
-test "a passage too long for the screen scrolls with the cursor" {
-    provide { std.sys.Clock.Fixed } {
-        let s = screen_of("${batatui.repeat("word ", 600)}end")
-        assert !drawn(s, 80, 24).buffer.plain().contains("end")
-        for _ in 0..2999 { s.run.press('w') }
-        let f = drawn(s, 80, 24)
-        assert f.buffer.plain().contains("end")
-        assert f.buffer.plain().contains("BL00DTYPE")
-    }
-}
-test "rows keep every character" {
-    assert rows("", 10).is_empty()
-    assert rows("one two three", 8) == [(0, 8), (8, 13)]
-    assert rows("abcdefghij", 4) == [(0, 4), (4, 8), (8, 10)]
+test "colours are sent as two hex digits a channel" {
+    assert set_background(bl00dtype.heat.Rgb { r: 41, g: 0, b: 255 }) == "\x1b]11;rgb:29/00/ff\x1b\\"
 }
