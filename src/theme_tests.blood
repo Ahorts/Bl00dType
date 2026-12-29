@@ -59,3 +59,23 @@ test "terminal colour answers are read, whole or not at all" {
     assert Ground.from_reply("\x1b]11;rgb:29/15/13\x07") is .None
     assert Ground.from_reply("\x1b]10;rgb:ef/d2\x07\x1b]11;rgb:29") is .None
 }
+test "256 colours pick the nearest" {
+    assert nearest_256(rgb(0x000000)) == 16
+    assert nearest_256(rgb(0xFFFFFF)) == 231
+    assert nearest_256(rgb(0xFF0000)) == 196
+    assert nearest_256(rgb(0x808080)) == 244
+    assert nearest_256(rgb(0x5F0000)) == 52
+}
+test "colour depth follows NO_COLOR, then COLORTERM" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("TERM", "xterm-256color")
+        assert depth() == .Indexed
+        std.sys.Env.Test.set("COLORTERM", "truecolor")
+        assert depth() == .Full
+        std.sys.Env.Test.set("NO_COLOR", "")
+        assert depth() == .Full
+        std.sys.Env.Test.set("NO_COLOR", "1")
+        assert depth() == .None
+        assert Depth.None.ink(rgb(0xFF0000)) == .Reset
+    }
+}
