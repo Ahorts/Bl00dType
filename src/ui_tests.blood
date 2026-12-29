@@ -53,3 +53,45 @@ test "Ctrl-C leaves at once, even from the prompt" {
 test "colours are sent as two hex digits a channel" {
     assert set_background(bl00dtype.heat.Rgb { r: 41, g: 0, b: 255 }) == "\x1b]11;rgb:29/00/ff\x1b\\"
 }
+
+test "a key brings a flatlined patient back without being typed" {
+    provide { std.sys.Clock.Test } {
+        let s = screen_of("abc")
+        assert keys(mut s, "a") == .Stay
+        std.sys.Clock.Test.advance(std.time.seconds(8))
+        s.run.check_pulse()
+        assert s.run.is_flat
+        // Asking to leave, then staying, is not a sign of life.
+        assert keys(mut s, "\x1b") == .Stay
+        assert keys(mut s, "n") == .Stay
+        assert s.run.is_flat && !s.run.watch.is_running()
+        assert keys(mut s, "z") == .Stay
+        assert !s.run.is_flat && s.run.watch.is_running()
+        assert s.run.typed.len() == 1 && s.run.mistakes == 0
+    }
+}
+test "the card's keys, and leaving asks first" {
+    let passage = bl00dtype.packs.Passage { id: "t/1", pack_name: "T", difficulty: 1, text: "abc" }
+    let reading = bl00dtype.session.Reading { case_number: 1, time: 0, passage: "t/1", difficulty: 1, bpm: 50, spo2: 99, mistakes: 0 }
+    let c = Card { reading, passage, problem_keys: [] }
+    assert c.handle(.Key("\r")) == .Next
+    assert c.handle(.Key("r")) == .Retry
+    assert c.handle(.Key("x")) == .Stay
+    assert !c.has_copied
+    assert c.handle(.Key("S")) == .Copy
+    assert c.has_copied
+    for ask in ["q", "\x1b"] {
+        assert c.handle(.Key(ask.clone())) == .Stay
+        assert c.is_leaving
+        assert c.handle(.Key("\r")) == .Stay
+        assert c.handle(.Key("n")) == .Stay
+        assert !c.is_leaving
+    }
+    assert c.handle(.Key("q")) == .Stay
+    assert c.handle(.Key("y")) == .Leave
+    c.is_leaving = false
+    assert c.handle(.Key("\x03")) == .Leave
+}
+test "copied text is sent as base64" {
+    assert copy("Dr. B. Lood") == "\x1b]52;c;RHIuIEIuIExvb2Q=\x07"
+}

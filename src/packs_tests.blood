@@ -29,7 +29,7 @@ test "broken packs say which line is wrong" {
 }
 test "built-in passages are 20 to 60 words with a fact each" {
     let packs = built_in()?
-    assert packs.len() == 8
+    assert packs.len() == 10
     for pack in packs {
         for passage in pack.passages {
             let words = passage.text.split(" ").len()
@@ -58,17 +58,17 @@ test "packs are found by short or full name" {
 test "choosing skips recent passages and honours the filters" (seed: u64) {
     let rng = std.rand.Rng { state: seed }
     let packs = built_in()?
-    let recent: Vec<str> = ["triage/1", "vitals/1", "discharge/2", "blood-bank/1", "triage/2"]
+    let recent: Vec<str> = ["triage/1", "vitals/1", "discharge/2", "blood-bank/1", "vitals/2", "vitals/3", "vitals/4"]
     for _ in 0..50 {
         let .Some(any) = choose(packs, .None, .None, recent, mut rng) else { fail std.NotFound {} }
         assert !recent.contains(any.id)
         let .Some(hard) = choose(packs, .None, .Some(3), recent, mut rng) else { fail std.NotFound {} }
-        assert hard.id == "vitals/2"
+        assert hard.id == "vitals/5"
     }
 }
 test "a small pack gives back its oldest passage first" {
     let rng = std.rand.Rng { state: 1 }
-    let packs = built_in()?
+    let packs = [parse("triage", "@pack T\n@difficulty 1\nOne.\n\nTwo.")?]
     let recent: Vec<str> = ["triage/1", "triage/2"]
     for _ in 0..20 {
         let .Some(p) = choose(packs, .Some("triage"), .None, recent, mut rng) else { fail std.NotFound {} }

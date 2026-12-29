@@ -19,7 +19,12 @@ test "missing and extra text are mistakes" {
 }
 test "history rows survive a round trip" {
     let r = reading(88, 2)
+    assert Reading.from_row(r.to_row()) == Option.Some(r.clone())
+    r.flatlined = true
     assert Reading.from_row(r.to_row()) == Option.Some(r)
+    // Written before flatlines were kept.
+    let old = Reading.from_row("1\t1700000000\ttriage/1\t1\t60\t99\t1") ?? reading(0, 1)
+    assert old.bpm == 60 && !old.flatlined
 }
 test "damaged history rows are skipped" {
     assert Reading.from_row("") is .None
@@ -103,5 +108,43 @@ test "pausing stops the clock, and resuming waits for a first key" {
         r.resume()
         std.sys.Clock.Test.advance(std.time.seconds(1))
         assert r.watch.elapsed_ns() == 2 * SEC
+    }
+}
+
+test "eight idle seconds stop the clock until a key" {
+    provide { std.sys.Clock.Test } {
+        let r = run_of("abcdef")
+        std.sys.Clock.Test.advance(std.time.seconds(60))
+        r.check_pulse()
+        assert !r.is_flat
+        r.press('a')
+        std.sys.Clock.Test.advance(std.time.seconds(7))
+        r.check_pulse()
+        assert !r.is_flat
+        r.press('b')
+        std.sys.Clock.Test.advance(std.time.seconds(8))
+        r.check_pulse()
+        assert r.is_flat && r.has_flatlined
+        std.sys.Clock.Test.advance(std.time.seconds(100))
+        // Closing the quit prompt does not bring anyone back.
+        r.resume()
+        std.sys.Clock.Test.advance(std.time.seconds(1))
+        assert r.watch.elapsed_ns() == 15 * SEC
+        r.resuscitate()
+        r.check_pulse()
+        assert !r.is_flat
+        std.sys.Clock.Test.advance(std.time.seconds(2))
+        assert r.watch.elapsed_ns() == 17 * SEC
+        assert r.has_flatlined && r.typed.len() == 2
+    }
+}
+test "problem keys are the most missed, either case, never backspace" {
+    provide { std.sys.Clock.Fixed } {
+        let r = run_of("Rare rye 4")
+        type_all(mut r, "x")
+        r.erase()
+        type_all(mut r, "xaxxxrye 4")
+        assert problem_keys(r.log) == [('R', 3), (' ', 1), ('E', 1)]
+        assert problem_keys(run_of("abc").log).is_empty()
     }
 }

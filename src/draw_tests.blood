@@ -190,3 +190,57 @@ test "rows keep every character" {
     assert rows("one two three", 8) == [(0, 8), (8, 13)]
     assert rows("abcdefghij", 4) == [(0, 4), (4, 8), (8, 10)]
 }
+
+priv fn card_of(bpm: u64, fact: str) -> bl00dtype.ui.Card {
+    let passage = bl00dtype.packs.Passage { id: "t/1", pack_name: "Test Ward", difficulty: 1, text: "abc", facts: [fact.clone()] }
+    let reading = bl00dtype.session.Reading { case_number: 142, time: 0, passage: "t/1", difficulty: 1, bpm, spo2: 88, mistakes: 7, flatlined: true }
+    bl00dtype.ui.Card { reading, passage, problem_keys: [('R', 3), (' ', 2), ('E', 1)] }
+}
+priv fn card_drawn(c: bl00dtype.ui.Card, k: Kit, w: u64, h: u64) -> batatui.Frame {
+    let (m, now) = monitor_at(c.reading.bpm)
+    let f = frame(w, h)
+    checkup(mut f, c, m, k, now)
+    f
+}
+test "the card shows every result, even on the smallest screen and with a long fact" {
+    for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS)] {
+        for bpm in [0u64, 85, 1234] {
+            let shown = card_drawn(card_of(bpm, batatui.repeat("fact ", 200)), kit(.Unicode, .Full, false), w, h).buffer.plain()
+            for part in ["CHECKUP RESULTS · CASE #0142", "SpO2", "88%", "Irregular beats", "Problem keys: R x3, space x2, E x1", "Arrhythmia detected",
+                "Flatlined, then resuscitated", "Chronic inflammation of the letter R", "Dr. B. Lood (not a doctor)", "Enter next", "q quit",
+                bl00dtype.verdict.diagnose(bpm).name, bl00dtype.verdict.diagnose(bpm).line, "╔", "╝"] { assert shown.contains(part) }
+        }
+    }
+}
+test "every built-in fact fits on the card at 80x24" {
+    for pack in bl00dtype.packs.built_in()? {
+        for p in pack.passages {
+            for fact in p.facts {
+                let shown = card_drawn(card_of(150, fact), kit(.Unicode, .Full, false), 80, 24).buffer.plain()
+                for row in bl00dtype.line.wrap(fact, 62).split("\n") { assert shown.contains(row) }
+            }
+        }
+    }
+}
+test "the card respects ASCII, NO_COLOR and calm, at any size" {
+    let c = card_of(150, "A fact.")
+    c.is_leaving = true
+    assert is_ascii(card_drawn(c, kit(.Ascii, .Full, false), 80, 24).buffer.plain())
+    for cell in card_drawn(c, kit(.Unicode, .None, false), 80, 24).buffer.cells {
+        assert cell.style.fg is .Reset | .Inherit
+        assert cell.style.bg is .Reset | .Inherit
+    }
+    for w in [0u64, 1, 49, 50, 300] {
+        for h in [0u64, 1, 17, 18, 100] { let _ = card_drawn(c, kit(.Unicode, .Full, false), w, h) }
+    }
+}
+test "a flatline says how to come back" {
+    provide { std.sys.Clock.Fixed } {
+        let s = screen_of("abc")
+        s.run.press('a')
+        s.run.is_flat = true
+        let shown = drawn(s, 0, kit(.Unicode, .Full, false), 80, 24).buffer.plain()
+        assert shown.contains("Flatlined.")
+        assert shown.contains("Press any key to resuscitate.")
+    }
+}

@@ -15,17 +15,19 @@ pub struct Screen {
 }
 
 @derive(Copy, Eq, Show)
-pub enum Step { Stay, Leave }
+pub enum Step { Stay, Leave, Next, Retry, Copy }
 
 /// Applies one terminal event. Pasted text is ignored: it is not typing.
 pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sys.Clock } {
     let key = if event is .Key(k) { k.clone() } else { return .Stay }
     if key == "\x03" { return .Leave }
     if s.is_leaving {
-        if key == "y" || key == "Y" { return .Leave }
-        if key == "n" || key == "N" || key == "\x1b" { s.is_leaving = false; s.run.resume() }
-        return .Stay
+        let step = answer(mut s.is_leaving, key)
+        if !s.is_leaving { s.run.resume() }
+        return step
     }
+    // Any key brings a flatlined patient back; it is not typed.
+    if s.run.is_flat && key != "\x1b" { s.run.resuscitate(); return .Stay }
     if key == "\x1b" {
         s.is_leaving = true
         s.run.pause()
@@ -40,6 +42,36 @@ pub fn Screen.handle(mut s: Screen, event: batatui.Event) -> Step needs { std.sy
     .Stay
 }
 
+/// Answers "are you sure you want to leave?". Other keys do nothing.
+priv fn answer(mut is_leaving: bool, key: str) -> Step {
+    if key == "y" || key == "Y" { return .Leave }
+    if key == "n" || key == "N" || key == "\x1b" { is_leaving = false }
+    .Stay
+}
+
+/// The results of one run.
+pub struct Card {
+    pub reading: bl00dtype.session.Reading
+    pub passage: bl00dtype.packs.Passage
+    /// The most missed keys, worst first.
+    pub problem_keys: Vec<(u8, u64)>
+    pub is_leaving: bool = false
+    pub has_copied: bool = false
+}
+
+pub fn Card.handle(mut c: Card, event: batatui.Event) -> Step {
+    let key = if event is .Key(k) { k.clone() } else { return .Stay }
+    if key == "\x03" { return .Leave }
+    if c.is_leaving { return answer(mut c.is_leaving, key) }
+    match std.text.ascii_lower_str(key) {
+        "\r" | "\n" => .Next
+        "r" => .Retry
+        "s" => { c.has_copied = true; .Copy }
+        "q" | "\x1b" => { c.is_leaving = true; .Stay }
+        _ => .Stay
+    }
+}
+
 /// How the user wants the screen to look.
 pub struct Options {
     pub look: bl00dtype.theme.Look
@@ -48,9 +80,19 @@ pub struct Options {
     pub is_calm: bool
 }
 
-/// Types a passage on the live screen. None if the patient left early.
-pub fn type_passage(move passage: bl00dtype.packs.Passage, case_number: u64, escalated: bool, options: Options) -> Option<bl00dtype.session.Reading>
-    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+/// What a screen needs to show itself.
+priv struct View {
+    kit: bl00dtype.draw.Kit
+    /// Whether the margin around the cells follows the heat too.
+    tints_margin: bool
+    term: batatui.Terminal
+    monitor: bl00dtype.monitor.Monitor
+}
+
+/// Opens the live screen and sees the patient until they leave. Returns the reports they copied.
+pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: bl00dtype.clinic.Visit, options: Options) -> Vec<str>
+    needs { std.sys.Tty, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    let copied: Vec<str> = []
     let fd = std.os.from_raw(0)
     defer { let _ = std.os.into_raw(move fd) }
     let saved = std.sys.Tty.raw_mode(fd)?
@@ -59,53 +101,82 @@ pub fn type_passage(move passage: bl00dtype.packs.Passage, case_number: u64, esc
     defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l") ?? () }
     std.sys.Stdio.write_out("\x1b[?1049h\x1b[?2004h\x1b[?25l")?
     let (ground, wants_out) = ask_ground()?
-    if wants_out { return .None }
+    if wants_out { return copied }
     // A terminal that told us its background gets the same one back.
     defer { if ground is .Some(g) { std.sys.Stdio.write_out(set_background(g.back)) ?? () } }
-    let kit = bl00dtype.draw.Kit {
-        palette: options.look.palette(ground)
-        depth: options.depth
-        glyphs: options.glyphs.glyphs()
-        is_calm: options.is_calm
+    let view = View {
+        kit: bl00dtype.draw.Kit {
+            palette: options.look.palette(ground)
+            depth: options.depth
+            glyphs: options.glyphs.glyphs()
+            is_calm: options.is_calm
+        }
+        tints_margin: ground.is_some() && options.depth == .Full
+        term: batatui.Terminal {}
+        monitor: bl00dtype.monitor.Monitor.new(std.sys.Clock.now())
     }
-    let tints_margin = ground.is_some() && options.depth == .Full
-    let term = batatui.Terminal {}
-
-    let opened = std.sys.Clock.now()
-    let splashing = true
-    while splashing {
-        let shown = std.sys.Clock.now() - opened
-        if shown >= SPLASH_NS { break }
-        let f = term.frame(screen_area(fd)?)
-        bl00dtype.draw.splash(mut f, kit, if options.is_calm { SPLASH_NS / 1000000 } else { shown / 1000000 })
-        present(term.flush(move f), if tints_margin { .Some(kit.palette.background.at(0.0)) } else { .None })?
-        for event in read_events((FRAME_NS / 1000000).to_i32())? {
-            if event is .Key(key) {
-                if key == "\x03" { return .None }
-                splashing = false
+    if show_splash(fd, mut view)? == .Leave { return copied }
+    let visit = move first
+    loop {
+        let card = see(fd, mut view, move visit)? ?? { return copied }
+        clinic.file(card.reading)?
+        loop {
+            match show_card(fd, mut view, mut card)? {
+                .Copy => {
+                    let report = bl00dtype.line.report(card.reading)
+                    std.sys.Stdio.write_out(copy(report))?
+                    if !copied.contains(report) { copied.push(move report) }
+                }
+                .Retry => { visit = clinic.readmit(card.passage); break }
+                .Next => { visit = clinic.admit() ?? { return copied }; break }
+                _ => return copied
             }
         }
     }
+}
 
-    let screen = Screen { run: bl00dtype.session.Run.new(move passage), case_number, escalated }
+/// The title, for a second or until a key.
+priv fn show_splash(fd: std.os.Fd, mut v: View) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    let opened = std.sys.Clock.now()
+    loop {
+        let shown = std.sys.Clock.now() - opened
+        if shown >= SPLASH_NS { return .Next }
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.splash(mut f, v.kit, if v.kit.is_calm { SPLASH_NS / 1000000 } else { shown / 1000000 })
+        v.present(move f, v.kit.palette.background.at(0.0))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            if event is .Key(key) { return if key == "\x03" { .Leave } else { .Next } }
+        }
+    }
+}
+
+/// One passage, typed on the live screen. None if the patient left early.
+priv fn see(fd: std.os.Fd, mut v: View, move visit: bl00dtype.clinic.Visit) -> Option<Card>
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    let case_number = visit.case_number
+    let escalated = visit.escalated
+    let screen = Screen { run: bl00dtype.session.Run.new(visit.passage.clone()), case_number, escalated }
     let next = std.sys.Clock.now()
-    let monitor = bl00dtype.monitor.Monitor.new(next)
     let done_at: Option<u64> = .None
     loop {
         let now = std.sys.Clock.now()
         if now >= next {
             next = now + FRAME_NS
-            let bpm = bl00dtype.metrics.live_bpm(screen.run.correct(), screen.run.watch.elapsed_ns())
-            monitor.advance(now, bpm)
-            let f = term.frame(screen_area(fd)?)
-            bl00dtype.draw.screen(mut f, screen, monitor, bpm, kit, now)
-            let margin = kit.edge(kit.background(monitor, now))
-            present(term.flush(move f), if tints_margin { .Some(margin) } else { .None })?
+            screen.run.check_pulse()
+            v.monitor.is_flat = screen.run.is_flat
+            let bpm = if screen.run.is_flat { 0 } else { bl00dtype.metrics.live_bpm(screen.run.correct(), screen.run.watch.elapsed_ns()) }
+            v.monitor.advance(now, bpm)
+            let f = v.term.frame(screen_area(fd)?)
+            bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
+            v.present(move f, v.kit.edge(v.kit.background(v.monitor, now)))?
         }
         if done_at is .Some(at) {
             if now >= at + DONE_NS {
                 let r = screen.run
-                return .Some(bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.watch.elapsed_ns()))
+                let reading = bl00dtype.session.Reading.take(case_number, r.passage, r.correct(), r.presses, r.mistakes, r.watch.elapsed_ns())
+                reading.flatlined = r.has_flatlined
+                return .Some(Card { reading, passage: r.passage.clone(), problem_keys: bl00dtype.session.problem_keys(r.log) })
             }
         }
         for event in read_events((batatui.sub(next, now) / 1000000).to_i32())? {
@@ -119,15 +190,38 @@ pub fn type_passage(move passage: bl00dtype.packs.Passage, case_number: u64, esc
     }
 }
 
-priv fn screen_area(fd: std.os.Fd) -> batatui.Rect needs { std.sys.Tty } fails { std.sys.IoError } {
-    let size = std.sys.Tty.winsize(fd)?
-    batatui.rect(0, 0, size.cols.to_u64(), size.rows.to_u64())
+/// The results, until a key asks for something.
+priv fn show_card(fd: std.os.Fd, mut v: View, mut card: Card) -> Step
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let now = std.sys.Clock.now()
+        v.monitor.advance(now, card.reading.bpm)
+        let f = v.term.frame(screen_area(fd)?)
+        bl00dtype.draw.checkup(mut f, card, v.monitor, v.kit, now)
+        v.present(move f, v.kit.edge(v.kit.background(v.monitor, now)))?
+        for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            let step = card.handle(event)
+            if step != .Stay { return step }
+        }
+    }
 }
 
 /// Shows a frame in one go, on terminals that can, and tints the margin around the cells.
-priv fn present(frame: str, margin: Option<bl00dtype.heat.Rgb>) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let tint = if margin is .Some(c) { set_background(c) } else { "" }
-    std.sys.Stdio.write_out("\x1b[?2026h$tint$frame\x1b[?2026l")?
+priv fn View.present(mut v: View, move f: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let tint = if v.tints_margin { set_background(margin) } else { "" }
+    std.sys.Stdio.write_out("\x1b[?2026h$tint${v.term.flush(move f)}\x1b[?2026l")?
+}
+
+/// The code that asks the terminal to put text on the clipboard.
+priv fn copy(text: str) -> str {
+    let encoded: Vec<u8> = [0u8 for _ in 0..std.enc.base64_encoded_len(text.len(), .Standard)]
+    let _ = std.enc.base64_encode_into(std.bytes.of_str(text), .Standard, mut encoded)
+    "\x1b]52;c;${std.text.from_utf8_slice(encoded) ?? ""}\x07"
+}
+
+priv fn screen_area(fd: std.os.Fd) -> batatui.Rect needs { std.sys.Tty } fails { std.sys.IoError } {
+    let size = std.sys.Tty.winsize(fd)?
+    batatui.rect(0, 0, size.cols.to_u64(), size.rows.to_u64())
 }
 
 /// The code that changes the terminal's own background colour.

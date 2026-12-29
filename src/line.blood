@@ -12,7 +12,7 @@ pub fn run(passage: bl00dtype.packs.Passage, case_number: u64, escalated: bool) 
     say("\nYou will type the passage as one line, then press Enter.\nThe clock starts when it appears. Press Enter when you are ready.\n")?
     let input = std.bytes.Bytes.new()
     let .Some(_) = read_line(mut input)? else { return .None }
-    say("\n${wrap(passage.text)}\n\n> ")?
+    say("\n${wrap(passage.text, WIDTH)}\n\n> ")?
     let watch = bl00dtype.metrics.Stopwatch.new()
     watch.start()
     let .Some(typed) = read_line(mut input)? else { return .None }
@@ -28,23 +28,36 @@ pub fn case_label(case_number: u64) -> str {
     "CASE #${batatui.repeat("0", batatui.sub(4, digits.len()))}$digits"
 }
 
-/// The results as plain text, with one of the passage's facts.
-pub fn checkup(r: bl00dtype.session.Reading, passage: bl00dtype.packs.Passage) -> str {
+/// The results as plain text, to pass on to a friend.
+pub fn report(r: bl00dtype.session.Reading) -> str {
     let band = bl00dtype.verdict.diagnose(r.bpm)
-    let out = "\nCHECKUP RESULTS\n  BPM              ${r.bpm}\n  SpO2             ${r.spo2}%\n  Irregular beats  ${r.mistakes}\n"
+    let out = "${bl00dtype.meta.TITLE} CHECKUP RESULTS, ${case_label(r.case_number)}\n"
+    out.push("  BPM              ${r.bpm}\n  SpO2             ${r.spo2}%\n  Irregular beats  ${r.mistakes}\n")
     out.push("  Diagnosis        ${band.name}\n")
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { out.push("  Arrhythmia detected\n") }
-    out.push("\n${band.line}\n")
-    if !passage.facts.is_empty() { out.push("\n${wrap(passage.facts[r.case_number % passage.facts.len()])}\n") }
+    if r.flatlined { out.push("  Flatlined, then resuscitated\n") }
+    out.push("\n${band.line}\n${bl00dtype.meta.DOCTOR}\n")
     out
 }
 
-/// Breaks text at spaces to fit the screen.
-pub fn wrap(text: str) -> str {
+/// The report, and one of the passage's facts.
+pub fn checkup(r: bl00dtype.session.Reading, passage: bl00dtype.packs.Passage) -> str {
+    let out = "\n${report(r)}"
+    if fact(r, passage) is .Some(text) { out.push("\n${wrap(text, WIDTH)}\n") }
+    out
+}
+
+/// One of the passage's facts; the case number decides which.
+pub fn fact(r: bl00dtype.session.Reading, passage: bl00dtype.packs.Passage) -> Option<str> {
+    if passage.facts.is_empty() { .None } else { .Some(passage.facts[r.case_number % passage.facts.len()].clone()) }
+}
+
+/// Breaks text at spaces into lines of at most `width`.
+pub fn wrap(text: str, width: u64) -> str {
     let out = ""
     let used: u64 = 0
     for word in text.split(" ") {
-        if used > 0 && used + 1 + word.len() > WIDTH { out.push("\n"); used = 0 }
+        if used > 0 && used + 1 + word.len() > width { out.push("\n"); used = 0 }
         if used > 0 { out.push(" "); used += 1 }
         out.push(word)
         used += word.len()

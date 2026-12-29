@@ -19,6 +19,9 @@ test "a typed line becomes a reading" {
         let results = checkup(r, passage())
         assert results.contains("Healthy. Boring, but healthy.")
         assert results.contains("A fact.")
+        assert results.contains("Dr. B. Lood (not a doctor)")
+        assert !report(r).contains("A fact.")
+        assert !results.contains("Flatlined")
         assert !results.contains("Arrhythmia")
     }
 }
@@ -48,8 +51,8 @@ test "low accuracy adds the arrhythmia note" {
 test "every built-in passage wraps to fit 80 columns" {
     for pack in bl00dtype.packs.built_in()? {
         for p in pack.passages {
-            for row in wrap(p.text).split("\n") { assert row.len() <= WIDTH }
-            assert wrap(p.text).replace("\n", " ") == p.text
+            for row in wrap(p.text, WIDTH).split("\n") { assert row.len() <= WIDTH }
+            assert wrap(p.text, WIDTH).replace("\n", " ") == p.text
         }
     }
 }

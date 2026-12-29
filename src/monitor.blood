@@ -13,6 +13,8 @@ pub struct Monitor {
     pub beats: u64 = 0
     /// ECG heights, one a column, newest last. A byte a frame, so it is never trimmed.
     pub lead: Vec<u8> = []
+    /// No pulse: no beats and a level trace. Set by whoever watches the patient.
+    pub is_flat: bool = false
     priv frame_at: u64
     priv beat_at: u64
     /// Whether the last beat may flash the whole screen.
@@ -35,6 +37,7 @@ pub fn Monitor.advance(mut m: Monitor, now_ns: u64, bpm: u64) {
         m.frame_at += FRAME_NS
         m.heat = bl00dtype.heat.ease(m.heat, bl00dtype.heat.of_bpm(bpm))
         m.trace += 1
+        if m.is_flat { m.lead.push(BASELINE); continue }
         if m.frame_at >= m.beat_at + pulse_ns {
             // Keep the remainder, so beats falling between frames do not slow the heart.
             m.beat_at = std.num.max(m.beat_at + pulse_ns, m.frame_at - FRAME_NS)

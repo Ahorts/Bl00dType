@@ -73,35 +73,33 @@ priv fn admit(args: Args) -> u8
         if slug is .None { return complain("no pack called \"$wanted\". Try --packs") }
     }
     if config is .Some(path) { if args.theme is .Some(_) || args.glyphs is .Some(_) { bl00dtype.store.save_settings(path, settings)? } }
-    // An explicit choice beats the doctor's.
-    let step_up: Option<u64> = if args.pack is .None && args.difficulty is .None { bl00dtype.session.escalation(history) } else { .None }
-    let difficulty = if step_up is .Some(_) { step_up } else { args.difficulty }
-    let rng = std.rand.Rng { state: seed() }
-    let .Some(passage) = bl00dtype.packs.choose(packs, slug, difficulty, recent, mut rng) else {
-        return complain("no passage matches that pack and difficulty")
+    let clinic = bl00dtype.clinic.Clinic {
+        packs, slug, difficulty: args.difficulty, dir, history, recent, rng: std.rand.Rng { state: seed() }
     }
-    let case_number = bl00dtype.session.next_case(history)
-    let is_plain = args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1)
-    let taken = if is_plain {
-        bl00dtype.line.run(passage, case_number, step_up.is_some())?
-    } else {
-        let options = bl00dtype.ui.Options {
-            look: bl00dtype.theme.Look.from_name(settings.theme) ?? .Auto
-            depth: bl00dtype.theme.depth()
-            // "auto", or a name in the file we do not know, means guess.
-            glyphs: bl00dtype.theme.GlyphSet.from_name(settings.glyphs) ?? bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() })
-            is_calm: args.calm
+    if args.line || !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
+        let .Some(visit) = clinic.admit() else { return complain(NO_PASSAGE) }
+        if bl00dtype.line.run(visit.passage, visit.case_number, visit.escalated)? is .Some(reading) {
+            std.sys.Stdio.write_out(bl00dtype.line.checkup(reading, visit.passage))?
+            clinic.file(reading)?
+        } else {
+            std.sys.Stdio.write_out("\nNo reading taken.\n")?
         }
-        bl00dtype.ui.type_passage(passage.clone(), case_number, step_up.is_some(), options)?
-    }
-    let .Some(reading) = taken else {
-        std.sys.Stdio.write_out("\nNo reading taken.\n")?
         return 0
     }
-    std.sys.Stdio.write_out(bl00dtype.line.checkup(reading, passage))?
-    if dir is .Some(d) { bl00dtype.store.save(d, reading)? }
+    let options = bl00dtype.ui.Options {
+        look: bl00dtype.theme.Look.from_name(settings.theme) ?? .Auto
+        depth: bl00dtype.theme.depth()
+        // "auto", or a name in the file we do not know, means guess.
+        glyphs: bl00dtype.theme.GlyphSet.from_name(settings.glyphs) ?? bl00dtype.theme.detect_glyphs({ => bl00dtype.theme.has_nerd_font() })
+        is_calm: args.calm
+    }
+    let .Some(visit) = clinic.admit() else { return complain(NO_PASSAGE) }
+    // Not every terminal lets programs copy, so copied reports are printed as well.
+    for report in bl00dtype.ui.open(mut clinic, move visit, options)? { std.sys.Stdio.write_out("\n$report")? }
     0
 }
+
+const NO_PASSAGE: str = "no passage matches that pack and difficulty"
 
 priv fn seed() -> u64 needs { std.sys.Random, std.sys.Clock } {
     let n: u64 = 0
