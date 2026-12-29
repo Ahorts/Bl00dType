@@ -1,4 +1,4 @@
-/// Colours for the dark and light looks.
+/// Colours, glyphs and what the terminal can show.
 namespace bl00dtype.theme
 
 /// Every colour the monitor uses, each warming with heat.
@@ -38,10 +38,119 @@ pub fn light() -> Palette {
     }
 }
 
+/// Calm in the terminal's own background and text, flushing into the dark or light look. Green
+/// and red stay ours: a terminal theme may use neither for its "green" and "red".
+pub fn blended(back: bl00dtype.heat.Rgb, text: bl00dtype.heat.Rgb) -> Palette {
+    let p = if is_light(back) { light() } else { dark() }
+    let calm = p.background.stops[0]
+    p.background.stops[0] = back
+    p.background.stops[1] = bl00dtype.heat.mix(back, p.background.stops[1], 0.6)
+    if contrast(text, back) >= READABLE { p.text.stops[0] = text }
+    // A mid-toned background can swallow colours picked for near black or white: push those
+    // towards the text's end of the scale until they read.
+    let far = if is_light(calm) { rgb(0x000000) } else { rgb(0xFFFFFF) }
+    p.text = readable(p.text, p.background, far)
+    p.untyped = readable(p.untyped, p.background, far)
+    p.good = readable(p.good, p.background, far)
+    p.mistake = readable(p.mistake, p.background, far)
+    p.warning = readable(p.warning, p.background, far)
+    p.accent = readable(p.accent, p.background, far)
+    p
+}
+
+/// WCAG contrast that small text needs.
+const READABLE: f64 = 4.5
+
+priv fn readable(ink: bl00dtype.heat.Ramp, back: bl00dtype.heat.Ramp, far: bl00dtype.heat.Rgb) -> bl00dtype.heat.Ramp {
+    let out = ink
+    for i in 0..2u64 {
+        for step in 0..=10u64 {
+            out.stops[i] = bl00dtype.heat.mix(ink.stops[i], far, step.to_f64() / 10.0)
+            // A little over, as blending between stops can dip.
+            if contrast(out.stops[i], back.stops[i]) >= READABLE + 0.4 { break }
+        }
+    }
+    out
+}
+
+pub fn is_light(c: bl00dtype.heat.Rgb) -> bool { luminance(c) > 0.18 }
+
+priv fn linear_light(channel: u8) -> f64 {
+    let v = channel.to_f64() / 255.0
+    if v <= 0.03928 { v / 12.92 } else { std.f64.pow((v + 0.055) / 1.055, 2.4) }
+}
+
+priv fn luminance(c: bl00dtype.heat.Rgb) -> f64 {
+    0.2126 * linear_light(c.r) + 0.7152 * linear_light(c.g) + 0.0722 * linear_light(c.b)
+}
+
+/// WCAG contrast ratio, 1 to 21.
+pub fn contrast(a: bl00dtype.heat.Rgb, b: bl00dtype.heat.Rgb) -> f64 {
+    let x = luminance(a) + 0.05
+    let y = luminance(b) + 0.05
+    if x > y { x / y } else { y / x }
+}
+
 priv fn ramp(calm: u32, dusky: u32, flushed: u32, crisis: u32) -> bl00dtype.heat.Ramp {
     bl00dtype.heat.Ramp { stops: [rgb(calm), rgb(dusky), rgb(flushed), rgb(crisis)] }
 }
 
 priv fn rgb(hex: u32) -> bl00dtype.heat.Rgb {
     bl00dtype.heat.Rgb { r: (hex >> 16 & 255).to_u8(), g: (hex >> 8 & 255).to_u8(), b: (hex & 255).to_u8() }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Look { Auto, Dark, Light, Terminal }
+
+pub fn Look.from_name(name: str) -> Option<Look> {
+    match name { "auto" => .Some(.Auto), "dark" => .Some(.Dark), "light" => .Some(.Light), "terminal" => .Some(.Terminal), _ => .None }
+}
+
+/// The terminal's own colours, when it answers.
+@derive(Copy, Eq, Show)
+pub struct Ground { pub text: bl00dtype.heat.Rgb, pub back: bl00dtype.heat.Rgb }
+
+pub fn Look.palette(look: Look, ground: Option<Ground>) -> Palette {
+    match (look, ground) {
+        (.Light, _) => light()
+        (.Terminal, .Some(g)) => blended(g.back, g.text)
+        (.Auto, .Some(g)) => if is_light(g.back) { light() } else { dark() }
+        _ => dark()
+    }
+}
+
+/// Finds the text and background colours in a terminal's answer, such as
+/// `ESC ] 11 ; rgb:2929/1515/1313 BEL`.
+pub fn Ground.from_reply(reply: str) -> Option<Ground> {
+    if color_reply(reply, "]10;rgb:") is .Some(text) {
+        if color_reply(reply, "]11;rgb:") is .Some(back) { return .Some(Ground { text, back }) }
+    }
+    .None
+}
+
+priv fn color_reply(reply: str, code: str) -> Option<bl00dtype.heat.Rgb> {
+    let from = reply.find(code) ?? return .None
+    let at = from + code.len()
+    let channels: Vec<u8> = []
+    while channels.len() < 3 {
+        // One to four hex digits each: the first two are the ones that matter.
+        let value: u64 = 0
+        let digits: u64 = 0
+        while at < reply.len() && hex_digit(reply.byte(at)) is .Some(d) {
+            if digits < 2 { value = value * 16 + d }
+            digits += 1
+            at += 1
+        }
+        if digits == 0 { return .None }
+        channels.push((if digits == 1 { value * 17 } else { value }).to_u8())
+        at += 1
+    }
+    .Some(bl00dtype.heat.Rgb { r: channels[0], g: channels[1], b: channels[2] })
+}
+
+priv fn hex_digit(c: u8) -> Option<u64> {
+    if c >= '0' && c <= '9' { return .Some((c - '0').to_u64()) }
+    if c >= 'a' && c <= 'f' { return .Some((c - 'a').to_u64() + 10) }
+    if c >= 'A' && c <= 'F' { return .Some((c - 'A').to_u64() + 10) }
+    .None
 }

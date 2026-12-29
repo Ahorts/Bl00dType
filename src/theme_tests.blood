@@ -1,19 +1,5 @@
 namespace bl00dtype.theme
 
-priv fn linear_light(channel: u8) -> f64 {
-    let v = channel.to_f64() / 255.0
-    if v <= 0.03928 { v / 12.92 } else { std.f64.pow((v + 0.055) / 1.055, 2.4) }
-}
-priv fn luminance(c: bl00dtype.heat.Rgb) -> f64 {
-    0.2126 * linear_light(c.r) + 0.7152 * linear_light(c.g) + 0.0722 * linear_light(c.b)
-}
-/// WCAG contrast ratio.
-priv fn contrast(a: bl00dtype.heat.Rgb, b: bl00dtype.heat.Rgb) -> f64 {
-    let x = luminance(a) + 0.05
-    let y = luminance(b) + 0.05
-    if x > y { x / y } else { y / x }
-}
-
 test "text stays readable at every heat in both looks" {
     for p in [dark(), light()] {
         for step in 0..=20u64 {
@@ -30,4 +16,46 @@ test "text stays readable at every heat in both looks" {
 }
 test "contrast helper matches black on white" {
     assert contrast(rgb(0x000000), rgb(0xFFFFFF)) > 20.9
+}
+
+priv fn assert_readable(p: Palette, least: f64) needs { std.test.Asserts } {
+    for step in 0..=20u64 {
+        let heat = step.to_f64() / 20.0
+        let back = p.background.at(heat)
+        for ink in [p.text, p.untyped, p.good, p.mistake, p.warning, p.accent] {
+            assert contrast(ink.at(heat), back) >= least
+        }
+    }
+}
+test "the terminal look stays readable on common backgrounds" {
+    for back in [0x291513u32, 0x000000, 0x1E1E2E, 0x282A36, 0x002B36, 0x44475A, 0xFFFFFF, 0xFDF6E3, 0xEFF1F5] {
+        assert_readable(blended(rgb(back), rgb(0x808080)), 3.0)
+        for ink in [0u64, 1, 2, 3, 4] {
+            let p = blended(rgb(back), rgb(0x808080))
+            let inks = [p.text, p.untyped, p.good, p.mistake, p.warning]
+            assert contrast(inks[ink].at(0.0), rgb(back)) >= 4.5
+        }
+    }
+}
+test "the terminal look starts from the terminal's own colours" {
+    let p = blended(rgb(0x291513), rgb(0xEFD2C5))
+    assert p.background.at(0.0) == rgb(0x291513)
+    assert p.text.at(0.0) == rgb(0xEFD2C5)
+    assert p.background.at(1.0) == dark().background.at(1.0)
+}
+test "auto follows the terminal's background and falls back to dark" {
+    let paper = Ground { text: rgb(0x000000), back: rgb(0xFDF6E3) }
+    let night = Ground { text: rgb(0xFFFFFF), back: rgb(0x291513) }
+    assert Look.Auto.palette(.Some(paper)).background.at(0.0) == light().background.at(0.0)
+    assert Look.Auto.palette(.Some(night)).background.at(0.0) == dark().background.at(0.0)
+    assert Look.Auto.palette(.None).background.at(0.0) == dark().background.at(0.0)
+    assert Look.Terminal.palette(.None).background.at(0.0) == dark().background.at(0.0)
+    assert Look.Light.palette(.Some(night)).background.at(0.0) == light().background.at(0.0)
+}
+test "terminal colour answers are read, whole or not at all" {
+    let whole = "\x1b]10;rgb:efef/d2d2/c5c5\x1b\\\x1b]11;rgb:29/15/13\x07\x1b[?62c"
+    assert Ground.from_reply(whole) == Option.Some(Ground { text: rgb(0xEFD2C5), back: rgb(0x291513) })
+    assert Ground.from_reply("") is .None
+    assert Ground.from_reply("\x1b]11;rgb:29/15/13\x07") is .None
+    assert Ground.from_reply("\x1b]10;rgb:ef/d2\x07\x1b]11;rgb:29") is .None
 }
