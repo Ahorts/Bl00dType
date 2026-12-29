@@ -9,7 +9,21 @@ pub enum Backdrop {
     Cells
     /// Rain on a window.
     Rain
+    /// Where a boss lives, by number.
+    Place(u64)
 }
+
+/// The room of the boss with this slug.
+pub fn Backdrop.of(slug: str) -> Backdrop { if PLACES.find_index({ s => s == slug }) is .Some(n) { .Place(n) } else { .Cells } }
+
+/// How much of a room shows, on dark and on light. It has colours of its own, so it can be stronger.
+const ROOM_DARK: f64 = 0.3
+const ROOM_LIGHT: f64 = 0.16
+/// How long each of its pictures stays.
+const ROOM_MS: u64 = 420
+/// Dust in the light of the room, and how long a speck takes to rise one pixel.
+const SPECKS: u64 = 28
+const SPECK_MS: u64 = 110
 
 /// How far from the background the brightest pixel gets. Text goes on top, so not far.
 const FAINTNESS: f64 = 0.13
@@ -29,11 +43,13 @@ priv fn scatter(a: u64, b: u64) -> u64 {
 priv fn draw_backdrop(mut f: batatui.Frame, k: Kit, at: batatui.Rect, which: Backdrop, back: bl00dtype.heat.Rgb, heat: f64, ms: u64) {
     if k.depth == .None || at.w == 0 || at.h == 0 { return }
     let shown_ms = if k.is_calm { 0 } else { ms }
+    if which is .Place(n) { draw_room(mut f, k, at, n, back, 1.0, shown_ms); return }
     let p = Pixels { w: at.w, h: at.h * 2, ms: shown_ms, light: [0u8 for _ in 0..at.w * at.h * 2] }
     match which {
         .Night => paint_night(mut p, shown_ms)
         .Cells => paint_cells(mut p, shown_ms)
         .Rain => paint_rain(mut p, shown_ms)
+        .Place(_) => {}
     }
     // Few enough shades to work them out once.
     let color = k.palette.accent.at(heat)
@@ -125,3 +141,42 @@ priv fn paint_rain(mut p: Pixels, ms: u64) {
         for up in 0..long { if y >= up { p.put(x, y - up, if up == 0 { 4 } else { 2 }) } }
     }
 }
+
+/// A boss's room, stretched over `at`. `strength` is 0 to 1.
+priv fn draw_room(mut f: batatui.Frame, k: Kit, at: batatui.Rect, n: u64, back: bl00dtype.heat.Rgb, strength: f64, ms: u64) {
+    if k.depth == .None || at.w == 0 || at.h == 0 { return }
+    let (colours, pictures) = place_data(n)
+    let amount = strength * if bl00dtype.theme.is_light(back) { ROOM_LIGHT } else { ROOM_DARK }
+    let inks = [k.depth.ink(bl00dtype.heat.mix(back, rgb_of(c), amount)) for c in colours]
+    let picture = pictures[ms / ROOM_MS % pictures.len()]
+    // In ASCII, only what is brighter than the middle of the room.
+    let is_bright = [{ let c = rgb_of(c); c.r.to_u64() + c.g.to_u64() + c.b.to_u64() > 300 } for c in colours]
+    for y in 0..at.h {
+        let top = y * 2 * PLACE_ROWS / (at.h * 2) * PLACE_COLS
+        let low = (y * 2 + 1) * PLACE_ROWS / (at.h * 2) * PLACE_COLS
+        for x in 0..at.w {
+            let column = x * PLACE_COLS / at.w
+            let (a, b) = (hex(picture.byte(top + column)), hex(picture.byte(low + column)))
+            if k.glyphs.set == .Ascii { if is_bright[a] || is_bright[b] { f.buffer.set(at.x + x, at.y + y, if is_bright[a] && is_bright[b] { "#" } else { ":" }, batatui.fg(inks[a])) } }
+            else { f.buffer.set(at.x + x, at.y + y, "▀", batatui.Style { fg: inks[a], bg: inks[b] }) }
+        }
+    }
+    let brightest = rgb_of(colours[0])
+    for c in colours { let c = rgb_of(c); if c.r.to_u64() + c.g.to_u64() + c.b.to_u64() > brightest.r.to_u64() + brightest.g.to_u64() + brightest.b.to_u64() { brightest = c } }
+    let speck = k.depth.ink(bl00dtype.heat.mix(back, brightest, amount * 1.4))
+    for i in 0..SPECKS {
+        let x = scatter(i, 5) % at.w
+        // Some rise faster than others.
+        let y = at.h * 2 - 1 - (ms / (SPECK_MS + i % 4 * 45) + scatter(i, 9)) % (at.h * 2)
+        if k.glyphs.set == .Ascii { f.buffer.set(at.x + x, at.y + y / 2, ".", batatui.fg(speck)) }
+        else { f.buffer.paint(batatui.rect(at.x + x, at.y + y / 2, 1, 1), if y % 2 == 0 { batatui.fg(speck) } else { batatui.Style { bg: speck } }) }
+    }
+}
+
+/// Small print over a room, which needs more light than over nothing.
+priv fn quiet_over(k: Kit, which: Backdrop, heat: f64) -> batatui.Style {
+    if which is .Place(_) { batatui.fg(k.depth.ink(bl00dtype.heat.mix(k.palette.untyped.at(heat), k.palette.text.at(heat), 0.45))) } else { k.ink(k.palette.untyped, heat) }
+}
+
+priv fn rgb_of(c: u32) -> bl00dtype.heat.Rgb { bl00dtype.heat.Rgb { r: (c >> 16 & 255).to_u8(), g: (c >> 8 & 255).to_u8(), b: (c & 255).to_u8() } }
+priv fn hex(digit: u8) -> u64 { if digit <= '9' { (digit - '0').to_u64() } else { (digit - 'a').to_u64() + 10 } }

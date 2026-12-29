@@ -108,7 +108,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
     let edge = k.rim(m, now_ns)
     let accent_color = bl00dtype.heat.mix(k.palette.accent.at(heat), k.palette.text.at(heat), glow * 0.4)
     let label = bold(batatui.fg(k.depth.ink(bl00dtype.heat.mix(accent_color, k.palette.text.at(heat), heat * 0.6))))
-    let quiet = k.ink(k.palette.untyped, heat)
+    let quiet = quiet_over(k, Backdrop.of(sc.who.slug), heat)
     f.buffer.paint(area, batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(edge) })
     if area.w < MIN_COLS || area.h < MIN_ROWS {
         f.buffer.label(area.row(area.h / 2), "The patient needs more room.", .Center, label)
@@ -121,7 +121,7 @@ pub fn scene(mut f: batatui.Frame, sc: Scene, m: bl00dtype.monitor.Monitor, k: K
         for y in 0..area.h { let _ = f.buffer.write(area.row(y), line[y * 7 % (sc.backdrop.len() + 2)..], faint) }
     }
 
-    draw_backdrop(mut f, k, if sc.backdrop.is_empty() { area } else { batatui.rect(0, 0, 0, 0) }, .Cells, edge, heat, now_ns / 1000000)
+    draw_backdrop(mut f, k, if sc.backdrop.is_empty() { area } else { batatui.rect(0, 0, 0, 0) }, Backdrop.of(sc.who.slug), edge, heat, now_ns / 1000000)
     if sc.is_place && k.has_pictures {
         if place_size(area, k.zoom) is .Some(size) {
             if bl00dtype.pictures.id_of("level-${sc.who.slug}") is .Some(id) {

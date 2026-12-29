@@ -94,12 +94,18 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
     let accent = bold(batatui.fg(k.depth.ink(accent_color)))
     // Small print leans towards the text colour as things heat up: red on crimson is hard to read.
     let label = bold(batatui.fg(k.depth.ink(bl00dtype.heat.mix(accent_color, k.palette.text.at(heat), heat * 0.6))))
-    let quiet = k.ink(k.palette.untyped, heat)
+    let home: Backdrop = if s.race is .Some(race) { Backdrop.of(race.who.slug) } else { .Cells }
+    let quiet = quiet_over(k, home, heat)
     let warning = bold(k.ink(k.palette.warning, heat))
     f.buffer.paint(area, batatui.Style { fg: k.depth.ink(k.palette.text.at(heat)), bg: k.depth.ink(back) })
     if area.w < MIN_COLS || area.h < MIN_ROWS {
         f.buffer.label(area.row(area.h / 2), "The patient needs more room.", .Center, accent)
         return
+    }
+    // A boss fights at home. The lights there go out with the rest.
+    if home is .Place(n) {
+        let light = if s.race is .Some(race) { 1.0 - race.darkness(s.spent_ns) } else { 1.0 }
+        draw_room(mut f, k, area.inner(1, 1), n, back, light, if k.is_calm { 0 } else { now_ns / 1000000 })
     }
     for side in [area.row(0), area.row(area.h - 1), area.column(0), area.column(area.w - 1)] {
         f.buffer.paint(side, batatui.Style { bg: k.depth.ink(edge) })
@@ -133,6 +139,13 @@ pub fn screen(mut f: batatui.Frame, s: bl00dtype.ui.Screen, m: bl00dtype.monitor
         }
     }
     let size = letter_size(k, room)
+    if home is .Place(_) {
+        // The words get a plain sheet of their own.
+        let page = page_of(s.run, room, size).at
+        let sheet = batatui.rect(batatui.sub(page.x, 2), batatui.sub(page.y, 1), page.w + 4, page.h + 2).intersection(area.inner(1, 1))
+        f.buffer.clear(sheet)
+        f.buffer.paint(sheet, batatui.Style { bg: k.depth.ink(back) })
+    }
     draw_passage(mut f, k, room, size, s, heat, back)
     // The thin line is the terminal's own cursor, as nothing else fits between two letters.
     if k.cursor == .Caret && wanted.is_some() && !(s.is_leaving || s.run.is_flat || s.run.is_lost) {

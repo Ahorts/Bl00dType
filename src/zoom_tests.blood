@@ -69,3 +69,36 @@ test "the results say what matters in big letters" {
     for part in ["Hypertensive crisis", "Every time you"] { assert big_text(shown).contains(part) }
     for part in ["DIAGNOSIS", "PROBLEM KEYS", "Dr. B. Lood", "Enter next"] { assert shown.contains(part) }
 }
+
+test "every boss has a room, which moves, keeps still when calm and leaves the words readable" {
+    let (m, now) = monitor_at(60)
+    let text = "A text to type."
+    for b in bl00dtype.cast.bosses() {
+        assert Backdrop.of(b.slug) is .Place(_)
+        let s = screen_of(text)
+        s.race = .Some(bl00dtype.rival.Race.duel(b, 1, true))
+        let k = kit(.Unicode, .Full, false)
+        let (one, two) = (frame(80, 24), frame(80, 24))
+        screen(mut one, s, m, 0, k, now)
+        screen(mut two, s, m, 0, k, now + 2 * ROOM_MS * MS)
+        assert one.buffer.plain().contains(text) && one.buffer.plain().contains("▀▀▀▀")
+        let (a, c) = (frame(80, 24), frame(80, 24))
+        draw_backdrop(mut a, k, a.buffer.area, Backdrop.of(b.slug), k.palette.background.at(0.0), 0.0, 0)
+        draw_backdrop(mut c, k, c.buffer.area, Backdrop.of(b.slug), k.palette.background.at(0.0), 0.0, ROOM_MS)
+        assert a.buffer.cells != c.buffer.cells
+        k.is_calm = true
+        let still = frame(80, 24)
+        draw_backdrop(mut still, k, still.buffer.area, Backdrop.of(b.slug), k.palette.background.at(0.0), 0.0, ROOM_MS)
+        assert a.buffer.cells == still.buffer.cells
+        assert is_ascii({ let g = frame(80, 24); screen(mut g, s, m, 0, kit(.Ascii, .Full, false), now); g.buffer.plain() })
+    }
+    for p in [bl00dtype.theme.dark(), bl00dtype.theme.light(), bl00dtype.theme.blood_moon(), bl00dtype.theme.nocturne()] {
+        for heat in [0.0f64, 0.5, 1.0] {
+            let back = p.background.at(heat)
+            for n in 0..PLACES.len() { for c in place_data(n).0 {
+                let wall = bl00dtype.heat.mix(back, rgb_of(c), if bl00dtype.theme.is_light(back) { ROOM_LIGHT } else { ROOM_DARK })
+                assert bl00dtype.theme.contrast(bl00dtype.heat.mix(p.untyped.at(heat), p.text.at(heat), 0.45), wall) >= 3.9 && bl00dtype.theme.contrast(p.text.at(heat), wall) >= 4.5
+            } }
+        }
+    }
+}
