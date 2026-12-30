@@ -1,6 +1,6 @@
 """Plays the program in a real terminal: a first visit, a whole test with music, and a boss's card.
 Usage: python tools/smoke.py PROGRAM [FOLDER], to keep what the screens showed in FOLDER. On Windows it needs pywinpty."""
-import glob, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import codecs, glob, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 program, keep = os.path.abspath(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None
 is_windows = os.name == "nt"
@@ -13,6 +13,7 @@ for name in ("NO_COLOR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "SSH_CONNECTION"): 
 class Terminal:
     def __init__(self, *options, rows=24, cols=80):
         self.raw = self.seen = ""
+        self.decode = codecs.getincrementaldecoder("utf-8")("replace").decode
         self.log, self.start, self.size = [], time.time(), (rows, cols)
         if is_windows:
             import queue, threading
@@ -40,7 +41,7 @@ class Terminal:
             except queue.Empty: pass
         else:
             import select
-            text = os.read(self.ours, 65536).decode(errors="replace") if select.select([self.ours], [], [], seconds)[0] else ""
+            text = self.decode(os.read(self.ours, 65536)) if select.select([self.ours], [], [], seconds)[0] else ""
         if text: self.log.append((round(time.time() - self.start, 2), text))
         self.raw += text
         # Without the colours, which can change in the middle of a word.
@@ -136,6 +137,8 @@ check("every letter counted", row[2].startswith("check/") and row[5] == "100" an
 check("a blood type came back", os.path.exists(data + "/bloodwork.tsv"))
 t.watch(3)
 t.save("whole-test")
+fonts = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout.lower() if shutil.which("fc-list") else ""
+if not re.search("nerd| nf|awesome", fonts): check("no icons without a font for them", not re.search("[\ue000-\uf8ff]", t.raw))
 if is_windows:
     tunes = glob.glob(data + "/music/*.wav")
     check("a tune was made", bool(tunes))
