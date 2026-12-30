@@ -67,6 +67,7 @@ with ThreadPoolExecutor(os.cpu_count() // 2 or 1) as pool:
 pictures = [(name, f) for name, _, f in done] + [(f"grey-{n[5:]}", [(0, 0, png(grey(im), 48))]) for n, im, _ in done if n.startswith("face-") and n[5:] not in TYPES]
 with open("src/pictures_data.blood", "w") as out:
     out.write("/// Written by tools/paint/build.py. Do not edit.\nnamespace bl00dtype.pictures\n\n")
+    out.write("/// The text-only download has none: see tools/text_only.py.\npub const HAS_PICTURES: bool = true\n\n")
     out.write("/// The frames of a picture: how far in each goes, and a PNG in base64. The first is whole.\n")
     out.write("priv fn frames_of(name: str) -> Vec<(u64, u64, str)> {\n    match name {\n")
     for name, f in pictures:

@@ -72,25 +72,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Try it
+      - name: Build it without the pictures
         run: |
-          program="./bl00dtype${{ runner.os == 'Windows' && '.exe' || '' }}"
-          "$program" --packs
+          python tools/text_only.py text
+          cd text && blood build -o "bl00dtype${{ runner.os == 'Windows' && '.exe' || '' }}"
+      - name: Try both
+        run: |
           if [ "$RUNNER_OS" = Windows ]; then python -m pip install --quiet pywinpty; fi
-          python tools/smoke.py "$program"
+          for folder in . text; do
+            program="$folder/bl00dtype${{ runner.os == 'Windows' && '.exe' || '' }}"
+            "$program" --packs
+            python tools/smoke.py "$program"
+          done
 
       - name: Pack it
         run: |
-          mkdir -p out/bl00dtype
-          cp bl00dtype* docs/MANUAL.md docs/SAVES.md out/bl00dtype/
-          cp vendor/batatui/LICENSE out/bl00dtype/BATATUI-LICENSE
-          cd out
-          if [ "$RUNNER_OS" = Windows ]; then
-            7z a "bl00dtype-${{ matrix.system.name }}.zip" bl00dtype > /dev/null
-          else
-            tar czf "bl00dtype-${{ matrix.system.name }}.tar.gz" bl00dtype
-          fi
-          rm -r bl00dtype
+          for version in "" text-only-; do
+            mkdir -p out/bl00dtype
+            cp "${version:+text/}"bl00dtype* LICENSE docs/MANUAL.md docs/SAVES.md out/bl00dtype/
+            cp vendor/batatui/LICENSE out/bl00dtype/BATATUI-LICENSE
+            cd out
+            if [ "$RUNNER_OS" = Windows ]; then
+              7z a "bl00dtype-${version}${{ matrix.system.name }}.zip" bl00dtype > /dev/null
+            else
+              tar czf "bl00dtype-${version}${{ matrix.system.name }}.tar.gz" bl00dtype
+            fi
+            rm -r bl00dtype
+            cd ..
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: bl00dtype-${{ matrix.system.name }}

@@ -715,7 +715,7 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let row: u64 = 0
     loop {
-        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, v.jukebox.can_adapt, if !v.can_show { "needs kitty or Ghostty" } else if v.kit.has_pictures { "on" } else { "off" }, row)
+        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, v.jukebox.can_adapt, if !bl00dtype.pictures.HAS_PICTURES { "not in the text-only version" } else if !v.can_show { "needs kitty or Ghostty" } else if v.kit.has_pictures { "on" } else { "off" }, row)
         let step = show_list(fd, mut v, mut l)?
         if step != .Next && step != .Less { return step }
         row = l.row
