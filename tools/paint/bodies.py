@@ -1,16 +1,12 @@
-"""Everybody from head to foot, with arms and legs that can be posed. The head and shoulders are the portrait."""
-import math
+"""Everybody from head to foot, in any pose: the people of people.py with legs, robes and capes."""
+import functools
 from PIL import Image
-from faces import ALL
-from kit import Art, INK
+from people import *
 
 W, H = 900, 1000
-CX, NECK, HIP, FOOT = 450, 330, 610, 960
-# Coat, its dark side, trousers, hands, and whether they wear a robe to the floor.
-LOOK = dict(scab=('#7A8090', '#2A2E3C', '#4A5060', '#8A90A0', 0), bruise=('#4A3488', '#1C1240', '#D8182E', '#E0202E', 0), rat=('#3A3850', '#14121E', '#8C1C3C', '#A89098', 0), needle=('#1C2230', '#080C14', '#12161F', '#3A2A20', 1),
-    systolic=('#3A0A18', '#100206', '#14060A', '#E8DCE4', 0), tourniquet=('#5A1424', '#1C040A', '#2C0812', '#C8B090', 1), plasma=('#2C3C9C', '#0C1034', '#F0E8D8', '#F0D8C8', 0), twins=('#D89A24', '#6A3A0C', '#3A2A20', '#E8E0E8', 0),
-    haemoglobin=('#8C1426', '#2A060C', '#F4E8D8', '#8C5434', 1), aorta=('#D8A02C', '#5A3408', '#7A1024', '#B87A34', 1), bypass=('#1C7A78', '#083034', '#0C3C44', '#E8ECF4', 0), leucocyte=('#6A2CC0', '#1C0840', '#4A1C90', '#E8DCFF', 1),
-    defibrillator=('#E0A81C', '#6A4408', '#3A4256', '#C8182E', 0), nosferatype=('#2C2440', '#080410', '#120C1E', '#A8A0C0', 1), donor=('#A3122A', '#2A0208', '#4A0410', '#1A0206', 1), nick=('#F4E8D0', '#A89888', '#3A2C34', '#FFFFFF', 0))
+FOOT, PX = 960, 46  # Where the soles are, and how many dots to a unit.
+# Trousers, and whether they wear a robe to the floor (its colour), and a cape (outside, inside).
+LOOK = dict(scab=('#7E889C', None, ('#8C1420', '#C8282C')), bruise=('#D8182E', None, None), rat=('#3A1828', None, None), needle=('#12161F', '#1A141C', ('#10141C', '#1C5C5C')), systolic=('#14060A', None, ('#14040A', '#C8142A')), tourniquet=('#2C0812', '#3A0A12', None), plasma=('#F0E8D8', None, ('#2438A8', '#F0B83A')), thrombo=('#3A2A20', None, None), thrombina=('#2A1A20', None, None), haemoglobin=('#8C1426', '#A81830', None), aorta=('#7A1024', '#7A1020', ('#5A0A1C', '#C81A34')), bypass=('#0C3C44', None, ('#1C8482', '#083034')), leucocyte=('#4A1C90', '#5A2CB0', ('#2C0E60', '#A45CFF')), defibrillator=('#3A4256', None, None), nosferatype=('#120C1E', '#17121F', ('#0C0814', '#2C2048')), donor=('#4A0410', '#8C0C1E', ('#4A0410', '#C8142A')), nick=('#3A2C34', None, None))
 
 # Each hand and foot from its shoulder or hip: elbow, hand; knee, foot. The left side of the picture first.
 POSES = dict(
@@ -27,66 +23,57 @@ POSES = dict(
 
 def mix(p, q, v): return tuple(tuple((a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v) for a, b in zip(m, n)) for m, n in zip(p, q))
 
-def limb(a, x, y, joints, w, colour, dark, sleeve=1.0):
-    (ex, ey), (hx, hy) = joints
-    d = f'M{x:.0f} {y:.0f} L{x + ex:.0f} {y + ey:.0f} L{x + hx:.0f} {y + hy:.0f}'
-    a.line(d, INK, w + 14); a.line(d, dark, w); a.line(f'M{x - 5:.0f} {y:.0f} L{x + ex - 5:.0f} {y + ey:.0f} L{x + hx - 4:.0f} {y + hy:.0f}', colour, w * .55)
+def step(b, side, hip, knee, foot):
+    """Puts an ankle somewhere and bends the knee forwards."""
+    U, L = f'upperleg01.{side}', f'lowerleg01.{side}'; b.solve(); a, k, f = b.at(U), b.at(L), b.at(f'foot.{side}'); l1, l2 = np.linalg.norm(k - a), np.linalg.norm(f - k); d = foot - a; D = min(np.linalg.norm(d), (l1 + l2) * .998); d /= np.linalg.norm(d)
+    x = (l1 * l1 - l2 * l2 + D * D) / (2 * D); q = knee - d * (knee @ d); q /= np.linalg.norm(q); K = a + d * x + q * math.sqrt(max(0, l1 * l1 - x * x)); F = a + d * D
+    for n, was, to in ((U, lambda: k - a, K - a), (L, lambda: b.at(f'foot.{side}') - b.at(L), F - K)): R = turn_to(was(), to); P = b.M[b.parent[n]][:3, :3]; b.R[n] = P.T @ R @ P @ b.R.get(n, np.eye(3)); b.solve()
+    n = f'foot.{side}'; P = b.M[b.parent[n]][:3, :3]; back = P.T; flat = .75 if abs(foot[1] + 7.4) < 1.2 else .2; axis = np.array([back[2, 1] - back[1, 2], back[0, 2] - back[2, 0], back[1, 0] - back[0, 1]]); L2 = np.linalg.norm(axis)
+    if L2 > 1e-6: b.R[n] = about(axis / L2, flat * math.asin(min(1, L2 / 2)) ) @ b.R.get(n, np.eye(3)); b.solve()
 
-def hand(a, slug, x, y, c, side):
-    if slug == 'bruise':
-        a.ell(x, y, 62, 56, a.rad('#FF7A6A', '#D8182E', '#5A0412', cx=.35, cy=.3, r=.85), stroke=INK, stroke_width=9); a.ell(x - 20, y - 22, 16, 9, '#FFD0C8', opacity=.8); return
-    if slug == 'defibrillator':
-        a.rect(x - 46, y - 34, 92, 68, a.lin('#FF5A5A', '#8C0A1C'), 14, stroke=INK, stroke_width=9); a.rect(x - 34, y + 20, 68, 16, '#E8ECF4', 4, stroke=INK, stroke_width=5); return
-    claws = slug in ('nosferatype', 'rat', 'donor', 'needle')
-    a.ell(x, y, 23, 25, c, stroke=INK, stroke_width=8)
-    if claws: [a.path(f'M{x + q * 9 - 6:.0f} {y + 12:.0f} L{x + q * 15:.0f} {y + 62 - abs(q) * 8:.0f} L{x + q * 9 + 6:.0f} {y + 12:.0f}Z', '#F0E8DC' if slug != 'donor' else '#E0142C', stroke=INK, stroke_width=5) for q in (-1.5, -.5, .5, 1.5)]
+def moves(slug, pose):
+    def go(b):
+        b.solve()
+        for side, x, arm, leg in (('R', -1, pose[0], pose[2]), ('L', 1, pose[1], pose[3])):
+            (ex, ey), (hx, hy) = arm; a = b.at(f'upperarm01.{side}'); to = a + np.array([hx * .0195, -hy * .0195, 0]); front = 2.3 if abs(to[0]) < 1.9 and to[1] < 5.6 else .7; to[2] = front; bend = np.array([ex - hx * .5, -(ey - hy * .5), 0]) / 60; along = to - a - np.array([ex, -ey, 0]) * .0195; along[2] = max(along[2], .2)
+            b.reach(side, to, tuple(bend + (x * .3, -.35, -.5)), (x * .35, .25, 1) if hy < 120 else (x, .1, .3), tuple(along)); b.relax(side, 1.0)
+            b.curl(side, dict(bruise=(80, 90, 50), defibrillator=(78, 88, 48), scab=(74, 84, 46), nosferatype=(8, 22, 14), donor=(10, 26, 16), rat=(10, 24, 16)).get(slug, (20, 30, 16)))
+            (kx, ky), (fx, fy) = leg; h = b.at(f'upperleg01.{side}'); step(b, side, h, np.array([(kx - fx * .5) / 60, 0, 1.0]), h + np.array([fx * .0225 * (.35 if LOOK[slug][1] else .84 if slug == 'rat' else 1), -fy * .0225, .1]))
+    return go
+
+def folds(s, mat, top, low, r0, r1, sway, n=11, lift=0):
+    """A skirt or a robe, from the waist to the floor."""
+    def f(u, v): g = u * 2 * pi; R = r0 + (r1 - r0) * v ** .8 + .11 * cos(g * n) * v ** .6; return (R * sin(g) + sway * v ** 1.6 + .06 * sin(6.283 * s.t + g) * v, top + (low - top) * v + .1 * cos(g * 3 + 6.283 * s.t) * v + lift * v, .1 + R * .85 * cos(g))
+    return sheet(f, mat, 120, 26)
+def cape(s, out, inside, sway):
+    n = s.neck; low = -7.4
+    def f(k): return lambda u, v: (lambda g: ((1.1 + 1.5 * min(1, v * 5) + 1.3 * v + .16 * cos(u * 2 * pi * 6) * v) * sin(g) * (1 - k) + sway * v ** 1.5, n[1] - .1 - v * (n[1] - low) + .25 * cos(u * 2 * pi * 3 + 6.283 * s.t) * v, -.35 - (.75 + 1.0 * v) * cos(g) + k * 2 - .1 * abs(sway) * v))((u - .5) * 2.9)
+    return [sheet(f(0), out, 70, 24), sheet(f(.03), inside, 70, 24)]
+
+@functools.lru_cache(400)
+def drawn_person(slug, pose, t, wind):
+    legs, robe, capes = LOOK[slug]; look = dict(CAST[slug], legs=legs, turn=tuple(q * .6 for q in CAST[slug].get('turn', (4, -14, 0)))); s = Person(look, t, dict(move=moves(slug, pose), head=1.32 if slug not in ('nick', 'defibrillator') else 1.15)); s.build(); sway = .3 * sin(6.283 * t) + wind * 2.6
+    if slug == 'bruise': s.wear('helper-tights', '#D8182E', .13, lambda q: (q[:, 1] < 1.2) & (q[:, 1] > -2.4)); s.wear('helper-tights', '#F0E8D8', .16, lambda q: np.abs(q[:, 1] - 1.0) < .26)
+    s.wear('helper-tights', '#8E98AC' if slug == 'scab' else '#C8142A' if slug in ('bruise', 'nick') else '#1E161C', .17, lambda q: (q[:, 1] < -5.7) & (np.abs(q[:, 0]) > .3))
+    if slug == 'scab': s.ms += [ball(s.b.at(f'lowerleg01.{q}') + (0, .1, .25), (.62, .66, .55), 'steel') for q in 'LR'] + [folds(s, 'steel', 1.5, -.9, 1.5, 1.9, 0, 7)]
+    foot = min(s.b.at('foot.L')[1], s.b.at('foot.R')[1]) - .5
+    if robe: s.ms.append(folds(s, robe, 2.2, max(foot, -7.9), 1.85 if slug in ('donor', 'nosferatype', 'leucocyte') else 1.6, 3.2, sway * .8))
+    if slug == 'haemoglobin': s.ms.append(sheet(lambda u, v: ((u - .5) * (2.0 + .9 * v), 3.2 - v * 7.6, 1.6 + 1.5 * v ** .7 - 1.2 * (u - .5) ** 2), '#F6EAD8', 16, 16))
+    if slug == 'aorta': s.ms.append(sheet(lambda u, v: ((u - .5) * (1.1 + .5 * v), 2.6 - v * 9.6, 1.55 + 1.5 * v ** .7), '#F0B83A', 8, 18))
+    if slug == 'tourniquet': s.ms += [rope([(-1.6 - .3 * k, 2.6 - k * 2.0, .9), (0, 1.9 - k * 2.0, 1.85 + .33 * k), (1.6 + .3 * k, 2.8 - k * 2.0, .9)], .16, .16, '#C8142C') for k in range(5)]
+    if capes: s.ms += cape(s, *capes, sway)
+    y = -8.0 + (H / 2 - 40) / PX; k = look.pop('glow', None); im = s.picture(W // 2, H // 2, look=(0, y, 0), eye=(0, y, 60), fov=math.degrees(2 * math.atan(H / PX / 2 / 60)), centre=(0, 0, 0), reach=12)
+    if k: cam = Camera((0, y, 60), (0, y, 0), math.degrees(2 * math.atan(H / PX / 2 / 60)), W // 2, H // 2); at = np.array([(s.b.M['head'] @ np.append(s.eye * (x, 1, 1) + (0, 0, .2), 1))[:3] for x in (1, -1)]); im = lit(im, cam.see(at), k, 7 * min(1, look.get('glare', 1)) * (.6 if slug == 'aorta' else 1))
+    return im.resize((W, H), Image.LANCZOS)
 
 def person(slug, pose, t, wind=0.0):
     """One figure, 900 by 1000. `wind` blows coats and capes to one side."""
-    c, d, legs, skin, robe = LOOK[slug]; pose = POSES[pose] if isinstance(pose, str) else pose
-    a = Art(W, H, t); s = math.sin(t * 6.283); sway = s * 14 + wind * 120
-    # Behind: capes and coat tails.
-    if slug in ('systolic', 'needle', 'nosferatype', 'scab', 'leucocyte', 'donor', 'aorta'):
-        cape, inner = dict(systolic=('#14040A', '#C8142A'), needle=('#10141C', '#1C5C5C'), nosferatype=('#0C0814', '#2C2048'), scab=('#8C1420', '#C8282C'), leucocyte=('#2C0E60', '#A45CFF'), donor=('#4A0410', '#C8142A'), aorta=('#5A0A1C', '#C81A34'))[slug]
-        wide = 1.25 if slug in ('systolic', 'donor', 'nosferatype') else 1
-        a.out(f'M{CX - 110} {NECK - 20} Q{CX - 290 * wide + sway:.0f} 600 {CX - 300 * wide + sway * 2.2:.0f} {FOOT - 20} ' + ' '.join(f'L{CX + (-300 + k * 100 + 50) * wide + sway * 2.2:.0f} {FOOT - 70 + (k % 2) * 20} L{CX + (-300 + k * 100 + 100) * wide + sway * 2.2:.0f} {FOOT - 12}' for k in range(6)) + f' Q{CX + 290 * wide + sway:.0f} 600 {CX + 110} {NECK - 20}Z', a.lin(inner, cape, cape), 9)
-    hips = ((CX - 48, HIP), (CX + 48, HIP)); shoulders = ((CX - 118, NECK + 30), (CX + 118, NECK + 30))
-    if not robe:
-        for (x, y), j in zip(hips, pose[2:]):
-            limb(a, x, y, j, 62, legs, d); fx, fy = x + j[1][0], y + j[1][1]; k = -1 if x < CX else 1; a.out(f'M{fx - 34:.0f} {fy - 26:.0f} H{fx + 34:.0f} L{fx + 40 + k * 24:.0f} {fy + 18:.0f} H{fx - 40 + k * 24:.0f}Z', a.lin('#3A3440', '#0A080E'), 8)
-    if robe:
-        a.out(f'M{CX - 128} {NECK} Q{CX - 90} 520 {CX - 190 + sway:.0f} {FOOT} Q{CX - 60 + sway:.0f} {FOOT - 24 + 8 * s:.0f} {CX + sway:.0f} {FOOT} Q{CX + 80 + sway:.0f} {FOOT + 16 - 8 * s:.0f} {CX + 190 + sway:.0f} {FOOT} Q{CX + 90} 520 {CX + 128} {NECK}Z', a.lin(d, c, d), 9)
-        a.path(f'M{CX + 10} {NECK} Q{CX + 30} 600 {CX + 20 + sway:.0f} {FOOT} H{CX + 184 + sway:.0f} Q{CX + 88} 520 {CX + 124} {NECK}Z', '#000000', opacity=.28); [a.line(f'M{CX + q * 34} 600 Q{CX + q * 44} 780 {CX + q * 56 + sway:.0f} {FOOT - 14}', INK, 6, opacity=.5) for q in (-2, -1, 1, 2)]
-    else:
-        a.out(f'M{CX - 130} {NECK} L{CX - 92} {HIP + 26} H{CX + 92} L{CX + 130} {NECK}Z', a.lin(d, c, d), 9); a.path(f'M{CX + 8} {NECK} V{HIP + 24} H{CX + 90} L{CX + 126} {NECK}Z', '#000000', opacity=.28); a.rect(CX - 94, HIP - 4, 188, 30, '#2A1C14', 4, stroke=INK, stroke_width=7); a.rect(CX - 20, HIP - 10, 40, 42, '#E8B83C', 5, stroke=INK, stroke_width=6)
-        if slug in ('plasma', 'bypass'):
-            for k in (-1, 1): a.out(f'M{CX + k * 92} {HIP - 40} L{CX + k * 60} {HIP + 20} L{CX + k * 100 + sway * 1.6:.0f} {HIP + 230} L{CX + k * 176 + sway * 1.6:.0f} {HIP + 190}Z', a.lin(c, d), 8)
-    if slug == 'haemoglobin': a.out(f'M{CX - 80} 430 H{CX + 80} L{CX + 120} 840 H{CX - 120}Z', a.lin('#FFF6E8', '#C8B098'), 8); a.path(f'M{CX} 640 q-44 -52 -22 -68 q18 -10 22 12 q4 -22 22 -12 q22 16 -22 68Z', '#D8182E', stroke=INK, stroke_width=6)
-    if slug == 'tourniquet':
-        for q in range(5): y = 440 + q * 96; a.line(f'M{CX - 120 - q * 10} {y} Q{CX} {y + 60} {CX + 120 + q * 10} {y - 14}', INK, 34); a.line(f'M{CX - 120 - q * 10} {y} Q{CX} {y + 60} {CX + 120 + q * 10} {y - 14}', '#C8142A', 22)
-    if slug == 'aorta': a.out(f'M{CX - 60} 420 H{CX + 60} L{CX + 80} 900 L{CX} 936 L{CX - 80} 900Z', a.lin('#C81A34', '#5A0814'), 8); [a.ell(CX, 480 + q * 84, 24, 24, '#FFD65A', stroke=INK, stroke_width=6) for q in range(5)]
-    if slug == 'defibrillator': a.path(f'M{CX + 14} 420 L{CX - 50} 520 H{CX - 6} L{CX - 24} 596 L{CX + 52} 486 H{CX + 6}Z', '#FFF06A', stroke=INK, stroke_width=8)
-    for (x, y), j, side in zip(shoulders, pose[:2], (-1, 1)):
-        limb(a, x, y, j, 54 if slug != 'bruise' else 78, c, d); hand(a, slug, x + j[1][0], y + j[1][1], skin, side)
-    out = a.png(1); out.alpha_composite(ALL[slug](t).png(.68), (CX - 174, 0)); return out
+    pose = POSES[pose] if isinstance(pose, str) else pose; return drawn_person(slug, tuple(tuple((round(float(x)), round(float(y))) for x, y in q) for q in pose), round(t, 3), round(float(wind), 2)).copy()
 
 def tiny(t, pose='stand', run=0.0):
-    """Snick is all envelope, and thin legs."""
-    a = Art(W, H, t); s = math.sin(run * 6.283) * 60
-    for k in (-1, 1): d = f'M{CX + k * 70} 640 L{CX + k * 80 + k * s:.0f} 780 L{CX + k * 90 - s:.0f} 930'; a.line(d, INK, 30); a.line(d, '#F4E8D0', 14); a.ell(CX + k * 90 - s + k * 16, 938, 48, 22, '#C8142A', stroke=INK, stroke_width=9)
-    p = POSES[pose]
-    for k, j in zip((-1, 1), p[:2]): x, y = CX + k * 190, 470; d = f'M{x} {y} L{x + j[0][0]:.0f} {y + j[0][1]:.0f} L{x + j[1][0]:.0f} {y + j[1][1]:.0f}'; a.line(d, INK, 28); a.line(d, '#F4E8D0', 13); a.ell(x + j[1][0], y + j[1][1], 30, 30, '#FFFFFF', stroke=INK, stroke_width=9)
-    out = a.png(1); out.alpha_composite(ALL['nick'](t).png(1.1), (CX - 281, 130)); return out
+    """Snick. `run` moves the legs."""
+    q = math.sin(run * 6.283) * 70; p = POSES[pose]; return person('nick', (*p[:2], ((p[2][0][0] - q * .5, 160), (p[2][1][0] - q, 335)), ((p[3][0][0] - q * .5, 160), (p[3][1][0] + q, 335))) if run else p, t)
 
 def pair(t, one='stand', two='stand', gap=230):
-    """The twins, each with a body of their own."""
-    from PIL import ImageOps
-    out = Image.new('RGBA', (W + gap * 2, H)); face = ALL['twins'](t).png(1.1); half = face.width // 2
-    for k, pose, coat in ((-1, one, ('#D89A24', '#5A340C')), (1, two, ('#C8182E', '#4A0410'))):
-        LOOK['twins'] = (coat[0], coat[1], '#2A2028', '#F0E8F0', 0); a = Art(W, H, t); c, d, legs, skin, _ = LOOK['twins']; p = POSES[pose] if isinstance(pose, str) else pose
-        for x, j in zip((CX - 48, CX + 48), p[2:]): limb(a, x, HIP, j, 56, legs, '#0E0A10'); a.ell(x + j[1][0], HIP + j[1][1], 44, 22, '#1A141C', stroke=INK, stroke_width=8)
-        a.out(f'M{CX - 110} {NECK} L{CX - 84} {HIP + 30} H{CX + 84} L{CX + 110} {NECK}Z', a.lin(d, c, d), 9)
-        for x, j in zip((CX - 100, CX + 100), p[:2]): limb(a, x, NECK + 40, j, 48, c, d); a.ell(x + j[1][0], NECK + 40 + j[1][1], 24, 24, skin, stroke=INK, stroke_width=8)
-        body = a.png(1); head = face.crop((0, 0, half, face.height)) if k < 0 else face.crop((half, 0, face.width, face.height)); body.alpha_composite(head, (CX - half // 2 + (20 if k < 0 else -20) - 10, NECK + 40 - int(face.height * .86)))
-        out.alpha_composite(body, (gap + k * gap, 0))
-    return out
+    """The twins."""
+    out = Image.new('RGBA', (W + gap * 2, H)); out.alpha_composite(person('thrombo', one, t), (0, 0)); out.alpha_composite(person('thrombina', two, t), (gap * 2, 0)); return out

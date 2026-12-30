@@ -1,16 +1,21 @@
-"""Paints every picture and writes src/pictures_data.blood. Needs Pillow and rsvg-convert.
-Usage: python tools/paint/build.py [SHEET.png], from the project's folder."""
+"""Paints every picture and writes src/pictures_data.blood. Needs Pillow, rsvg-convert and $MAKEHUMAN
+(see human.py). Usage: python tools/paint/build.py [SHEET.png] [--from FOLDER], from the project's folder. FOLDER has
+portraits that are already painted, as SLUG-N.png."""
 import base64, io, os, sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from multiprocessing import get_context
 import numpy as np
 from PIL import Image, ImageChops
-import bloods  # Adds the people behind the blood types.
-from faces import ALL, AURA
+from people import ALL, AURA, TYPES, portrait
 from levels import LEVELS
 from presence import presence
 
 ROOM_TIMES = (0, .25, .5, .75)
 FACE_TIMES = tuple(i / 6 for i in range(6))
+FROM = sys.argv[sys.argv.index("--from") + 1] if "--from" in sys.argv else None
+PAINTED = {}
+
+def painted(job): return Image.open(f"{FROM}/{job[0]}-{job[1]}.png").convert("RGBA") if FROM else portrait(job[0], job[1] / 6)
 
 def cutout(im, colours):
     """A PNG with a palette whose colours may be see-through: most for the figure, and one for each step of the fire."""
@@ -42,7 +47,7 @@ def grey(im):
     return Image.merge("RGBA", (light, light, light, a))
 
 def face(slug, scale):
-    return lambda t: presence(ALL[slug](t).png(1), AURA[slug], t, seed=sum(map(ord, slug)) % 40).resize((int(512 * scale),) * 2, Image.LANCZOS)
+    return lambda t: presence(PAINTED[slug, round(t * 6)], AURA[slug], t, seed=sum(map(ord, slug)) % 40).resize((int(512 * scale),) * 2, Image.LANCZOS)
 
 def room(slug, scale): return lambda t: LEVELS[slug](t).png(scale).convert("RGBA")
 
@@ -54,10 +59,12 @@ def frames(paint, times, colours):
         if box: out.append((box[0], box[1], png(im.crop(box), colours)))
     return first, out
 
+people = [(k, i) for k in ALL for i in range(6)]
+with ProcessPoolExecutor(os.cpu_count() // 2 or 1, get_context("fork")) as pool: PAINTED.update(zip(people, pool.map(painted, people)))
 jobs = [(f"face-{k}", face(k, .75), FACE_TIMES, 80) for k in ALL] + [(f"level-{k}", room(k, 1.5), ROOM_TIMES, 256) for k in LEVELS]
 with ThreadPoolExecutor(os.cpu_count() // 2 or 1) as pool:
     done = list(pool.map(lambda j: (j[0], *frames(*j[1:])), jobs))
-pictures = [(name, f) for name, _, f in done] + [(f"grey-{n[5:]}", [(0, 0, png(grey(im), 48))]) for n, im, _ in done if n.startswith("face-") and n[5:] not in bloods.PEOPLE]
+pictures = [(name, f) for name, _, f in done] + [(f"grey-{n[5:]}", [(0, 0, png(grey(im), 48))]) for n, im, _ in done if n.startswith("face-") and n[5:] not in TYPES]
 with open("src/pictures_data.blood", "w") as out:
     out.write("/// Written by tools/paint/build.py. Do not edit.\nnamespace bl00dtype.pictures\n\n")
     out.write("/// The frames of a picture: how far in each goes, and a PNG in base64. The first is whole.\n")
@@ -66,7 +73,7 @@ with open("src/pictures_data.blood", "w") as out:
         out.write(f'        "{name}" => [' + ", ".join(f'({x}u64, {y}u64, "{d}")' for x, y, d in f) + "].to_vec()\n")
     out.write("        _ => []\n    }\n}\n\npriv const NAMES: [str; %d] = [%s]\n" % (len(pictures), ", ".join(f'"{n}"' for n, _ in pictures)))
 print(len(pictures), "pictures,", sum(len(d) for _, f in pictures for *_, d in f) // 1024, "KB")
-if len(sys.argv) > 1:
+if len(sys.argv) > 1 and sys.argv[1] != "--from":
     sheet = Image.new("RGB", (6 * 390, 5 * 390), (42, 12, 18))
     for i, (n, im, _) in enumerate(d for d in done if d[0].startswith("face-")): sheet.paste(im, (i % 6 * 390, i // 6 * 390), im)
     sheet.save(sys.argv[1])
