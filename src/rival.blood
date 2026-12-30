@@ -401,6 +401,11 @@ pub fn error_rate(history: [bl00dtype.session.Reading]) -> u64 {
     (recent(history, { r => (100 - std.num.min(r.spo2, 100)).to_f64() * 10.0 }) ?? FIRST_ERRORS).to_u64()
 }
 
+/// Your usual speed, once there is one.
+pub fn average(history: [bl00dtype.session.Reading]) -> Option<u64> {
+    if recent(history, { r => r.bpm.to_f64() }) is .Some(bpm) { .Some(bpm.to_u64()) } else { .None }
+}
+
 /// The average over the last ten readings, where each new one counts for 30%.
 priv fn recent(history: [bl00dtype.session.Reading], value: |bl00dtype.session.Reading| -> f64) -> Option<f64> {
     if history.is_empty() { return .None }

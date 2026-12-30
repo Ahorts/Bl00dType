@@ -154,6 +154,17 @@ pub fn Run.pace(r: Run, elapsed_ns: u64) -> u64 {
     n * 12000000000 / std.num.clamp(elapsed_ns, 1000000000, PACE_NS)
 }
 
+/// Whether a wrong key was pressed within the last moment.
+pub fn Run.has_slipped(r: Run, elapsed_ns: u64) -> bool {
+    let i = r.log.len()
+    while i > 0 {
+        i -= 1
+        if r.log[i].at_ns + 700000000 < elapsed_ns { return false }
+        if r.log[i].key != r.log[i].expected && r.log[i].key != BACKSPACE { return true }
+    }
+    false
+}
+
 /// Stops the clock if the time is up, or if nothing has been typed for too long.
 pub fn Run.check(mut r: Run) needs { std.sys.Clock } {
     if r.limit_ns is .Some(limit) {

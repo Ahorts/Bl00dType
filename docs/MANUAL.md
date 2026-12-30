@@ -59,6 +59,10 @@ they ease off. The line under the passage is where they are.
 The music plays through whatever your computer already has (`pw-play`, `paplay`, `aplay`, `afplay`, `ffplay`, `mpv` or
 Windows itself). It asks before it starts, and each instrument has a switch in Settings.
 
+With `mpv` the band follows your typing: a heartbeat and a bass at first, then the drums, the tune, and the
+guitar once you are above your usual speed. A mistake throws them, and a flatline stops them. Other players
+play the whole band all the time.
+
 `bl00dtype race` is for the lift. Five hospital beds, one lift that works, and four other patients who
 are all roughly as fast as you, in their own ways: Metronurse is never late, Tachy Cardigan starts like a
 rocket and then remembers being ninety-one, and Drip van Winkle is quick between naps. `--league` shows

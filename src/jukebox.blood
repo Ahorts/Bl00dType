@@ -7,6 +7,9 @@ pub struct Jukebox {
     player: Option<std.sys.Command> = .None
     /// The player repeats a tune by itself, without a gap.
     can_loop: bool = false
+    /// Which of two addresses the player listens at. A new one gets the other, because the old one takes a
+    /// moment to leave.
+    door: u64 = 0
     pub is_on: bool = false
     /// 0 to 100, and when it was last changed.
     volume: u64 = 60
@@ -19,6 +22,14 @@ pub struct Jukebox {
     recorded: bl00dtype.music.Band = bl00dtype.music.Band {}
     /// What is playing: the tune, the player's process and when it started.
     playing: Option<(bl00dtype.music.Track, u32, u64)> = .None
+    /// How much of each part should be heard, and how much is, for a player that can be told while it plays.
+    pub mood: [f64; 5] = bl00dtype.music.ALL_IN
+    shown: [f64; 5] = bl00dtype.music.ALL_IN
+    told: [f64; 5] = bl00dtype.music.ALL_IN
+    can_adapt: bool = false
+    /// The line to the player, as a number because a real one cannot be kept here.
+    line: Option<i32> = .None
+    eased_ns: u64 = 0
     /// The files written this sitting.
     written: Vec<str> = []
 }
@@ -27,6 +38,17 @@ pub struct Jukebox {
 /// tune to the exact sample come first; `{samples}` is its length. The volume is a percentage, a
 /// share of 1, or in 65536 steps; for a player without one, the tune itself is made quieter.
 const PLAYERS: [str; 6] = ["mpv --no-config --no-video --really-quiet --volume={volume} --af=lavfi=[aloop=loop=-1:size={samples}]", "ffplay -nodisp -autoexit -loglevel quiet -volume {volume} -af aloop=loop=-1:size={samples}", "pw-play --volume={share}", "paplay --volume={steps}", "afplay -v {share}", "aplay -q"]
+/// The options that give mpv a line to talk to it on, and a dial for each part. In place of `--af=…`.
+priv fn dials(samples: u64, socket: str, levels: [f64; 5]) -> Vec<str> {
+    let names = bl00dtype.music.PARTS
+    let filter = "aloop=loop=-1:size=$samples,asplit=${names.len()}"
+    for name in names { filter.push("[$name]") }
+    for i in 0..names.len() { filter.push(";[${names[i]}]pan=mono|c0=c$i,volume@${names[i]}=volume=${levels[i]}[${names[i]}_out]") }
+    filter.push(";")
+    for name in names { filter.push("[${name}_out]") }
+    ["--af=@mix:lavfi=[${filter}amix=inputs=${names.len()}:normalize=0]", "--input-ipc-server=$socket"]
+}
+
 /// How often a tune is in the file for a player that has to be started again at the end.
 const TIMES: u64 = 8
 
@@ -45,6 +67,7 @@ pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs
             c.args = [words[i].clone() for i in 1..words.len()]
             j.player = .Some(move c)
             j.can_loop = line.contains("{samples}")
+            j.can_adapt = words[0] == "mpv" && !bl00dtype.console.is_windows()
             j.has_dial = line.contains("{volume}") || line.contains("{share}") || line.contains("{steps}")
             break
         }
@@ -63,31 +86,74 @@ pub fn Jukebox.set_volume(mut j: Jukebox, volume: u64, now_ns: u64) {
 }
 
 /// Keeps `track` playing. Call it on every frame: it does nothing unless the tune has to change or start over.
-pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } {
+pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs, std.os.Libc } {
     if !j.is_on { j.stop(); return }
     if j.playing is .Some(p) {
         let is_settled = j.volume == j.heard || now_ns < j.turned_ns + SETTLE_NS
-        if p.0 == track && j.band == j.recorded && is_settled && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { return }
+        if p.0 == track && j.band == j.recorded && is_settled && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { if j.adapt(now_ns, p.2) { return } }
     }
     j.stop()
     // Music is never worth an error message: if it fails, it stays off for this sitting.
     try { j.start(track, now_ns)? } catch { std.sys.IoError { .. } => j.is_on = false }
 }
 
+/// How long a player may take to answer before it plays the tune the old way.
+const ANSWER_NS: u64 = 3000000000
+/// The least time between two turns of the dials.
+const TURN_NS: u64 = 50000000
+
+/// Turns the dials towards the mood. False if nobody answers, and the tune has to start again without them.
+priv fn Jukebox.adapt(mut j: Jukebox, now_ns: u64, started_ns: u64) -> bool needs { std.os.Libc } {
+    if !j.can_adapt || now_ns < j.eased_ns + TURN_NS { return true }
+    j.shown = bl00dtype.music.eased(j.shown, j.mood, std.num.min(now_ns - j.eased_ns, 200000000).to_f64() / 1000000000.0)
+    j.eased_ns = now_ns
+    if j.line is .None {
+        try { j.line = .Some(std.os.into_raw(std.os.unix_connect_nonblocking(j.socket())?)) } catch { std.os.Errno { .. } => {
+            if now_ns > started_ns + ANSWER_NS { j.can_adapt = false }
+            return j.can_adapt
+        } }
+    }
+    let orders = ""
+    for i in 0..j.shown.len() {
+        if std.f64.abs(j.shown[i] - j.told[i]) < 0.02 && (j.shown[i] != j.mood[i] || j.shown[i] == j.told[i]) { continue }
+        orders.push("af-command mix volume ${j.shown[i]} volume@${bl00dtype.music.PARTS[i]}\n")
+        j.told[i] = j.shown[i]
+    }
+    if orders.is_empty() { return true }
+    let .Some(raw) = j.line else { return true }
+    let line = std.os.from_raw(raw)
+    // A few short lines never fill the pipe. If the player has gone, so has the music, and that is all.
+    try { let _ = std.os.send(line, std.bytes.of_str(orders))? } catch { std.os.Errno { .. } => {} }
+    let _ = std.os.into_raw(move line)
+    true
+}
+
+/// Where this sitting's player listens.
+priv fn Jukebox.socket(j: Jukebox) -> str { "${j.dir ?? ""}/music/player-${j.door}" }
+
 priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let .Some(dir) = j.dir else { return }
     let .Some(player) = j.player else { return }
-    let path = "$dir/music/${track.slug()}.wav"
+    let path = "$dir/music/${track.slug()}${if j.can_adapt { "-parts" } else { "" }}.wav"
     if !j.has_dial && j.heard != j.volume { j.written.clear() }
     if j.band != j.recorded { j.written.clear() }
     j.heard = j.volume
     j.recorded = j.band
     if !j.written.contains(path) {
         std.sys.Fs.make_dir_all("$dir/music")?
-        std.sys.Fs.write_atomic(path, track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }, j.band))?
+        std.sys.Fs.write_atomic(path, if j.can_adapt { track.render_parts(j.band) } else { track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }, j.band) })?
         j.written.push(path.clone())
     }
     let command = player.clone()
+    if j.can_adapt {
+        j.door = 1 - j.door
+        // A new tune starts in the mood of the moment.
+        j.shown = j.mood
+        j.told = j.mood
+        j.eased_ns = now_ns
+        command.args = [a.clone() for a in command.args if !a.starts_with("--af=")]
+        command.args.append_move(dials(track.samples(), j.socket(), j.shown))
+    }
     let share = j.volume.to_f64() / 100.0
     for i in 0..command.args.len() {
         for (mark, value) in [("{samples}", "${track.samples()}"), ("{volume}", "${j.volume}"), ("{share}", "$share"), ("{steps}", "${j.volume * 65536 / 100}")] {
@@ -105,6 +171,7 @@ priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64)
     }
 }
 
-pub fn Jukebox.stop(mut j: Jukebox) needs { std.sys.Process } {
+pub fn Jukebox.stop(mut j: Jukebox) needs { std.sys.Process, std.os.Libc } {
+    if j.line.take() is .Some(raw) { std.os.close_quiet(std.os.from_raw(raw)) }
     if j.playing.take() is .Some(p) { try { std.sys.Process.kill(p.1.to_u64(), 15)? } catch { std.os.Errno { .. } => {} } }
 }

@@ -204,3 +204,16 @@ test "the pace is the last three seconds, right keys only" {
         assert r.pace(r.elapsed_ns()) == 0
     }
 }
+
+test "a slip is a wrong key a moment ago, even once it is erased" {
+    provide { std.sys.Clock.Test } {
+        let r = run_of("abc")
+        r.press('a')
+        assert !r.has_slipped(r.elapsed_ns())
+        r.press('x')
+        r.erase()
+        assert r.has_slipped(r.elapsed_ns())
+        std.sys.Clock.Test.advance(std.time.seconds(1))
+        assert !r.has_slipped(r.elapsed_ns())
+    }
+}

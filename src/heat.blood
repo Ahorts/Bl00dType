@@ -10,6 +10,8 @@ pub struct Ramp { pub stops: [Rgb; 4] }
 
 /// The CRISIS banner and full-screen pulse show above this.
 const CRISIS: f64 = 0.75
+/// The same, as a speed.
+pub const CRISIS_BPM: u64 = 120
 const FASTEST_PULSE_MS: u64 = 300
 
 pub fn of_bpm(bpm: u64) -> f64 { std.num.clamp((bpm.to_f64() - 30.0) / 120.0, 0.0, 1.0) }
