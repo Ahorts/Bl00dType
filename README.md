@@ -1,88 +1,69 @@
-<p align="center"><img src="docs/art/cover.webp" alt="BL00DTYPE, dripping, over a line-up of its bosses and a running heart monitor" width="100%"></p>
+<p align="center"><img src="docs/art/cover.webp" alt="BL00DTYPE, dripping, over a running heart monitor, while the hospital loudspeaker types out announcements" width="100%"></p>
 
 <h3 align="center">The typing test that takes your pulse, and does not like what it finds.</h3>
 
-<p align="center"><a href="https://github.com/Ahorts/Bl00dType/actions/workflows/build.yml"><img src="https://github.com/Ahorts/Bl00dType/actions/workflows/build.yml/badge.svg" alt="Build status"></a> <img src="docs/art/badge-pulse.svg" alt="pulse: rising"> <img src="docs/art/badge-verdict.svg" alt="side effects: several"> <img src="docs/art/badge-doctor.svg" alt="approved by: 0 doctors"> <img src="docs/art/badge-bosses.svg" alt="bosses: 16, all rude"> <img src="docs/art/badge-bpm.svg" alt="BPM is just WPM, but worse"> <img src="docs/art/badge-blood.svg" alt="written in: Blood"></p>
+<p align="center"><a href="https://blood-lang.org"><img src="docs/art/badge-blood.svg" alt="written in Blood"></a></p>
 
-<p align="center"><a href="#get-admitted">Get admitted</a> · <a href="#meet-the-staff">Meet the staff</a> · <a href="#treatments">Treatments</a> · <a href="docs/MANUAL.md">Manual</a></p>
+<p align="center"><a href="#get-admitted">Get admitted</a> · <a href="#treatments">Treatments</a> · <a href="#the-band">The band</a> · <a href="#trailer">Trailer</a> · <a href="docs/MANUAL.md">Manual</a></p>
 
-You type. Bl00dType reads your speed as a heart rate, in your terminal, and gives you a diagnosis. Go faster and the screen
-goes red, the monitor climbs, the borders shake, and somebody in the building starts walking towards you.
+Bl00dType is a terminal typing game written in [Blood](https://blood-lang.org). It shows your typing speed as a heart rate,
+gives you a diagnosis, and has sixteen bosses who would like a word.
 
-<p align="center"><img src="docs/art/typing.webp" alt="A typing test speeding up from a calm dark screen to a red one marked CRISIS, ending on a results card" width="88%"></p>
+<p align="center"><img src="docs/art/typing.webp" alt="A typing test speeding up from a calm screen to one marked CRISIS, ending on a results card"></p>
 
-> **Hypertensive crisis.** Call an ambulance. For the keyboard.
+| BPM | Diagnosis | In plain words |
+|---:|---|---|
+| under 20 | Bradycardia | Are you still there? |
+| 20 to 39 | Low blood pressure | A bit slow. You will warm up. |
+| 40 to 59 | Normal | About average. |
+| 60 to 79 | Elevated | Faster than most people. |
+| 80 to 109 | Stage 1 hypertension | Properly quick. |
+| 110 to 139 | Stage 2 hypertension | You own more than one keyboard. |
+| 140 and up | Hypertensive crisis | Call an ambulance. For the keyboard. |
 
+BPM is the same number as words per minute.
 
-<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
+<a name="trailer"></a>
+<h2><img src="docs/art/head-trailer.svg" alt="Now bleeding: the trailer" width="100%"></h2>
 
-## A message from our sponsor
+<!-- TRAILER: replace the picture below with the link GitHub gives for the uploaded video, alone on its line. -->
+<p align="center"><img src="docs/art/trailer.webp" alt="Silent clips from the trailer" width="100%"></p>
 
-<p align="center"><a href="docs/advert.mp4"><img src="docs/art/advert.webp" alt="Play the advert, 71 seconds, with sound" width="80%"></a></p>
-
-
-<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
-
-## Meet the staff
-
-Sixteen bosses, from 50 to 200 BPM. Each has their own passage, their own dark little theme tune, a trick that will annoy you
-and a weak spot. They see patients strictly in order. Beat one, get close to the speed of the next, and that one comes
-looking for *you*.
-
-<p align="center"><img src="docs/art/cast.webp" alt="Portraits of all sixteen bosses with their speeds, from Snick at 50 BPM to O Negative at 200 BPM" width="88%"></p>
-
-They also each have a film, because of course they do.
-
-<table>
-<tr><td width="50%" valign="top"><img src="docs/art/film-donor.webp" alt="O Negative: Uses five other bosses against you. In order." width="100%"><br><b>O Negative</b><br>Uses five other bosses against you. In order.</td><td width="50%" valign="top"><img src="docs/art/film-nosferatype.webp" alt="Nosferatype: Turns the lights off while you are reading." width="100%"><br><b>Nosferatype</b><br>Turns the lights off while you are reading.</td></tr>
-<tr><td width="50%" valign="top"><img src="docs/art/film-nick.webp" alt="Snick: A paper cut. You will feel it in a second." width="100%"><br><b>Snick</b><br>A paper cut. You will feel it in a second.</td><td width="50%" valign="top"><img src="docs/art/film-bypass.webp" alt="Skipocrates: Skips words. Calls it medicine." width="100%"><br><b>Skipocrates</b><br>Skips words. Calls it medicine.</td></tr>
-<tr><td width="50%" valign="top"><img src="docs/art/film-aorta.webp" alt="Aortaxerxes: Has never made a typing mistake. Mentions it." width="100%"><br><b>Aortaxerxes</b><br>Has never made a typing mistake. Mentions it.</td><td width="50%" valign="top"><img src="docs/art/film-rat.webp" alt="Ratsputin: Copies you, then does it better." width="100%"><br><b>Ratsputin</b><br>Copies you, then does it better.</td></tr>
-</table>
-
-### What it looks like when it goes well
-
-<p align="center"><img src="docs/art/boss.webp" alt="A fight against O Negative at over 200 BPM, with the words fading to black halfway" width="94%"></p>
-
-### What patients are told
-
-> *"I have given blood to everyone in this building. You, I would have to think about."*
-> **O Negative**
-
-> *"They poisoned me, shot me and drowned me, and I still did not type like that."*
-> **Ratsputin**
-
-> *"You look pale, love. You type pale, too."*
-> **Mother of All Globins**
-
-
-<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
-
-## Treatments
+<a name="treatments"></a>
+<h2><img src="docs/art/head-treatments.svg" alt="Treatments" width="100%"></h2>
 
 | | |
 |---|---|
-| 🩸 **Take your pulse** | Strange little hospital stories, or plain random words by time or length, with numbers and punctuation if you deserve them. |
-| 🛏️ **Race a hospital bed** | Five beds. One working lift. Your opponents include Tachy Cardigan, Drip van Winkle and Plodysseus. |
-| 🧛 **Race a rival** | Dr. Clot, Embolthazar and Intravina learn from every race. Win and they push harder. |
-| 🧪 **Get your blood tested** | Every run gives you one of eight types, from *Universal Donor* to *Backspace Negative*. Each is a person, with a file, and a last page you have to earn. |
-| 🎓 **Learn the keys** | Eighteen short lessons for people who look down. No judgement. Some judgement. |
-| 🧤 **Bloody hands** | One wrong letter and it is over. For people who find joy suspicious. |
-| 🦇 **Climb the ranks** | Start as Anaemic. End as Dracula. There is a story, and you are in it. |
+| **Take your pulse** | Strange little hospital stories, or plain random words. Add numbers and punctuation if you like. |
+| **Fight the bosses** | Sixteen of them, from 50 to 200 BPM, strictly in order. Get close to the speed of the next one and they come looking for *you*. |
+| **Race a hospital bed** | Five beds, one working lift. Your opponents include Tachy Cardigan, Drip van Winkle and Plodysseus. |
+| **Race a rival** | Dr. Clot, Embolthazar and Intravina learn from every race. Win and they push harder. Lose badly and they go easy on you. |
+| **Get your blood tested** | Every run gives you one of eight types, from *Universal Donor* to *Backspace Negative*. Each is a person with a file. One of them is still on her way to work. |
+| **Learn the keys** | Eighteen short lessons for people who look down. No judgement. Some judgement. |
+| **Bloody hands** | One wrong letter and it is over. |
+| **Climb the ranks** | Start as Anaemic. End as Dracula. |
 
-<p align="center"><img src="docs/art/race.webp" alt="Five hospital beds racing for one lift while the player types" width="88%"></p>
+<p align="center"><img src="docs/art/race.webp" alt="Five hospital beds racing for one lift while the player types"></p>
 
-It has a full soundtrack of its own, light and dark themes, Nerd Font, Unicode and pure ASCII looks, and moving portraits in
-kitty and Ghostty. Other terminals get the whole cast, films included, in text and blocks. Everything stays on your computer.
+<a name="the-band"></a>
+<h2><img src="docs/art/head-band.svg" alt="The band" width="100%"></h2>
 
+The hospital has a house band, and it only plays in the dark. There are 29 tunes, made by the game itself as it runs:
+heavy guitar, drums, organ, strings and one bell that never means anything good.
 
-<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
+- **Every boss has a theme.** Open their card to hear it before you are brave enough to fight them.
+- **Typing and racing** draw a different tune each time, so you never get the same one twice in a row.
+- **You run the mixing desk.** Set the volume, or send any instrument home, in Settings.
 
-## Get admitted
+It also comes in light and dark, in Nerd Font, Unicode or pure ASCII, with moving portraits in kitty and Ghostty. Other
+terminals get the whole cast, films included, in text and blocks.
 
-**Ready-made programs** for Linux, Windows and Apple Silicon Macs will be on the
-[releases page](https://github.com/Ahorts/Bl00dType/releases) with the first release. Nothing else to install.
+<a name="get-admitted"></a>
+<h2><img src="docs/art/head-admitted.svg" alt="Get admitted" width="100%"></h2>
 
-**From source**, with [Blood](https://blood-lang.org) 0.0.26 and Clang 16 or later:
+Find the binary for your OS on the [releases page](https://github.com/Ahorts/Bl00dType/releases).
+
+Or build it from source, with [Blood](https://blood-lang.org) 0.0.26 and Clang 16 or later:
 
 ```sh
 git clone https://github.com/Ahorts/Bl00dType.git && cd Bl00dType
@@ -102,17 +83,6 @@ Everything else, including how to add your own passages, is in the [manual](docs
 
 > [!WARNING]
 > Bl00dType flashes, pulses and trembles. It asks before it does any of that, and `--calm` or Settings turns it all off.
-
-
-<p align="center"><img src="docs/art/pulse.svg" alt="" width="100%"></p>
-
-## Side effects
-
-**Common:** sitting up straight, blaming the keyboard. **Uncommon:** hearing your own pulse, hearing somebody else's.
-**Rare:** no key for eight seconds, after which you flatline. Press any key to be resuscitated.
-**Very rare:** vampirism, from 25,000 XP.
-
-Do not take Bl00dType if you are allergic to semicolons.
 
 <details>
 <summary><b>Ingredients and credits</b></summary>
@@ -138,4 +108,4 @@ chant *Dies irae* (O Negative) and the chords of *La Folia* (Leucrezia); the res
 
 This is a joke, and not medical advice. If you are worried about your heart, see someone who is not a typing test.
 
-<p align="right"><i>Dr. B. Lood (not a doctor)</i><br>Assisted with Claude.</p>
+<p align="right"><i>Dr. B. Lood (not a doctor)</i><br>Assisted by Claude.</p>
