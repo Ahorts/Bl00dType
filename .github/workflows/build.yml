@@ -76,14 +76,26 @@ jobs:
         run: |
           python tools/text_only.py text
           cd text && blood build -o "bl00dtype${{ runner.os == 'Windows' && '.exe' || '' }}"
+      # The band follows your typing only with mpv, so the full test wants one.
+      - name: Install mpv
+        if: runner.os != 'Windows' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
+        run: if [ "$RUNNER_OS" = macOS ]; then brew install --quiet mpv; else sudo apt-get update -qq && sudo apt-get install -qq -y mpv > /dev/null; fi
       - name: Try both
         run: |
           if [ "$RUNNER_OS" = Windows ]; then python -m pip install --quiet pywinpty; fi
           for folder in . text; do
             program="$folder/bl00dtype${{ runner.os == 'Windows' && '.exe' || '' }}"
             "$program" --packs
-            python tools/smoke.py "$program"
+            python tools/smoke.py "$program" "screens/$folder"
           done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.system.name }}
+          path: screens/
+          if-no-files-found: ignore
+          retention-days: 5
 
       - name: Pack it
         run: |
@@ -119,6 +131,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: out
+          pattern: bl00dtype-*
           merge-multiple: true
       - name: Publish
         env:

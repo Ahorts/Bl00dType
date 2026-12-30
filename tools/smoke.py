@@ -1,71 +1,149 @@
-"""Opens the live screen in a real terminal, goes through the menu, presses a key, and leaves.
-Usage: python tools/smoke.py PROGRAM. On Windows it needs pywinpty."""
-import os, re, sys, tempfile, time
+"""Plays the program in a real terminal: a first visit, a whole test with music, and a boss's card.
+Usage: python tools/smoke.py PROGRAM [FOLDER], to keep what the screens showed in FOLDER. On Windows it needs pywinpty."""
+import glob, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
-# Calm keeps the scenery still, so text arrives in one piece. The ECG still moves.
-command = [os.path.abspath(sys.argv[1]), "--calm"]
-home = tempfile.mkdtemp()
-env = {**os.environ, "HOME": home, "LOCALAPPDATA": home, "TERM": "xterm-256color", "LANG": "en_US.UTF-8"}
-env.pop("NO_COLOR", None)
+program, keep = os.path.abspath(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None
+is_windows = os.name == "nt"
+# A Mac's own temporary folders have names too long to put a socket in.
+home = tempfile.mkdtemp(dir=None if is_windows else "/tmp")
+data, config = (home + "/bl00dtype",) * 2 if is_windows else (home + "/.local/share/bl00dtype", home + "/.config/bl00dtype")
+env = {**os.environ, "HOME": home, "LOCALAPPDATA": home, "TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": "en_US.UTF-8"}
+for name in ("NO_COLOR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "SSH_CONNECTION"): env.pop(name, None)
 
-if os.name == "nt":
-    import queue, threading
-    from winpty import PtyProcess
-    child = PtyProcess.spawn(command, env=env, dimensions=(24, 80))
-    chunks = queue.Queue()
-    def pump():
-        try:
-            while True: chunks.put(child.read(65536))
-        except EOFError: pass
-    threading.Thread(target=pump, daemon=True).start()
-    def read():
-        try: return chunks.get(timeout=0.1)
-        except queue.Empty: return ""
-    write = child.write
-    def exit_code(): return None if child.isalive() else child.exitstatus
-else:
-    import fcntl, pty, select, struct, subprocess, termios
-    ours, theirs = pty.openpty()
-    fcntl.ioctl(theirs, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
-    process = subprocess.Popen(command, stdin=theirs, stdout=theirs, stderr=theirs, env=env, start_new_session=True)
-    def read():
-        return os.read(ours, 65536).decode(errors="replace") if select.select([ours], [], [], 0.1)[0] else ""
-    def write(text): os.write(ours, text.encode())
-    exit_code = process.poll
+class Terminal:
+    def __init__(self, *options, rows=24, cols=80):
+        self.raw = self.seen = ""
+        self.log, self.start, self.size = [], time.time(), (rows, cols)
+        if is_windows:
+            import queue, threading
+            from winpty import PtyProcess
+            self.child = PtyProcess.spawn([program, *options], env=env, dimensions=(rows, cols))
+            self.chunks = queue.Queue()
+            def pump():
+                try:
+                    while True: self.chunks.put(self.child.read(65536))
+                except EOFError: pass
+            threading.Thread(target=pump, daemon=True).start()
+        else:
+            import fcntl, pty, struct, termios
+            self.ours, theirs = pty.openpty()
+            fcntl.ioctl(theirs, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+            self.child = subprocess.Popen([program, *options], stdin=theirs, stdout=theirs, stderr=theirs, env=env, start_new_session=True)
 
-raw = seen = ""
-def wait_for(what, done, seconds=20):
-    global raw, seen
-    end = time.time() + seconds
-    while time.time() < end:
+    def read(self, seconds=0.1):
+        if is_windows:
+            import queue
+            try: text = self.chunks.get(timeout=seconds)
+            except queue.Empty: text = ""
+        else:
+            import select
+            text = os.read(self.ours, 65536).decode(errors="replace") if select.select([self.ours], [], [], seconds)[0] else ""
+        if text: self.log.append((round(time.time() - self.start, 2), text))
+        self.raw += text
         # Without the colours, which can change in the middle of a word.
-        raw += read()
-        seen = re.sub(r"\x1b\[[\d;]*m", "", raw)
-        if done(): print("ok:", what); return
-    sys.exit(f"never happened: {what}\nThe last of the screen:\n{re.sub(chr(27) + '[^a-zA-Z]*[a-zA-Z]', ' ', seen)[-1500:]}")
+        self.seen = re.sub(r"\x1b\[[\d;]*m", "", self.raw)
 
-wait_for("the name", lambda: "whatever you answer to" in seen)
-write("Ama\r")
+    def write(self, text): self.child.write(text) if is_windows else os.write(self.ours, text.encode())
+
+    def exit_code(self):
+        if is_windows: return None if self.child.isalive() else self.child.exitstatus
+        return self.child.poll()
+
+    def wait_for(self, what, done, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end:
+            self.read()
+            if done(): print("ok:", what, flush=True); return
+        sys.exit(f"never happened: {what}\nThe last of the screen:\n{re.sub(chr(27) + '[^a-zA-Z]*[a-zA-Z]', ' ', self.seen)[-1500:]}")
+
+    def watch(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end: self.read(0.02)
+
+    def save(self, name):
+        if keep:
+            os.makedirs(keep, exist_ok=True)
+            with open(f"{keep}/{name}.json", "w", encoding="utf-8") as out: json.dump({"size": self.size, "log": self.log}, out)
+
+def check(what, is_so):
+    if not is_so: sys.exit(f"wrong: {what}")
+    print("ok:", what, flush=True)
+
+# 1. The first visit. Calm keeps the scenery still, so text arrives in one piece. The ECG still moves.
+t = Terminal("--calm")
+t.wait_for("the name", lambda: "whatever you answer to" in t.seen)
+t.write("Ama\r")
 # Letters that match the screen before are not sent again, so wait for a line drawn over empty rows.
-wait_for("the story", lambda: "sixteen patients" in seen)
-write("\r")
-wait_for("the guide", lambda: "Backspace mends" in seen or "flatline" in seen)
-write("\r")
-wait_for("the question", lambda: "bloodbath" in seen or "home row" in seen)
-write("\r")
-wait_for("the menu", lambda: "Take your pulse" in seen)
-write("\r")
-wait_for("the live screen", lambda: "Start typing" in seen)
-write("a")
-wait_for("a key is typed", lambda: "Bradycardia" in seen or "blood pressure" in seen or "Normal" in seen)
-write("\x1b")
-wait_for("Esc asks first", lambda: "Stop this test?" in seen)
+t.wait_for("the story", lambda: "sixteen patients" in t.seen)
+t.write("\r")
+t.wait_for("the guide", lambda: "Backspace mends" in t.seen or "flatline" in t.seen)
+t.write("\r")
+t.wait_for("the question", lambda: "bloodbath" in t.seen or "home row" in t.seen)
+t.write("\r")
+t.wait_for("the menu", lambda: "Take your pulse" in t.seen)
+t.write("\r")
+t.wait_for("the live screen", lambda: "Start typing" in t.seen)
+t.write("a")
+t.wait_for("a key is typed", lambda: "Bradycardia" in t.seen or "blood pressure" in t.seen or "Normal" in t.seen)
+t.write("\x1b")
+t.wait_for("Esc asks first", lambda: "Stop this test?" in t.seen)
 # The picture must keep moving with no keys down.
-before = len(seen)
-wait_for("the heart beats on its own", lambda: len(seen) > before + 500)
-write("y")
+before = len(t.seen)
+t.wait_for("the heart beats on its own", lambda: len(t.seen) > before + 500)
+t.write("y")
 time.sleep(1)
-write("q")
-wait_for("leaving asks too", lambda: "medical advice" in seen)
-write("y")
-wait_for("it leaves cleanly", lambda: exit_code() == 0)
+t.write("q")
+t.wait_for("leaving asks too", lambda: "medical advice" in t.seen)
+t.write("y")
+t.wait_for("it leaves cleanly", lambda: t.exit_code() == 0)
+t.save("first-visit")
+
+# 2. A whole test, with everything on, from a pack of our own so that we know what to type.
+words = "the nurse on nights has a small lamp and a large mug and she is not to be asked about either of them before six in the morning by anybody who would like to keep both of their legs and most of their good name"
+os.makedirs(data + "/packs", exist_ok=True); os.makedirs(config, exist_ok=True)
+with open(data + "/packs/check.pack", "w") as out: out.write(f"@pack Check\n@difficulty 1\n\n{words}\n")
+with open(config + "/config", "w") as out: out.write("effects=full\nmusic=on\nfollow=on\nname=Ama\n")
+real, player_log = shutil.which("mpv"), home + "/mpv.log"
+if real and not is_windows:
+    # The real player, but silent, and it writes down what it is told.
+    os.makedirs(home + "/bin")
+    with open(home + "/bin/mpv", "w") as out: out.write(f'#!/bin/sh\nexec "{real}" --ao=null --msg-level=all=debug --log-file="{player_log}" "$@"\n')
+    os.chmod(home + "/bin/mpv", 0o755)
+    env["PATH"] = home + "/bin:" + env["PATH"]
+t = Terminal("--pack", "check", rows=32, cols=110)
+t.watch(3)
+for i, letter in enumerate(words):
+    t.write(letter)
+    t.watch(0.06)
+    if i == 150 and real and not is_windows:
+        told = open(player_log, errors="replace").read()
+        check("the band is told to change", len(re.findall("af-command", told)) > 10)
+        check("the band understands", not re.search("error running command|Error when evaluating|Missing '\\)'", told, re.I))
+        # Losing the player must not take the program with it.
+        subprocess.run(["pkill", "-9", "-f", f"log-file={player_log}"])
+    if i == 100 and is_windows:
+        seek = "Get-CimInstance Win32_Process -Filter \"name='powershell.exe'\" | Where-Object { $_.CommandLine -match 'PlaySync' -and $_.ProcessId -ne $PID } | Measure-Object | ForEach-Object Count"
+        print("players running:", subprocess.run(["powershell", "-NoProfile", "-Command", seek], capture_output=True, text=True).stdout.strip())
+history = data + "/history.tsv"
+t.wait_for("the result is saved", lambda: os.path.exists(history) and "\t" in open(history).read())
+row = open(history).read().split("\n")[-2].split("\t")
+print("   ", row)
+check("every letter counted", row[2].startswith("check/") and row[5] == "100" and int(row[4]) > 20)
+check("a blood type came back", os.path.exists(data + "/bloodwork.tsv"))
+t.watch(3)
+t.save("whole-test")
+if is_windows:
+    tunes = glob.glob(data + "/music/*.wav")
+    check("a tune was made", bool(tunes))
+    ready = subprocess.run(["powershell", "-NoProfile", "-Command", f"$p = New-Object Media.SoundPlayer '{tunes[0]}'; $p.Load(); $p.IsLoadCompleted"], capture_output=True, text=True)
+    check("Windows can read the tune", "True" in ready.stdout)
+t.write("\x03")
+t.wait_for("Ctrl-C leaves at once", lambda: t.exit_code() is not None)
+
+# 3. A boss's card, with their film in letters.
+t = Terminal("boss", "nick", rows=32, cols=110)
+t.watch(8)
+check("a boss's card stays up", t.exit_code() is None and len(t.seen) > 5000)
+t.save("boss")
+t.write("\x03")
+t.wait_for("and leaves", lambda: t.exit_code() is not None)
