@@ -282,8 +282,8 @@ def letters(film):
     light = np.clip((top[..., 0] / 255) ** .8 * len(RAMP), 0, len(RAMP) - 1).astype(int).reshape(len(film), -1)
     return [("".join(RAMP[v] for v in light[n]), "".join("%x" % v for v in which[n])) for n in range(len(film))], [colours[k] << 16 | colours[k + 1] << 8 | colours[k + 2] for k in range(0, 48, 3)]
 
-def png(im):
-    out = io.BytesIO(); im.quantize(32, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
+def png(im, colours=32):
+    out = io.BytesIO(); im.quantize(colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
     return base64.b64encode(out.getvalue()).decode()
 
 if __name__ == "__main__":

@@ -14,6 +14,13 @@ test "text stays readable at every heat in both looks" {
         }
     }
 }
+test "a crisis reddens the edges, not the page" {
+    // A page of solid crimson passed the usual minimum, and was still hard to read.
+    for p in [dark(), blood_moon(), nocturne()] {
+        assert contrast(p.untyped.at(1.0), p.background.at(1.0)) >= 7.0
+        assert contrast(p.accent.at(1.0), p.background.at(1.0)) >= 4.5
+    }
+}
 test "contrast helper matches black on white" {
     assert contrast(rgb(0x000000), rgb(0xFFFFFF)) > 20.9
 }

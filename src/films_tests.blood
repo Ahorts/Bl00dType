@@ -1,16 +1,27 @@
 namespace bl00dtype.films
 
 test "a film is sent whole, in small pieces, and stopped" {
-    let sent = upload("scab")
+    let sent = ""
+    for piece in upload("scab") { sent.push(piece) }
     let begun: u64 = 0
     for piece in sent.split("\x1b\\") {
         if piece.is_empty() { continue }
         assert piece.starts_with("\x1b_G") && piece.contains("q=2") && piece.len() < 4096 + 90
         if piece.contains("i=$ID") && piece.contains("f=100") { begun += 1 }
     }
-    assert begun == FRAMES && sent.ends_with("s=1,c=1,q=2\x1b\\")
+    assert begun == FRAMES && upload("scab")[0].ends_with("s=1,c=1,q=2\x1b\\")
     assert turn(0).contains("c=1,") && place(3, 4, 80, 20).starts_with("\x1b[5;4H")
 }
 test "a film ends, and rests on its last frame" {
-    assert frame_at(0) == 0 && frame_at(FRAME_MS) == 1 && frame_at(length_ms()) == FRAMES - 1 && length_ms() < 5000
+    for (slug, most_ms) in [("scab", 5000u64), (OPENING, 30000)] {
+        let reel = letters(slug)
+        assert reel.frame_at(0) == 0 && reel.frame_at(FRAME_MS) == 1 && reel.frame_at(reel.length_ms()) == reel.frames.len() - 1 && reel.length_ms() < most_ms
+    }
+}
+test "the opening is sent whole, and every shot has its place in it" {
+    let reel = letters(OPENING)
+    assert upload(OPENING).len() == reel.frames.len()
+    for frame in reel.frames { assert frame.0.len() == COLS * ROWS && frame.1.len() == frame.0.len() }
+    assert SHOTS[0] == 0 && SHOTS.len() == bl00dtype.story.OPENING.len()
+    for i in 1..SHOTS.len() { assert SHOTS[i] > SHOTS[i - 1] && SHOTS[i] < reel.frames.len() }
 }

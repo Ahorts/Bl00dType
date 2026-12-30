@@ -56,3 +56,13 @@ test "somebody is behind every blood type" {
     // The last boss is the same person in both files.
     assert blood(.ONegative).name == bosses()[15].name && blood(.ONegative).portrait == bosses()[15].portrait
 }
+test "bosses are hard because they are fast, not because their words are" {
+    for c in bosses() {
+        let odd = 0u64
+        for i in 0..c.passage.len() {
+            let b = c.passage.byte(i)
+            if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b == ' ' || b == '.' || b == ',' || b == 39) { odd += 1 }
+        }
+        assert odd * 50 <= c.passage.len()
+    }
+}
