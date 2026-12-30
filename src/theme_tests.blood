@@ -114,3 +114,7 @@ test "icons take one column" {
         assert batatui.width(g.heart_small) == batatui.width(g.heart_big)
     }
 }
+test "only a font made for icons counts" {
+    assert names_icon_font("JetBrainsMono Nerd Font\nDejaVu Sans\n") && names_icon_font("Hack NFM") && names_icon_font("Font Awesome 6 Free")
+    assert !names_icon_font("") && !names_icon_font(".LastResort\n")
+}

@@ -255,12 +255,18 @@ pub fn detect_glyphs(has_nerd_font: () -> bool) -> GlyphSet needs { std.sys.Env 
     if env("SSH_CONNECTION").is_empty() && has_nerd_font() { .Nerd } else { .Unicode }
 }
 
+/// Whether any of these font families, one to a line, is made for icons. A Mac has a font that claims every
+/// symbol there is, and draws a box for each, so having the symbol is not enough.
+priv fn names_icon_font(families: str) -> bool {
+    std.text.ascii_lower_str(families).split("\n").any({ f => f.contains("nerd") || f.contains(" nf") || f.contains("awesome") })
+}
+
 /// Asks fontconfig for a font with the Nerd Font heartbeat symbol.
 pub fn has_nerd_font() -> bool needs { std.sys.Process } {
     let ask = std.sys.command("fc-list")
     ask.args = [":charset=f21e", "family"]
     ask.timeout_ns = 1000000000
-    try { !std.sys.Process.run_status(ask)?.stdout.is_empty() } catch { std.sys.IoError { .. } => false }
+    try { names_icon_font(std.text.from_utf8_lossy(std.sys.Process.run_status(ask)?.stdout)) } catch { std.sys.IoError { .. } => false }
 }
 
 /// The marks the screen is drawn with. All but the hearts, drip and monitor are one column.
