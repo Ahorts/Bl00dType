@@ -181,3 +181,10 @@ pub fn bench_film_188x44(mut b: std.perf.Bencher) -> u64 {
     }
     total
 }
+
+/// The same for a player that mixes the parts itself.
+pub fn bench_render_parts(mut b: std.perf.Bencher) -> u64 {
+    let total: u64 = 0
+    while b.step() { total = total.wrapping_add(bl00dtype.music.Track.boss("donor").render_parts(bl00dtype.music.Band {}).len()) }
+    total
+}
