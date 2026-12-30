@@ -10,14 +10,13 @@ pub fn film_area(area: batatui.Rect, size: u64) -> batatui.Rect {
 /// How big the words under a film are.
 pub fn film_size(k: Kit, area: batatui.Rect) -> u64 { k.times(area, ROOMY.0, ROOMY.1) }
 
-/// A frame of a film, in letters unless a picture goes on top, and who it is once they are out of the dark.
-pub fn film(mut f: batatui.Frame, k: Kit, who: bl00dtype.cast.Character, reel: bl00dtype.films.Reel, ms: u64, has_picture: bool) {
+/// The picture itself, in letters unless a real one goes on top. Gives back the first row for words under it.
+priv fn film_frame(mut f: batatui.Frame, k: Kit, reel: bl00dtype.films.Reel, n: u64, has_picture: bool) -> batatui.Rect {
     let area = f.buffer.area
     let black = bl00dtype.heat.Rgb { r: 6, g: 2, b: 4 }
     f.buffer.paint(area, batatui.Style { bg: k.depth.ink(black) })
     let size = film_size(k, area)
     let at = film_area(area, size)
-    let n = bl00dtype.films.frame_at(ms)
     if !has_picture {
         let (marks, colours) = reel.frames[n].clone()
         let inks = [batatui.fg(k.depth.ink(rgb_of(c))) for c in reel.colours]
@@ -29,10 +28,45 @@ pub fn film(mut f: batatui.Frame, k: Kit, who: bl00dtype.cast.Character, reel: b
             }
         }
     }
-    let words = batatui.fg(k.depth.ink(bl00dtype.heat.Rgb { r: 255, g: 241, b: 241 }))
-    let soft = batatui.fg(k.depth.ink(bl00dtype.heat.Rgb { r: 176, g: 158, b: 162 }))
-    let line = batatui.rect(area.x, at.bottom() + size / 2, area.w, size)
+    batatui.rect(area.x, at.bottom() + size / 2, area.w, size)
+}
+
+/// The two colours of the words under a film.
+priv fn film_inks(k: Kit) -> (batatui.Style, batatui.Style) {
+    (batatui.fg(k.depth.ink(bl00dtype.heat.Rgb { r: 255, g: 241, b: 241 })), batatui.fg(k.depth.ink(bl00dtype.heat.Rgb { r: 176, g: 158, b: 162 })))
+}
+
+/// A frame of a boss's film, and who it is once they are out of the dark.
+pub fn film(mut f: batatui.Frame, k: Kit, who: bl00dtype.cast.Character, reel: bl00dtype.films.Reel, ms: u64, has_picture: bool) {
+    let n = reel.frame_at(ms)
+    let line = film_frame(mut f, k, reel, n, has_picture)
+    let size = line.h
+    let (words, soft) = film_inks(k)
     // Halfway through, they step into the light.
-    if n * 2 >= bl00dtype.films.FRAMES { label_big(mut f, line, size, std.text.ascii_upper_str(who.name), bold(words)) }
-    if n * 3 >= bl00dtype.films.FRAMES * 2 { label_big(mut f, batatui.rect(area.x, line.y + size, area.w, size), size, who.move_name, soft) }
+    if n * 2 >= reel.frames.len() { label_big(mut f, line, size, std.text.ascii_upper_str(who.name), bold(words)) }
+    if n * 3 >= reel.frames.len() * 2 { label_big(mut f, batatui.rect(line.x, line.y + size, line.w, size), size, who.move_name, soft) }
+}
+
+/// Letters a second, for words that type themselves under the opening.
+const TYPED_A_SECOND: u64 = 34
+
+/// A frame of the opening film. What happened types itself underneath.
+pub fn opening(mut f: batatui.Frame, k: Kit, reel: bl00dtype.films.Reel, ms: u64, has_picture: bool) {
+    let n = reel.frame_at(ms)
+    let line = film_frame(mut f, k, reel, n, has_picture)
+    let shot: u64 = 0
+    for i in 0..bl00dtype.films.SHOTS.len() { if bl00dtype.films.SHOTS[i] <= n { shot = i } }
+    let (first, second) = bl00dtype.story.OPENING[shot].clone()
+    let typed = (ms - bl00dtype.films.SHOTS[shot] * bl00dtype.films.FRAME_MS) * TYPED_A_SECOND / 1000
+    let (words, _) = film_inks(k)
+    label_big(mut f, line, line.h, so_much(first, typed), words)
+    label_big(mut f, batatui.rect(line.x, line.y + line.h, line.w, line.h), line.h, so_much(second, batatui.sub(typed, first.len())), words)
+}
+
+/// The first letters of a line, with room kept for the rest so that it stays where it is.
+priv fn so_much(line: str, typed: u64) -> str {
+    let n = std.num.min(typed, line.len())
+    let out = line[0..n].clone()
+    for _ in n..line.len() { out.push(" ") }
+    out
 }

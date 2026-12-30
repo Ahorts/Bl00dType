@@ -13,13 +13,13 @@ test "every boss has a film, and it fits every window" {
         // The name comes with the light, and the move after it.
         let (early, late) = (frame(80, 24), frame(80, 24))
         film(mut early, kit(.Unicode, .Full, false), b, reel, 0, false)
-        film(mut late, kit(.Unicode, .Full, false), b, reel, bl00dtype.films.length_ms(), false)
+        film(mut late, kit(.Unicode, .Full, false), b, reel, reel.length_ms(), false)
         let name = std.text.ascii_upper_str(b.name)
         assert !early.buffer.plain().contains(name) && late.buffer.plain().contains(name) && late.buffer.plain().contains(b.move_name)
         assert is_ascii(late.buffer.plain())
         // Under a real picture there is nothing but the words.
         let bare = frame(80, 24)
-        film(mut bare, kit(.Unicode, .Full, false), b, reel, bl00dtype.films.length_ms(), true)
+        film(mut bare, kit(.Unicode, .Full, false), b, reel, reel.length_ms(), true)
         assert !bare.buffer.plain().contains("%") && bare.buffer.plain().contains(name)
     }
     assert !bl00dtype.films.has("clot")
@@ -29,4 +29,20 @@ test "a film is offered on a boss's card, unless everything should keep still" {
     let s = dossier(boss, .None)
     assert foot_of(s, kit(.Unicode, .Full, false)).contains("w watch") && !foot_of(s, kit(.Unicode, .Full, true)).contains("w watch")
     assert !foot_of(chapter(boss, 1), kit(.Unicode, .Full, false)).contains("w watch")
+}
+test "the opening tells its story under the pictures, in every window" {
+    let reel = bl00dtype.films.letters(bl00dtype.films.OPENING)
+    for (w, h) in [(80u64, 24u64), (MIN_COLS, MIN_ROWS), (188, 44)] {
+        for i in 0..bl00dtype.films.SHOTS.len() {
+            let (first, second) = bl00dtype.story.OPENING[i].clone()
+            let (early, late) = (frame(w, h), frame(w, h))
+            let start = bl00dtype.films.SHOTS[i] * bl00dtype.films.FRAME_MS
+            let end = if i + 1 < bl00dtype.films.SHOTS.len() { bl00dtype.films.SHOTS[i + 1] * bl00dtype.films.FRAME_MS } else { reel.length_ms() }
+            opening(mut early, kit(.Unicode, .Full, false), reel, start, false)
+            opening(mut late, kit(.Unicode, .Full, false), reel, end - 1, false)
+            // All of it has been typed, with a moment left to read it.
+            assert first.len() <= w && second.len() <= w && (first.len() + second.len()) * 1000 / TYPED_A_SECOND + 300 <= end - start
+            assert !early.buffer.plain().contains(first) && late.buffer.plain().contains(first) && late.buffer.plain().contains(second)
+        }
+    }
 }

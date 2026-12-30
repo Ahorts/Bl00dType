@@ -16,6 +16,18 @@ pub const EPILOGUE: [str; 4] = [
     "It does not have to be tonight. The cape will wait until you have earned it."
 ]
 
+/// What is said under each shot of the opening film: one line, or two.
+pub const OPENING: [(str, str); 8] = [
+    ("You only came in about a paper cut.", "")
+    ("The form at the front desk gave you a second one.", "")
+    ("The machine that takes your pulse was broken.", "\"Same thing,\" said Dr. B. Lood. \"Type.\"")
+    ("So you typed.", "")
+    ("The whole building heard your heart.", "")
+    ("Down in the blood bank, a lock clicked open.", "")
+    ("There are sixteen of them", "between you and the front door.")
+    ("There is a seventeenth name on the list.", "Somebody has scratched it out.")
+]
+
 /// How it all works, for the first visit and for whoever asks again.
 pub const GUIDE: [str; 7] = [
     "Type the text you see. Right letters turn green and wrong ones red. Backspace mends a letter, but the slip still counts."

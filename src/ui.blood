@@ -410,6 +410,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
         if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
     }
     if next is .None && !options.settings.knows_story {
+        if !view.kit.is_calm { if show_film(fd, mut view, .None)? == .Leave { return copied } }
         let opening = Page { title: "HOW IT BEGAN", lines: bl00dtype.story.told(bl00dtype.story.PROLOGUE) }
         if show_page(fd, mut view, opening)? == .Leave { return copied }
         options.settings.knows_story = true
@@ -557,7 +558,7 @@ priv fn introduce(fd: std.os.Fd, mut v: View, clinic: bl00dtype.clinic.Clinic, v
         let step = show_scene(fd, mut v, bl00dtype.draw.chapter(race.who, number), 40)?
         if step != .Next { return step }
     }
-    if is_new && !v.kit.is_calm { if show_film(fd, mut v, race.who)? == .Leave { return .Leave } }
+    if is_new && !v.kit.is_calm { if show_film(fd, mut v, .Some(race.who.clone()))? == .Leave { return .Leave } }
     show_scene(fd, mut v, bl00dtype.draw.boss_intro(race, turn), race.target_bpm)?
 }
 
@@ -633,7 +634,7 @@ priv fn show_home(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
                     return clinic.admit()
                 }
             }
-            .Story => step = stay_home(show_page(fd, mut v, Page { title: "THE STORY SO FAR", lines: bl00dtype.story.so_far(clinic.fights), keys: "Esc back" })?)
+            .Story => step = stay_home(show_page(fd, mut v, Page { title: "THE STORY SO FAR", lines: bl00dtype.story.so_far(clinic.fights), keys: if v.kit.is_calm { "Esc back" } else { "w watch the opening    Esc back" }, has_opening: true })?)
             .Bloods => {
                 let choice = bloods(clinic.bloodwork)
                 step = show_list(fd, mut v, mut choice)?
@@ -821,6 +822,10 @@ priv fn show_page(fd: std.os.Fd, mut v: View, move page: Page) -> Step
         page.top = batatui.min(page.top, most)
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
+            if page.has_opening && !v.kit.is_calm && event is .Key(key) && key == "w" {
+                if show_film(fd, mut v, .None)? == .Leave { return .Leave }
+                break
+            }
             let step = page.handle(event)
             if step != .Stay { return step }
         }
@@ -978,30 +983,39 @@ priv fn time_of_day() -> str needs { std.sys.Clock } fails { std.sys.IoError } {
 
 priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
-/// A boss's film, with their tune, until it ends or a key is pressed.
-priv fn show_film(fd: std.os.Fd, mut v: View, who: bl00dtype.cast.Character) -> Step
+/// How many pictures of a film go to the terminal between two of our own frames.
+const FRAMES_AT_ONCE: u64 = 3
+
+/// A boss's film with their tune, or the opening when it is nobody's, until it ends or a key is pressed.
+priv fn show_film(fd: std.os.Fd, mut v: View, who: Option<bl00dtype.cast.Character>) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
-    if !bl00dtype.films.has(who.slug) { return .Next }
+    let slug = if who is .Some(boss) { boss.slug.clone() } else { bl00dtype.films.OPENING.clone() }
+    if who is .Some(_) && !bl00dtype.films.has(slug) { return .Next }
     let before = v.track
-    v.track = bl00dtype.music.Track.card(who.slug)
+    v.track = if who is .Some(_) { bl00dtype.music.Track.card(slug) } else { bl00dtype.music.Track.opening() }
     defer { v.track = before }
     let has_picture = v.kit.has_pictures
-    let reel = bl00dtype.films.letters(who.slug)
-    if has_picture { std.sys.Stdio.write_out(bl00dtype.films.upload(who.slug))? }
+    let reel = bl00dtype.films.letters(slug)
+    let pieces = if has_picture { bl00dtype.films.upload(slug) } else { [] }
+    let sent: u64 = 0
     defer { if has_picture { std.sys.Stdio.write_out(bl00dtype.films.FORGET) ?? () } }
     let placed: Option<batatui.Rect> = .None
     let shown: Option<u64> = .None
     let opened = std.sys.Clock.now()
     loop {
         let ms = (std.sys.Clock.now() - opened) / 1000000
-        if ms >= bl00dtype.films.length_ms() { return .Next }
+        if ms >= reel.length_ms() { return .Next }
         let f = v.canvas(fd, 1)?
         let at = bl00dtype.draw.film_area(v.area, bl00dtype.draw.film_size(v.kit, v.area))
-        bl00dtype.draw.film(mut f, v.kit, who, reel, ms, has_picture)
+        if who is .Some(boss) { bl00dtype.draw.film(mut f, v.kit, boss, reel, ms, has_picture) } else { bl00dtype.draw.opening(mut f, v.kit, reel, ms, has_picture) }
         v.present(move f, bl00dtype.heat.Rgb { r: 6, g: 2, b: 4 })?
         if has_picture {
+            // Well ahead of the film, and never all at once.
+            let ready = std.num.min(sent + FRAMES_AT_ONCE, pieces.len())
+            for piece in pieces[sent..ready] { std.sys.Stdio.write_out(piece)? }
+            sent = ready
             // Turned to the next frame together with the words, not by the terminal's own clock.
-            let n = bl00dtype.films.frame_at(ms)
+            let n = std.num.min(reel.frame_at(ms), sent - 1)
             if placed != Option.Some(at) { placed = .Some(at); std.sys.Stdio.write_out(bl00dtype.films.place(at.x, at.y, at.w, at.h))? }
             if shown != Option.Some(n) { shown = .Some(n); std.sys.Stdio.write_out(bl00dtype.films.turn(n))? }
         }
@@ -1027,7 +1041,7 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
         v.present(move f, v.kit.rim(v.monitor, now))?
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             if event is .Key(key) {
-                if key == "w" && scene.has_film && !v.kit.is_calm { if show_film(fd, mut v, scene.who)? == .Leave { return .Leave } }
+                if key == "w" && scene.has_film && !v.kit.is_calm { if show_film(fd, mut v, .Some(scene.who.clone()))? == .Leave { return .Leave } }
                 if key == "\x03" { return .Leave }
                 if key == "\x1b" { return .Back }
                 if key == "\r" || key == "\n" || key == " " { return .Next }

@@ -271,6 +271,8 @@ pub struct Page {
     pub title: str
     pub lines: Vec<str>
     pub keys: str = "Enter go on"
+    /// Whether `w` plays the opening film.
+    pub has_opening: bool = false
     /// The first row on the screen.
     pub top: u64 = 0
 }
