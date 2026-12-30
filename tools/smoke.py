@@ -33,8 +33,11 @@ class Terminal:
     def read(self, seconds=0.1):
         if is_windows:
             import queue
-            try: text = self.chunks.get(timeout=seconds)
-            except queue.Empty: text = ""
+            text = ""
+            try:
+                text = self.chunks.get(timeout=seconds)
+                while True: text += self.chunks.get_nowait()
+            except queue.Empty: pass
         else:
             import select
             text = os.read(self.ours, 65536).decode(errors="replace") if select.select([self.ours], [], [], seconds)[0] else ""
@@ -112,6 +115,9 @@ if real and not is_windows:
     os.chmod(home + "/bin/mpv", 0o755)
     env["PATH"] = home + "/bin:" + env["PATH"]
 t = Terminal("--pack", "check", rows=32, cols=110)
+if is_windows:
+    # It is Windows itself that plays, through PowerShell. Without a sound card it gives up at once, so look early.
+    t.wait_for("a player is started", lambda: "powershell.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq powershell.exe"], capture_output=True, text=True).stdout, 10)
 t.watch(3)
 for i, letter in enumerate(words):
     t.write(letter)
@@ -122,9 +128,6 @@ for i, letter in enumerate(words):
         check("the band understands", not re.search("error running command|Error when evaluating|Missing '\\)'", told, re.I))
         # Losing the player must not take the program with it.
         subprocess.run(["pkill", "-9", "-f", f"log-file={player_log}"])
-    if i == 100 and is_windows:
-        seek = "Get-CimInstance Win32_Process -Filter \"name='powershell.exe'\" | Where-Object { $_.CommandLine -match 'PlaySync' -and $_.ProcessId -ne $PID } | Measure-Object | ForEach-Object Count"
-        print("players running:", subprocess.run(["powershell", "-NoProfile", "-Command", seek], capture_output=True, text=True).stdout.strip())
 history = data + "/history.tsv"
 t.wait_for("the result is saved", lambda: os.path.exists(history) and "\t" in open(history).read())
 row = open(history).read().split("\n")[-2].split("\t")
@@ -138,6 +141,9 @@ if is_windows:
     check("a tune was made", bool(tunes))
     ready = subprocess.run(["powershell", "-NoProfile", "-Command", f"$p = New-Object Media.SoundPlayer '{tunes[0]}'; $p.Load(); $p.IsLoadCompleted"], capture_output=True, text=True)
     check("Windows can read the tune", "True" in ready.stdout)
+    begun = time.time()
+    alone = subprocess.run(["powershell", "-NoProfile", "-Command", f"(New-Object Media.SoundPlayer '{tunes[0]}').PlaySync(); (Get-CimInstance Win32_SoundDevice | Measure-Object).Count"], capture_output=True, text=True)
+    print(f"    played alone for {time.time() - begun:.1f} s; sound cards: {alone.stdout.strip()} {alone.stderr.strip()[:200]}")
 t.write("\x03")
 t.wait_for("Ctrl-C leaves at once", lambda: t.exit_code() is not None)
 
