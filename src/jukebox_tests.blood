@@ -1,0 +1,9 @@
+namespace bl00dtype.jukebox
+
+test "mpv gets a dial for every part, at the level of the moment" {
+    let args = dials(1000, "/tmp/p", [1.0, 1.0, 0.5, 0.0, 0.0])
+    assert args.len() == 2 && args[1] == "--input-ipc-server=/tmp/p"
+    assert args[0].starts_with("--af=@mix:lavfi=[aloop=loop=-1:size=1000,asplit=5[heart][bass]") && args[0].ends_with("amix=inputs=5:normalize=0]")
+    for i in 0..bl00dtype.music.PARTS.len() { assert args[0].contains("[${bl00dtype.music.PARTS[i]}]pan=mono|c0=c$i,volume@${bl00dtype.music.PARTS[i]}=volume=") }
+    assert args[0].contains("volume@drums=volume=0.5")
+}

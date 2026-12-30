@@ -443,7 +443,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             }
         }
         is_again = false
-        let card = match see(fd, mut view, visit, clinic.name, clinic.badge(), if visit.lesson is .Some(_) { .Steady } else { clinic.orders.hands })? {
+        let card = match see(fd, mut view, visit, clinic.name, clinic.badge(), if visit.lesson is .Some(_) { .Steady } else { clinic.orders.hands }, bl00dtype.rival.average(clinic.history))? {
             .Done(c) => c.clone()
             .Quit => return copied
             .Left => continue
@@ -889,7 +889,7 @@ priv fn show_menu(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.Clini
 priv enum Ending { Done(Card), Left, Quit, Again, Same }
 
 /// One passage, typed on the live screen.
-priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str, rank: str, hands: bl00dtype.orders.Hands) -> Ending
+priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str, rank: str, hands: bl00dtype.orders.Hands, usual: Option<u64>) -> Ending
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let case_number = visit.case_number
     let escalated = visit.escalated
@@ -905,7 +905,9 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
     else if v.jukebox.playing is .Some(p) && p.0 is .Rush(n) { .Rush(n) }
     else { bl00dtype.music.Track.pick(bl00dtype.music.Track.for_typing(), v.last, roll) }
     v.last = .Some(v.track)
-    defer { v.track = .Ward }
+    let goal = bl00dtype.music.goal_of(usual, if visit.race is .Some(race) { .Some(race.target_bpm) } else { .None })
+    v.jukebox.mood = bl00dtype.music.parts_at(0, goal)
+    defer { v.track = .Ward; v.jukebox.mood = bl00dtype.music.ALL_IN }
     let next = std.sys.Clock.now()
     let opened = next
     let wait_ns: u64 = 0
@@ -923,6 +925,8 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
             let is_behind = if screen.standing() is .Some(standing) { standing.1 < 0 } else { false }
             v.monitor.fever = if is_behind { 0.1 } else { std.num.min(screen.gap(), 0.2) }
             v.monitor.pace = .Some(if is_flat { 0 } else { screen.run.pace(screen.spent_ns) })
+            // The band follows the last few seconds, loses its nerve at a mistake, and stops with the heart.
+            v.jukebox.mood = if is_flat { bl00dtype.music.SILENCE } else { bl00dtype.music.parts_at(if screen.run.has_slipped(screen.spent_ns) { bpm / 2 } else { screen.run.pace(screen.spent_ns) }, goal) }
             v.monitor.advance(now, bpm)
             let f = v.canvas(fd, v.kit.typing_zoom(screen_area(fd)?, visit.lesson.is_some()))?
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)
@@ -1103,7 +1107,7 @@ priv fn View.unsend(mut v: View) -> str {
 }
 
 /// Sends a frame, enlarged if its canvas was smaller, and the colour for the margin around it.
-priv fn View.present(mut v: View, move small: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+priv fn View.present(mut v: View, move small: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     let f = if v.kit.zoom == 1 { move small } else { bl00dtype.draw.zoomed(small, v.kit.zoom, v.area) }
     let pictures = ""
     if v.kit.has_pictures {
