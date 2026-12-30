@@ -49,6 +49,8 @@ pub struct Settings {
     pub effects: Option<bool> = .None
     /// Arcade tunes: yes, no, or not asked yet.
     pub music: Option<bool> = .None
+    /// The band comes in as you speed up, where the player can do that. Otherwise everybody always plays.
+    pub is_led: bool = false
     /// Who plays in the band.
     pub band: bl00dtype.music.Band = bl00dtype.music.Band {}
     /// What shows where you are.
@@ -103,6 +105,7 @@ pub fn load_settings(path: str) -> Settings needs { std.sys.Fs } fails { std.sys
             "hands" => s.orders.hands = bl00dtype.orders.Hands.from_name(value) ?? s.orders.hands
             "effects" => s.effects = if value == "full" { .Some(true) } else if value == "calm" { .Some(false) } else { .None }
             "music" => s.music = if value == "on" { .Some(true) } else if value == "off" { .Some(false) } else { .None }
+            "follow" => s.is_led = value == "on"
             "band" => s.band = bl00dtype.music.Band.from_names(value)
             "cursor" => s.cursor = bl00dtype.theme.Cursor.from_name(value) ?? s.cursor
             "pictures" => s.pictures = value != "off"
@@ -120,7 +123,7 @@ pub fn save_settings(path: str, s: Settings) needs { std.sys.Fs } fails { std.sy
     std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
     let o = s.orders
     let look = "name=${s.name}\nvolume=${s.volume}\ntheme=${s.theme}\nglyphs=${s.glyphs}\nsize=${if s.size == 0 { "auto" } else { "${s.size}" }}\n"
-    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\neffects=${if s.effects is .Some(wants) { if wants { "full" } else { "calm" } } else { "ask" }}\nmusic=${if s.music is .Some(wants) { if wants { "on" } else { "off" } } else { "ask" }}\nband=${s.band.names()}\ncursor=${s.cursor.name()}\npictures=${if s.pictures { "on" } else { "off" }}\nstory=${if s.knows_story { "read" } else { "new" }}\nguide=${if s.knows_guide { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
+    let typing = "text=${o.kind.name()}\nwords=${o.words}\nseconds=${o.seconds}\npunctuation=${o.punctuation}\nnumbers=${o.numbers}\nhands=${o.hands.name()}\neffects=${if s.effects is .Some(wants) { if wants { "full" } else { "calm" } } else { "ask" }}\nmusic=${if s.music is .Some(wants) { if wants { "on" } else { "off" } } else { "ask" }}\nfollow=${if s.is_led { "on" } else { "off" }}\nband=${s.band.names()}\ncursor=${s.cursor.name()}\npictures=${if s.pictures { "on" } else { "off" }}\nstory=${if s.knows_story { "read" } else { "new" }}\nguide=${if s.knows_guide { "read" } else { "new" }}\nrival=${if s.rival is .Some(r) { r.slug() } else { "none" }}\n"
     std.sys.Fs.write_atomic(path, std.bytes.of_str("$look$typing${lines(s.extra)}"))?
 }
 

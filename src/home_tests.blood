@@ -64,8 +64,8 @@ test "nobody sees flashing without a warning, and settings go round" {
     assert bl00dtype.store.Settings {}.effects is .None
     assert themes(0) == ["auto", "dark", "light", "terminal"] && themes(bl00dtype.rank.DRACULA).len() == 6
     assert after(themes(0), "terminal") == "auto" && after(themes(0), "auto") == "dark" && after(themes(0), "nocturne") == "auto"
-    let l = settings(bl00dtype.store.Settings {}, true, false, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "no player found", "off", 0)
-    assert l.items[0].note == "not given" && l.items[1].note == "off" && !l.items[2].is_open && !l.items[3].is_open && !l.items[4].is_open && !l.items[8].is_open && l.items[7].note == "the letter"
+    let l = settings(bl00dtype.store.Settings {}, true, false, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "no player found", false, "off", 0)
+    assert l.items[0].note == "not given" && l.items[1].note == "off" && !l.items[2].is_open && !l.items[3].is_open && !l.items[4].is_open && !l.items[5].is_open && l.items[5].note.contains("mpv") && !l.items[9].is_open && l.items[8].note == "the letter"
 }
 
 test "the admission form takes a name, and settles for less" {
@@ -79,7 +79,7 @@ test "the admission form takes a name, and settles for less" {
 }
 test "left turns the volume down, and only on its own line" {
     let s = bl00dtype.store.Settings { volume: 30 }
-    let l = settings(s, false, true, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "on", "off", 3)
+    let l = settings(s, false, true, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "on", true, "off", 3)
     assert l.items[3].note.contains("30%") && l.items[3].is_open
     assert l.handle(.Key("\x1b[D")) == .Less && l.handle(.Key("\x1b[C")) == .Next
     l.row = 1
@@ -91,7 +91,7 @@ test "the band can be sent home one by one" {
     let l = band(b, 3)
     assert l.items.len() == bl00dtype.music.INSTRUMENTS.len() && l.items[3].note.contains("home") && l.items[0].note.starts_with("on")
     for i in 0..l.items.len() { assert std.text.ascii_lower_str(l.items[i].label) == bl00dtype.music.INSTRUMENTS[i] }
-    let s = settings(bl00dtype.store.Settings { band: b }, false, true, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "on", "off", 0)
+    let s = settings(bl00dtype.store.Settings { band: b }, false, true, bl00dtype.theme.GlyphSet.Ascii.glyphs(), "on", true, "off", 0)
     assert s.items[4].note == "6 of 7 turned up"
 }
 test "the blood bank counts who you have met" {
@@ -104,4 +104,15 @@ test "the blood bank counts who you have met" {
 test "your blood speaks up the first time, then now and then" {
     for kind in bl00dtype.bloodwork.ALL { assert blood_speaks(kind, 1, 3) is .Some(_) }
     assert blood_speaks(.APositive, 2, 3) is .None && blood_speaks(.APositive, 2, 4) is .Some(_)
+}
+test "the band follows nobody until it is told to" {
+    let s = bl00dtype.store.Settings {}
+    let glyphs = bl00dtype.theme.GlyphSet.Ascii.glyphs()
+    assert settings(s, false, true, glyphs, "on", true, "off", 0).items[5].note == "off"
+    s.is_led = true
+    assert settings(s, false, true, glyphs, "on", true, "off", 0).items[5].note == "on"
+    let q = music_question(true)
+    assert q.row == 0 && q.items.len() == 3 && q.items[1].is_open
+    // Without mpv it is still named, so that people know it is there.
+    assert !music_question(false).items[1].is_open && music_question(false).items[1].note.contains("mpv")
 }

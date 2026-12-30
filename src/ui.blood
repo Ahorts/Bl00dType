@@ -370,6 +370,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     defer { std.sys.Stdio.write_out(view.unsend()) ?? () }
     view.jukebox.set_volume(options.settings.volume, 0)
     view.jukebox.band = options.settings.band
+    view.jukebox.is_led = options.settings.is_led
     view.jukebox.is_on = !options.is_calm && (options.settings.music ?? false)
     if options.settings.effects is .None && !options.is_calm {
         let question = effects_question()
@@ -389,10 +390,12 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     if options.settings.music is .None && !options.is_calm && view.jukebox.can_play() {
         // It plays while you decide.
         view.jukebox.is_on = true
-        let question = music_question()
+        let question = music_question(view.jukebox.can_adapt)
         let answer = show_list(fd, mut view, mut question)?
         if answer == .Leave { return copied }
-        view.jukebox.is_on = answer == .Next && question.row == 0
+        view.jukebox.is_on = answer == .Next && question.row < 2
+        options.settings.is_led = answer == .Next && question.row == 1
+        view.jukebox.is_led = options.settings.is_led
         options.settings.music = .Some(view.jukebox.is_on)
         if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
     }
@@ -704,7 +707,7 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let row: u64 = 0
     loop {
-        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, if !v.can_show { "needs kitty or Ghostty" } else if v.kit.has_pictures { "on" } else { "off" }, row)
+        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, v.jukebox.can_adapt, if !v.can_show { "needs kitty or Ghostty" } else if v.kit.has_pictures { "on" } else { "off" }, row)
         let step = show_list(fd, mut v, mut l)?
         if step != .Next && step != .Less { return step }
         row = l.row
@@ -747,18 +750,23 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
                 }
             }
             5 => {
+                if !v.jukebox.can_play() || !v.jukebox.can_adapt { continue }
+                options.settings.is_led = !options.settings.is_led
+                v.jukebox.is_led = options.settings.is_led
+            }
+            6 => {
                 options.settings.theme = after(themes(clinic.profile.rank), options.settings.theme)
                 v.kit.palette = (bl00dtype.theme.Look.from_name(options.settings.theme) ?? .Auto).palette(v.ground)
             }
-            6 => {
+            7 => {
                 options.settings.glyphs = after(["auto", "nerd", "unicode", "ascii"], options.settings.glyphs)
                 v.kit.glyphs = (bl00dtype.theme.GlyphSet.from_name(options.settings.glyphs) ?? options.guessed).glyphs()
             }
-            7 => {
+            8 => {
                 options.settings.cursor = options.settings.cursor.next()
                 v.kit.cursor = options.settings.cursor
             }
-            9 => {
+            10 => {
                 if !v.can_show { continue }
                 v.kit.has_pictures = !v.kit.has_pictures
                 options.settings.pictures = v.kit.has_pictures

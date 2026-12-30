@@ -169,13 +169,17 @@ pub fn effects_question() -> List {
     }
 }
 
+/// What it takes for the band to follow your typing.
+pub const FOLLOW_NEEDS: str = "needs mpv, on Linux or Mac"
+
 /// Asked with the music already playing.
-pub fn music_question() -> List {
+pub fn music_question(can_follow: bool) -> List {
     List {
         title: "CAN YOU HEAR THAT?"
         about: "That is the ward band. They are not good, but they are here every night. The tunes change when you type, and again when a boss turns up."
         items: [
-            Item { label: "Let them play", note: "you will regret nothing" }
+            Item { label: "Let them play", note: "everybody, all the time" }
+            Item { label: "Let them follow my typing", note: if can_follow { "they join in as you speed up" } else { FOLLOW_NEEDS }, is_open: can_follow }
             Item { label: "Silence, this is a hospital", note: "they will be told" }
         ]
         keys: "Arrows and Enter"
@@ -190,7 +194,7 @@ pub fn themes(rank: u64) -> Vec<str> {
 }
 
 /// The settings, as they are now.
-pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, glyphs: bl00dtype.theme.Glyphs, music: str, pictures: str, row: u64) -> List {
+pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, glyphs: bl00dtype.theme.Glyphs, music: str, can_follow: bool, pictures: str, row: u64) -> List {
     let has_music = music == "on" || music == "off"
     let playing = [b for b in s.band.is_out if !b].len()
     List {
@@ -201,6 +205,7 @@ pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, gly
             Item { label: "Music", note: music.clone(), is_open: has_music }
             Item { label: "Volume", note: "${batatui.repeat(glyphs.full, s.volume / 10)}${batatui.repeat(glyphs.empty, 10 - s.volume / 10)} ${s.volume}%", is_open: has_music }
             Item { label: "The band", note: if playing == s.band.is_out.len() { "everybody" } else if playing == 0 { "sent home" } else { "$playing of ${s.band.is_out.len()} turned up" }, is_open: has_music }
+            Item { label: "The band follows you", note: if !can_follow { FOLLOW_NEEDS } else if s.is_led { "on" } else { "off" }, is_open: has_music && can_follow }
             Item { label: "Colours", note: s.theme.clone() }
             Item { label: "Symbols", note: s.glyphs.clone() }
             Item { label: "Cursor", note: match s.cursor { .Letter => "the letter", .Caret => "a thin line", .Word => "the whole word" } }

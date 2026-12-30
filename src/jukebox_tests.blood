@@ -7,3 +7,11 @@ test "mpv gets a dial for every part, at the level of the moment" {
     for i in 0..bl00dtype.music.PARTS.len() { assert args[0].contains("[${bl00dtype.music.PARTS[i]}]pan=mono|c0=c$i,volume@${bl00dtype.music.PARTS[i]}=volume=") }
     assert args[0].contains("volume@drums=volume=0.5")
 }
+test "the band follows only if it is asked to, if the player can, and never in the menus" {
+    let j = Jukebox { can_adapt: true }
+    assert !j.should_lead(.Rush(0))
+    j.is_led = true
+    assert j.should_lead(.Rush(0)) && j.should_lead(.Boss(3)) && !j.should_lead(.Ward)
+    j.can_adapt = false
+    assert !j.should_lead(.Rush(0))
+}
