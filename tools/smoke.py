@@ -116,9 +116,6 @@ if real and not is_windows:
     os.chmod(home + "/bin/mpv", 0o755)
     env["PATH"] = home + "/bin:" + env["PATH"]
 t = Terminal("--pack", "check", rows=32, cols=110)
-if is_windows:
-    # It is Windows itself that plays, through PowerShell. Without a sound card it gives up at once, so look early.
-    t.wait_for("a player is started", lambda: "powershell.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq powershell.exe"], capture_output=True, text=True).stdout, 10)
 t.watch(3)
 for i, letter in enumerate(words):
     t.write(letter)
@@ -144,9 +141,6 @@ if is_windows:
     check("a tune was made", bool(tunes))
     ready = subprocess.run(["powershell", "-NoProfile", "-Command", f"$p = New-Object Media.SoundPlayer '{tunes[0]}'; $p.Load(); $p.IsLoadCompleted"], capture_output=True, text=True)
     check("Windows can read the tune", "True" in ready.stdout)
-    begun = time.time()
-    alone = subprocess.run(["powershell", "-NoProfile", "-Command", f"(New-Object Media.SoundPlayer '{tunes[0]}').PlaySync(); (Get-CimInstance Win32_SoundDevice | Measure-Object).Count"], capture_output=True, text=True)
-    print(f"    played alone for {time.time() - begun:.1f} s; sound cards: {alone.stdout.strip()} {alone.stderr.strip()[:200]}")
 t.write("\x03")
 t.wait_for("Ctrl-C leaves at once", lambda: t.exit_code() is not None)
 

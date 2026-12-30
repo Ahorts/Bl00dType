@@ -1136,7 +1136,7 @@ priv fn View.unsend(mut v: View) -> str {
 }
 
 /// Sends a frame, enlarged if its canvas was smaller, and the colour for the margin around it.
-priv fn View.present(mut v: View, move small: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+priv fn View.present(mut v: View, move small: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let f = if v.kit.zoom == 1 { move small } else { bl00dtype.draw.zoomed(small, v.kit.zoom, v.area) }
     if !v.kit.has_pictures && v.kit.zoom > 1 { bl00dtype.draw.block_faces(mut f, v.kit) }
     let pictures = ""

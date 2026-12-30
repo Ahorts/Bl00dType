@@ -70,10 +70,8 @@ const TIMES: u64 = 8
 pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs } {
     let j = Jukebox { dir: dir.clone() }
     if dir is .None || std.sys.Env.var("SSH_CONNECTION") is .Some(_) { return j }
-    if bl00dtype.console.is_windows() {
-        j.player = .Some(std.sys.command("powershell.exe"))
-        return j
-    }
+    // Windows plays the tune itself, and repeats it without a gap.
+    if bl00dtype.console.is_windows() { j.can_loop = true; return j }
     for line in PLAYERS {
         let words = line.split(" ")
         if std.sys.which(words[0], .BinaryOnly) is .Some(path) {
@@ -81,7 +79,7 @@ pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs
             c.args = [words[i].clone() for i in 1..words.len()]
             j.player = .Some(move c)
             j.can_loop = line.contains("{samples}")
-            j.can_adapt = words[0] == "mpv" && !bl00dtype.console.is_windows()
+            j.can_adapt = words[0] == "mpv"
             j.has_dial = line.contains("{volume}") || line.contains("{share}") || line.contains("{steps}")
             break
         }
@@ -89,7 +87,7 @@ pub fn Jukebox.find(dir: Option<str>) -> Jukebox needs { std.sys.Env, std.sys.Fs
     j
 }
 
-pub fn Jukebox.can_play(j: Jukebox) -> bool { j.player.is_some() }
+pub fn Jukebox.can_play(j: Jukebox) -> bool { j.player.is_some() || bl00dtype.console.is_windows() && j.dir.is_some() }
 
 /// How long to wait for the next press before starting the tune at a new volume.
 const SETTLE_NS: u64 = 250000000
@@ -103,7 +101,7 @@ pub fn Jukebox.set_volume(mut j: Jukebox, volume: u64, now_ns: u64) {
 pub fn Jukebox.should_lead(j: Jukebox, track: bl00dtype.music.Track) -> bool { j.is_led && j.can_adapt && track != .Ward && track != .Rain }
 
 /// Keeps `track` playing. Call it on every frame: it does nothing unless the tune has to change or start over.
-pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs, std.os.Libc } {
+pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console } {
     if !j.is_on { j.stop(); return }
     if j.playing is .Some(p) {
         let is_settled = j.volume == j.heard || now_ns < j.turned_ns + SETTLE_NS
@@ -183,9 +181,10 @@ priv fn turn(part: str, level: str) -> str { "af-command mix volume \"$level\" v
 /// Where this sitting's player listens.
 priv fn Jukebox.socket(j: Jukebox) -> str { "${j.dir ?? ""}/music/player-${j.door}" }
 
-priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs, bl00dtype.console.Console } fails { std.sys.IoError } {
+    // Without a player there is no need to write files.
+    if !j.can_play() { return }
     let .Some(dir) = j.dir else { return }
-    let .Some(player) = j.player else { return }
     j.is_live = j.should_lead(track)
     let path = "$dir/music/${track.slug()}${if j.is_live { "-parts" } else { "" }}.wav"
     if !j.has_dial && j.heard != j.volume { j.written.clear() }
@@ -197,6 +196,12 @@ priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64)
         std.sys.Fs.write_atomic(path, if j.is_live { track.render_parts(j.band) } else { track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }, j.band) })?
         j.written.push(path.clone())
     }
+    if bl00dtype.console.is_windows() {
+        let _ = bl00dtype.console.play(path)
+        j.playing = .Some((track, 0, now_ns))
+        return
+    }
+    let .Some(player) = j.player else { return }
     let command = player.clone()
     if j.is_live {
         j.door = 1 - j.door
@@ -214,18 +219,15 @@ priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64)
             command.args[i] = std.text.join(command.args[i].split(mark), value)
         }
     }
-    if bl00dtype.console.is_windows() {
-        let quoted = std.text.join(path.split("'"), "''")
-        command.args = ["-NoProfile", "-Command", "(New-Object Media.SoundPlayer '$quoted').PlaySync()"]
-    } else { command.args.push(path) }
-    let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: bl00dtype.console.is_windows() })?
+    command.args.push(path)
+    let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: false })?
     match child.detach() {
         .Ok(pid) => j.playing = .Some((track, pid, now_ns))
         .Err(e) => { let std.sys.IoDetachError { child: still, .. } = e; still.abort() }
     }
 }
 
-pub fn Jukebox.stop(mut j: Jukebox) needs { std.sys.Process, std.os.Libc } {
+pub fn Jukebox.stop(mut j: Jukebox) needs { std.sys.Process, std.os.Libc, bl00dtype.console.Console } {
     if j.line.take() is .Some(raw) { std.os.close_quiet(std.os.from_raw(raw)) }
-    if j.playing.take() is .Some(p) { try { std.sys.Process.kill(p.1.to_u64(), 15)? } catch { std.os.Errno { .. } => {} } }
+    if j.playing.take() is .Some(p) { if bl00dtype.console.is_windows() { bl00dtype.console.hush(); return }; try { std.sys.Process.kill(p.1.to_u64(), 15)? } catch { std.os.Errno { .. } => {} } }
 }
