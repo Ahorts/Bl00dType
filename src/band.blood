@@ -23,6 +23,41 @@ pub fn Band.from_names(names: str) -> Band {
 }
 pub fn Band.names(b: Band) -> str { std.text.join([INSTRUMENTS[i].clone() for i in 0..INSTRUMENTS.len() if !b.is_out[i]], ",") }
 
+/// A tune in parts, for a player that can turn each up and down while it plays. They come in from left to right.
+pub const PARTS: [str; 5] = ["heart", "bass", "drums", "keys", "guitar"]
+const HEART: u64 = 0
+const LOW: u64 = 1
+const BEAT: u64 = 2
+const KEYS: u64 = 3
+const LOUD: u64 = 4
+
+/// The tune as it was written: everybody but the heart, which only keeps time until the drums do.
+pub const ALL_IN: [f64; 5] = [0.0, 1.0, 1.0, 1.0, 1.0]
+pub const SILENCE: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+
+/// How much of each part to play at this speed. `goal` is where the guitar is all the way up.
+pub fn parts_at(bpm: u64, goal: u64) -> [f64; 5] {
+    let share = bpm.to_f64() / std.num.max(goal, 1).to_f64()
+    let drums = rise(share, 0.35)
+    [1.0 - drums, 1.0, drums, rise(share, 0.6), rise(share, 0.85)]
+}
+priv fn rise(share: f64, start: f64) -> f64 { std.num.clamp((share - start) / 0.15, 0.0, 1.0) }
+
+/// The speed that earns the guitar: a little above your usual, or your opponent's, but always in a crisis.
+pub fn goal_of(usual: Option<u64>, opponent: Option<u64>) -> u64 {
+    let speed = opponent ?? ((usual ?? FIRST_USUAL) * 11 / 10)
+    std.num.clamp(speed, 40, bl00dtype.heat.CRISIS_BPM)
+}
+/// Before the first reading.
+const FIRST_USUAL: u64 = 45
+
+/// Moves each part towards where it should be: in over a second or so, out in half of that.
+pub fn eased(now: [f64; 5], to: [f64; 5], seconds: f64) -> [f64; 5] {
+    let out = now
+    for i in 0..PARTS.len() { out[i] = if to[i] > now[i] { std.num.min(now[i] + seconds, to[i]) } else { std.num.max(now[i] - seconds * 2.0, to[i]) } }
+    out
+}
+
 /// Which sixteenths of a bar each drum is on: `x` for a hit. The two that follow the guitar have no
 /// kicks of their own.
 priv struct Pattern { kick: str = "", snare: str = "", hat: str = "" }

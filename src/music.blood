@@ -134,7 +134,12 @@ priv fn Guitar.play(mut g: Guitar) -> (f64, f64) {
 }
 
 /// The tune as this band plays it, so many times over and turned down to `gain`, as a WAV file: mono, 8 bits.
-pub fn Track.render(t: Track, times: u64, gain: f64, band: Band) -> Vec<u8> {
+pub fn Track.render(t: Track, times: u64, gain: f64, band: Band) -> Vec<u8> { t.record(times, gain, band, false) }
+
+/// The same, once, with a channel for each of `PARTS`.
+pub fn Track.render_parts(t: Track, band: Band) -> Vec<u8> { t.record(1, 1.0, band, true) }
+
+priv fn Track.record(t: Track, times: u64, gain: f64, band: Band, is_split: bool) -> Vec<u8> {
     let tune = tune_of(t)
     let steps = steps_of(tune)
     let chords = tune.chords.split(" ")
@@ -145,6 +150,10 @@ pub fn Track.render(t: Track, times: u64, gain: f64, band: Band) -> Vec<u8> {
     let length = t.samples()
     let (lead_step, held) = (0.0f64, 0u64)
     let guitar = Guitar {}
+    // On its own a tune without a guitar has nobody to bring in at the end, so somebody plugs one in.
+    let is_joined = is_split && tune.riff.is_empty() && tune.beat != .Heart
+    let heart: u64 = 99999
+    let channels: u64 = if is_split { PARTS.len() } else { 1 }
     let riffs = tune.riff.split(" ")
     let has_guitar = !tune.riff.is_empty()
     let lowest = (pitch(tune.root) ?? 0) + tune.up
@@ -180,6 +189,8 @@ pub fn Track.render(t: Track, times: u64, gain: f64, band: Band) -> Vec<u8> {
                 let s = i % tune.bar * 2 + (if n == 0 { 0u64 } else { 1 })
                 let is_riff = has_guitar && semitones(riff.byte(s)) is .Some(_)
                 strike(mut drums, tune.beat, pattern, bar, s, tune.bar * 2, is_riff)
+                if s % tune.bar == 0 || s % tune.bar == 2 { heart = 0 }
+                if is_joined && n == 0 { guitar.step = frequency(root) / RATE.to_f64(); guitar.held = 0; guitar.is_open = i % tune.bar == 0 }
                 if !has_guitar {} else if riff.byte(s) == '.' { guitar.step = 0.0 } else if semitones(riff.byte(s)) is .Some(note) {
                     guitar.step = frequency(lowest + up + note) / RATE.to_f64()
                     guitar.held = 0
@@ -193,37 +204,42 @@ pub fn Track.render(t: Track, times: u64, gain: f64, band: Band) -> Vec<u8> {
             held += 1
             // Notes fade as they are held, and the last hundredth of each step closes softly.
             let fade = 1.0 / (1.0 + held.to_f64() / 9000.0)
-            let out = if lead_step > 0.0 && !band.is_out[LEAD] { square(lead, tune.duty) * 0.13 * fade } else { 0.0 }
+            let part = SILENCE
+            part[KEYS] = if lead_step > 0.0 && !band.is_out[LEAD] { square(lead, tune.duty) * 0.13 * fade } else { 0.0 }
             let (strum, low) = if has_guitar { guitar.play() } else { (square(arp, 0.25) * 0.05 * (1.0 - (at * 2.0) % 1.0), (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.2 * (1.0 - at * 0.6)) }
-            if !band.is_out[GUITAR] { out += strum }
-            if !band.is_out[BASS] { out += low }
-            out += sing(mut choir)
+            if !band.is_out[GUITAR] { part[if has_guitar { LOUD } else { KEYS }] += strum; if is_joined { part[LOUD] += guitar.play().0 * 0.7 } }
+            if !band.is_out[BASS] { part[LOW] += low }
+            part[KEYS] += sing(mut choir)
             // An octave under the bass, and more of the bass itself, for speakers that cannot go that low.
             sub += sub_step; if sub >= 1.0 { sub -= 1.0 }
             if is_deep && !band.is_out[BASS] {
-                out += std.f64.sin(6.2832 * sub) * 0.16 * (1.0 - at * 0.3)
-                out += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.1 * (1.0 - at * 0.6)
+                part[LOW] += std.f64.sin(6.2832 * sub) * 0.16 * (1.0 - at * 0.3)
+                part[LOW] += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.1 * (1.0 - at * 0.6)
             }
             if n % 2 == 0 { noise = (noise * 1103515245 + 12345) % 2147483648 }
             let hiss = (noise >> 16 & 255).to_f64() / 127.5 - 1.0
             let beat = hit(mut drums, hiss)
-            if !band.is_out[DRUMS] { out += beat }
+            if !band.is_out[DRUMS] { part[BEAT] += beat; part[HEART] += thump(heart) * 1.5 }
+            heart += 1
             // The guitar is dense: this keeps a fight about as loud as the menu.
-            out *= if has_guitar { 0.68 } else { 0.92 }
-            let from_end = std.num.min(once.len(), length - 1 - once.len())
-            if from_end < SEAM { out *= from_end.to_f64() / SEAM.to_f64() }
-            once.push((128.0 + std.num.clamp(out, -1.0, 1.0) * gain * 127.0).to_u8())
+            let level = if has_guitar { 0.68 } else { 0.92 }
+            let from_end = std.num.min(once.len() / channels, length - 1 - once.len() / channels)
+            if from_end < SEAM { level *= from_end.to_f64() / SEAM.to_f64() }
+            if is_split { for p in part { once.push(sample(p * level)) } }
+            else { once.push(sample((part[LOW] + part[BEAT] + part[KEYS] + part[LOUD]) * level, gain)) }
         }
     }
     let size = once.len() * times
     let wav: Vec<u8> = []
     text(mut wav, "RIFF"); number(mut wav, size + HEADER - 8, 4); text(mut wav, "WAVEfmt "); number(mut wav, 16, 4)
-    // Plain samples, one channel, bytes per second, bytes per sample, bits per sample.
-    number(mut wav, 1, 2); number(mut wav, 1, 2); number(mut wav, RATE, 4); number(mut wav, RATE, 4); number(mut wav, 1, 2); number(mut wav, 8, 2)
+    // Plain samples, channels, bytes per second, bytes for all channels, bits per sample.
+    number(mut wav, 1, 2); number(mut wav, channels, 2); number(mut wav, RATE, 4); number(mut wav, RATE * channels, 4); number(mut wav, channels, 2); number(mut wav, 8, 2)
     text(mut wav, "data"); number(mut wav, size, 4)
     for _ in 0..times { for b in once { wav.push(b) } }
     wav
 }
+
+priv fn sample(level: f64, gain: f64 = 1.0) -> u8 { (128.0 + std.num.clamp(level, -1.0, 1.0) * gain * 127.0).to_u8() }
 
 /// How loud a drum still is after `n` samples.
 priv fn tail(n: u64, length: f64) -> f64 { std.num.max(1.0 - n.to_f64() / length, 0.0) }
