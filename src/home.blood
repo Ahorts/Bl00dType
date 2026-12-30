@@ -209,7 +209,7 @@ pub fn settings(s: bl00dtype.store.Settings, is_calm: bool, can_scale: bool, gly
             Item { label: "Colours", note: s.theme.clone() }
             Item { label: "Symbols", note: s.glyphs.clone() }
             Item { label: "Cursor", note: match s.cursor { .Letter => "the letter", .Caret => "a thin line", .Word => "the whole word" } }
-            Item { label: "Letter size", note: if can_scale { if s.size == 0 { "as big as fits" } else { "${s.size}" } } else { "needs kitty 0.40 or later" }, is_open: can_scale }
+            Item { label: "Letter size", note: if can_scale { if s.size == 0 { "as big as fits" } else { "${s.size}" } } else { "not in this terminal" }, is_open: can_scale }
             Item { label: "Pictures", note: pictures.clone(), is_open: pictures == "on" || pictures == "off" }
         ]
         row

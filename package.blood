@@ -1,13 +1,14 @@
 Package {
     name: "bl00dtype"
-    version: "0.1.0"
+    version: "0.1.1"
     src: "src"
     entry: "bl00dtype.main"
     ffi: Ffi {
         symbols: [
             "GetStdHandle", "GetConsoleMode", "SetConsoleMode", "GetConsoleOutputCP", "SetConsoleOutputCP"
-            "WaitForSingleObject", "PeekConsoleInputW", "ReadConsoleInputW"
+            "WaitForSingleObject", "PeekConsoleInputW", "ReadConsoleInputW", "PlaySoundW"
         ]
+        windows: Link { libs: ["winmm"] }
     }
     deps: [Dep { name: "batatui", allow_ffi: true }]
 }

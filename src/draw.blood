@@ -418,7 +418,7 @@ pub fn menu(mut f: batatui.Frame, menu: bl00dtype.ui.Menu, m: bl00dtype.monitor.
         let _ = f.buffer.write(line, "${if row == menu.row { "> " } else { "  " }}$name", if row == menu.row { accent } else { text })
         let x = line.x + 15
         if choices.is_empty() {
-            let why = if row + 1 == bl00dtype.ui.MENU_ROWS { "needs kitty 0.40 or later" } else { "as written" }
+            let why = if row + 1 == bl00dtype.ui.MENU_ROWS { "not in this terminal" } else { "as written" }
             let _ = f.buffer.write(batatui.rect(x, line.y, batatui.sub(line.w, 15), 1), " $why", quiet)
         }
         for i in 0..choices.len() {

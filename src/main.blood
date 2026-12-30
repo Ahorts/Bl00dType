@@ -45,7 +45,7 @@ struct Args {
     theme: Option<str> = .None
     /// Symbols: auto, nerd, unicode or ascii. Remembered
     glyphs: Option<str> = .None
-    /// Letter size, 1 to 3; above 1 needs kitty 0.40 or later. Remembered
+    /// Letter size, 1 to 3; above 1 only in terminals that can draw them, such as kitty 0.40. Remembered
     size: Option<u64> = .None
     /// No flashing, glowing or trembling, and no music, this time. Settings in the menu has it for good
     calm: bool = false

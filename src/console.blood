@@ -1,5 +1,5 @@
-/// The few things a Windows console needs that the standard library does not do. Elsewhere this only
-/// waits for keys.
+/// The few things Windows needs that the standard library does not do: its console, and its sound. Elsewhere
+/// this only waits for keys.
 namespace bl00dtype.console
 
 @derive(Copy)
@@ -27,6 +27,8 @@ pub extern service Console {
     fn peek(handle: Handle, mut records: Records, size: u32, mut count: u32) -> i32 = "PeekConsoleInputW";
     @target(os: "windows")
     fn read(handle: Handle, mut records: Records, size: u32, mut count: u32) -> i32 = "ReadConsoleInputW";
+    @target(os: "windows")
+    fn play_sound(@ptr name: Option<[u16]>, module: u64, how: u32) -> i32 = "PlaySoundW";
 }
 
 const INPUT: i32 = -10
@@ -61,6 +63,32 @@ pub fn restore(before: Before) needs { Console } {
             if Console.get_std_handle(OUTPUT) is .Some(out) { let _ = Console.set_mode(out, before.mode) }
         }
     }
+}
+
+/// From a file, in the background, over and over, and without the system's beep if that fails.
+const LOOPED: u32 = 0x20000 | 1 | 8 | 2
+
+/// Plays a sound file until told otherwise, or until the program ends. Only on Windows. False if it cannot.
+pub fn play(path: str) -> bool needs { Console } {
+    if std.os.target_os() == 2u8 { return Console.play_sound(.Some(wide(path).view_of()), 0, LOOPED) != 0 }
+    false
+}
+
+pub fn hush() needs { Console } {
+    if std.os.target_os() == 2u8 { let _ = Console.play_sound(.None, 0, 0) }
+}
+
+/// Text the way Windows wants it: in UTF-16, with a 0 at the end.
+priv fn wide(text: str) -> Vec<u16> {
+    let out: Vec<u16> = []
+    for c in text.chars() {
+        let n = c
+        if n < 0x10000 { out.push(n.to_u16()); continue }
+        out.push((0xD800 + (n - 0x10000 >> 10)).to_u16())
+        out.push((0xDC00 + (n - 0x10000 & 0x3FF)).to_u16())
+    }
+    out.push(0)
+    out
 }
 
 /// Waits up to `wait_ms` for something to read. 0 means nothing came, below 0 is an error.

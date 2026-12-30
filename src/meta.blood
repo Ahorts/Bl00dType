@@ -2,7 +2,7 @@
 namespace bl00dtype.meta
 
 pub const COMMAND: str = "bl00dtype"
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.1.1"
 /// The title on screens and headers.
 pub const TITLE: str = "BL00DTYPE"
 /// Who signs the results.
