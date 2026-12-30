@@ -94,6 +94,9 @@ Everything else, including how to add your own passages, is in the [manual](docs
 Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `vendor/batatui` with its
 licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
 
+The people are built on [MakeHuman](http://www.makehumancommunity.org)'s public-domain (CC0) body, then dressed, posed and inked by
+the scripts in `tools/paint`.
+
 Everything in the films is drawn for this program, but the staging tips its hat to *Jujutsu Kaisen* (O Negative), *JoJo's Bizarre Adventure* (Lou,
 the Count, Skipocrates), *Dragon Ball* (Joltaire, the twins), *Fate* (Torniquemada, and the name of O Negative's domain), *Attack on Titan* (Aortaxerxes), *Sailor
 Moon* (Leucrezia), *Berserk* (Scabbard), *Hellsing* (Jabberwock), *Food Wars!* (Mother), old samurai films (Snick) and Boney M.
