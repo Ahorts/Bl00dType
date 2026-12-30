@@ -66,7 +66,7 @@ terminals get the whole cast, films included, in text and blocks.
 |---|---|
 | **To play** | Linux, Windows or an Apple Silicon Mac, and a terminal window of at least 50 by 18. |
 | **For pictures and films** | A terminal that can show images: [kitty](https://sw.kovidgoyal.net/kitty/) or [Ghostty](https://ghostty.org). Others get text and blocks. |
-| **For text that grows with the window** | kitty 0.40 or later. |
+| **For text that grows with the window** | A terminal that can draw bigger text, such as kitty 0.40 or later. |
 | **For the icons** | A [Nerd Font](https://www.nerdfonts.com). Without one you get plain symbols. |
 | **For music** | Nothing on Windows or Mac. On Linux, any common player, and most desktops have one. |
 | **For the band to follow you** | [`mpv`](https://mpv.io), on Linux or Mac. Without it, everybody plays all the time. |
@@ -74,7 +74,8 @@ terminals get the whole cast, films included, in text and blocks.
 <a name="get-admitted"></a>
 <h2><img src="docs/art/head-admitted.svg" alt="Get admitted" width="100%"></h2>
 
-Find the binary for your OS on the [releases page](https://github.com/Ahorts/Bl00dType/releases).
+Find the binary for your OS on the [releases page](https://github.com/Ahorts/Bl00dType/releases). There is a full
+version, and a 2 MB one without the pictures.
 
 Or build it from source, with [Blood](https://blood-lang.org) 0.0.26 and Clang 16 or later:
 
