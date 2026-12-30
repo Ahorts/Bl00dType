@@ -922,8 +922,9 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
     else { bl00dtype.music.Track.pick(bl00dtype.music.Track.for_typing(), v.last, roll) }
     v.last = .Some(v.track)
     let goal = bl00dtype.music.goal_of(usual, if visit.race is .Some(race) { .Some(race.target_bpm) } else { .None })
-    v.jukebox.mood = bl00dtype.music.parts_at(0, goal)
-    defer { v.track = .Ward; v.jukebox.mood = bl00dtype.music.ALL_IN }
+    v.jukebox.want = 0
+    v.jukebox.is_flat = false
+    defer { v.track = .Ward }
     let next = std.sys.Clock.now()
     let opened = next
     let wait_ns: u64 = 0
@@ -941,8 +942,10 @@ priv fn see(fd: std.os.Fd, mut v: View, visit: bl00dtype.clinic.Visit, name: str
             let is_behind = if screen.standing() is .Some(standing) { standing.1 < 0 } else { false }
             v.monitor.fever = if is_behind { 0.1 } else { std.num.min(screen.gap(), 0.2) }
             v.monitor.pace = .Some(if is_flat { 0 } else { screen.run.pace(screen.spent_ns) })
-            // The band follows the last few seconds, loses its nerve at a mistake, and stops with the heart.
-            v.jukebox.mood = if is_flat { bl00dtype.music.SILENCE } else { bl00dtype.music.parts_at(if screen.run.has_slipped(screen.spent_ns) { bpm / 2 } else { screen.run.pace(screen.spent_ns) }, goal) }
+            // The band follows the last few seconds, hears every mistake, and stops with the heart.
+            v.jukebox.want = bl00dtype.music.stage_at(screen.run.pace(screen.spent_ns), goal, v.jukebox.stage)
+            v.jukebox.has_slipped = screen.run.has_slipped(screen.spent_ns)
+            v.jukebox.is_flat = is_flat
             v.monitor.advance(now, bpm)
             let f = v.canvas(fd, v.kit.typing_zoom(screen_area(fd)?, visit.lesson.is_some()))?
             bl00dtype.draw.screen(mut f, screen, v.monitor, bpm, v.kit, now)

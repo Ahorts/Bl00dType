@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://blood-lang.org"><img src="docs/art/badge-blood.svg" alt="written in Blood"></a></p>
 
-<p align="center"><a href="#get-admitted">Get admitted</a> · <a href="#treatments">Treatments</a> · <a href="#the-band">The band</a> · <a href="#trailer">Trailer</a> · <a href="docs/MANUAL.md">Manual</a></p>
+<p align="center"><a href="#get-admitted">Get admitted</a> · <a href="#requirements">Requirements</a> · <a href="#treatments">Treatments</a> · <a href="#the-band">The band</a> · <a href="#trailer">Trailer</a> · <a href="docs/MANUAL.md">Manual</a></p>
 
 Bl00dType is a terminal typing game written in [Blood](https://blood-lang.org). It shows your typing speed as a heart rate,
 gives you a diagnosis, and has sixteen bosses who would like a word.
@@ -26,8 +26,7 @@ BPM is the same number as words per minute.
 <a name="trailer"></a>
 <h2><img src="docs/art/head-trailer.svg" alt="Now bleeding: the trailer" width="100%"></h2>
 
-<!-- TRAILER: replace the picture below with the link GitHub gives for the uploaded video, alone on its line. -->
-<p align="center"><img src="docs/art/trailer.webp" alt="Silent clips from the trailer" width="100%"></p>
+https://github.com/user-attachments/assets/583ee2f5-0e55-417f-b0fb-148237f37bd4
 
 <a name="treatments"></a>
 <h2><img src="docs/art/head-treatments.svg" alt="Treatments" width="100%"></h2>
@@ -51,14 +50,26 @@ BPM is the same number as words per minute.
 The hospital has a house band, and it only plays in the dark. There are 29 tunes, made by the game itself as it runs:
 heavy guitar, drums, organ, strings and one bell that never means anything good.
 
-- **The band can follow you.** Turn it on in Settings, and you start with a heartbeat and a bass. Speed up and the drums
-  come in, then the tune, then the guitar. Stop typing and it all goes quiet. It needs `mpv`, on Linux or Mac.
+- **The band can follow you.** Turn it on in Settings, and the song builds with your speed, from a lone heartbeat to the
+  whole band at full tilt. Every step up gets a drum roll. Mistakes sound like you fell in a bucket.
 - **Every boss has a theme.** Open their card to hear it before you are brave enough to fight them.
 - **Typing and racing** draw a different tune each time, so you never get the same one twice in a row.
 - **You run the mixing desk.** Set the volume, or send any instrument home, in Settings.
 
 It also comes in light and dark, in Nerd Font, Unicode or pure ASCII, with moving portraits in kitty and Ghostty. Other
 terminals get the whole cast, films included, in text and blocks.
+
+<a name="requirements"></a>
+<h2><img src="docs/art/head-requirements.svg" alt="What to bring: requirements" width="100%"></h2>
+
+| | |
+|---|---|
+| **To play** | Linux, Windows or an Apple Silicon Mac, and a terminal window of at least 50 by 18. |
+| **For pictures and films** | A terminal that can show images: [kitty](https://sw.kovidgoyal.net/kitty/) or [Ghostty](https://ghostty.org). Others get text and blocks. |
+| **For text that grows with the window** | kitty 0.40 or later. |
+| **For the icons** | A [Nerd Font](https://www.nerdfonts.com). Without one you get plain symbols. |
+| **For music** | Nothing on Windows or Mac. On Linux, any common player, and most desktops have one. |
+| **For the band to follow you** | [`mpv`](https://mpv.io), on Linux or Mac. Without it, everybody plays all the time. |
 
 <a name="get-admitted"></a>
 <h2><img src="docs/art/head-admitted.svg" alt="Get admitted" width="100%"></h2>

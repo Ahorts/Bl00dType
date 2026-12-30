@@ -139,6 +139,9 @@ priv fn Guitar.play(mut g: Guitar) -> (f64, f64) {
 /// The tune as this band plays it, so many times over and turned down to `gain`, as a WAV file: mono, 8 bits.
 pub fn Track.render(t: Track, times: u64, gain: f64, band: Band) -> Vec<u8> { t.record(times, gain, band, false) }
 
+/// How long it is between two places where the band may change what it does: half a bar.
+pub fn Track.step_samples(t: Track) -> u64 { let tune = tune_of(t); tune.bar * (tune.eighth_ms * RATE / 1000) / 2 }
+
 /// The same, once, with a channel for each of `PARTS`.
 pub fn Track.render_parts(t: Track, band: Band) -> Vec<u8> { t.record(1, 1.0, band, true) }
 
@@ -154,6 +157,9 @@ priv fn Track.record(t: Track, times: u64, gain: f64, band: Band, is_split: bool
     let length = t.samples()
     let (lead_step, held) = (0.0f64, 0u64)
     let guitar = Guitar {}
+    // Only in parts: the muted guitar, the roll and cymbal between stages, the hum and the high harmony.
+    let (chug, roll, high, hum) = (Guitar {}, Drums {}, 0.0f64, 0.0f64)
+    let deep_kick: u64 = 99999
     // On its own a tune without a guitar has nobody to bring in at the end, so somebody plugs one in.
     let is_joined = is_split && tune.riff.is_empty() && tune.beat != .Heart
     let heart: u64 = 99999
@@ -194,6 +200,16 @@ priv fn Track.record(t: Track, times: u64, gain: f64, band: Band, is_split: bool
                 let is_riff = has_guitar && semitones(riff.byte(s)) is .Some(_)
                 strike(mut drums, tune.beat, pattern, bar, s, tune.bar * 2, is_riff)
                 if s % tune.bar == 0 || s % tune.bar == 2 { heart = 0 }
+                if is_split {
+                    let half = tune.bar
+                    chug.is_open = false
+                    chug.held = 0
+                    chug.step = if !has_guitar { frequency(root) / RATE.to_f64() } else if semitones(riff.byte(s)) is .Some(note) { frequency(lowest + up + note) / RATE.to_f64() } else { chug.step }
+                    deep_kick = 0
+                    // A roll down the toms towards every place where a stage may begin, and a cymbal at it.
+                    if s % half * 2 >= half { roll.tom = 0; roll.tom_hz = 250.0 - (s % half * 2 - half).to_f64() * 150.0 / half.to_f64(); roll.snare = 0 }
+                    if s % half == 0 { roll.crash = 0; roll.kick = 0 }
+                }
                 if is_joined && n == 0 { guitar.step = frequency(root) / RATE.to_f64(); guitar.held = 0; guitar.is_open = i % tune.bar == 0 }
                 if !has_guitar {} else if riff.byte(s) == '.' { guitar.step = 0.0 } else if semitones(riff.byte(s)) is .Some(note) {
                     guitar.step = frequency(lowest + up + note) / RATE.to_f64()
@@ -208,29 +224,44 @@ priv fn Track.record(t: Track, times: u64, gain: f64, band: Band, is_split: bool
             held += 1
             // Notes fade as they are held, and the last hundredth of each step closes softly.
             let fade = 1.0 / (1.0 + held.to_f64() / 9000.0)
-            let part = SILENCE
-            part[KEYS] = if lead_step > 0.0 && !band.is_out[LEAD] { square(lead, tune.duty) * 0.13 * fade } else { 0.0 }
+            let part = [0.0f64 for _ in 0..PARTS.len()]
+            part[LEAD_LINE] = if lead_step > 0.0 && !band.is_out[LEAD] { square(lead, tune.duty) * 0.13 * fade } else { 0.0 }
             let (strum, low) = if has_guitar { guitar.play() } else { (square(arp, 0.25) * 0.05 * (1.0 - (at * 2.0) % 1.0), (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.2 * (1.0 - at * 0.6)) }
-            if !band.is_out[GUITAR] { part[if has_guitar { LOUD } else { KEYS }] += strum; if is_joined { part[LOUD] += guitar.play().0 * 0.7 } }
-            if !band.is_out[BASS] { part[LOW] += low }
-            part[KEYS] += sing(mut choir)
+            if !band.is_out[GUITAR] { part[if has_guitar { LOUD } else { RUN }] += strum; if is_joined { part[LOUD] += guitar.play().0 * 0.7 } }
+            if !band.is_out[BASS] { part[WALK] += low }
+            part[RUN] += sing(mut choir)
             // An octave under the bass, and more of the bass itself, for speakers that cannot go that low.
             sub += sub_step; if sub >= 1.0 { sub -= 1.0 }
             if is_deep && !band.is_out[BASS] {
-                part[LOW] += std.f64.sin(6.2832 * sub) * 0.16 * (1.0 - at * 0.3)
-                part[LOW] += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.1 * (1.0 - at * 0.6)
+                part[WALK] += std.f64.sin(6.2832 * sub) * 0.16 * (1.0 - at * 0.3)
+                part[WALK] += (if bass < 0.5 { bass * 4.0 - 1.0 } else { 3.0 - bass * 4.0 }) * 0.1 * (1.0 - at * 0.6)
             }
             if n % 2 == 0 { noise = (noise * 1103515245 + 12345) % 2147483648 }
             let hiss = (noise >> 16 & 255).to_f64() / 127.5 - 1.0
             let beat = hit(mut drums, hiss)
-            if !band.is_out[DRUMS] { part[BEAT] += beat; part[HEART] += thump(heart) * 1.5 }
-            heart += 1
+            if !band.is_out[DRUMS] { part[WALK] += beat.0; part[RUN] += beat.1 }
+            if is_split {
+                if !band.is_out[GUITAR] { part[CHUG] = chug.play().0 * 0.5 }
+                hum = turn(hum, frequency(root + up) / RATE.to_f64())
+                if !band.is_out[BASS] { part[CALM] = (std.f64.sin(6.2832 * hum) + std.f64.sin(12.5664 * hum) * 0.6 + std.f64.sin(18.8496 * hum) * 0.3) * 0.07 }
+                high = turn(high, lead_step * 2.0)
+                if lead_step > 0.0 && !band.is_out[LEAD] { part[SURGE] = square(high, 0.25) * 0.07 * fade }
+                if !band.is_out[DRUMS] {
+                    let between = hit(mut roll, hiss)
+                    part[CALM] += thump(heart) * 1.5
+                    part[SURGE] += thump(deep_kick) * 0.8
+                    part[FILL] = between.1
+                    part[CRASH] = between.0 * 0.6 + (if roll.crash < 16000 { hiss * 0.2 * tail(roll.crash, 16000.0) * tail(roll.crash, 16000.0) } else { 0.0 })
+                }
+                heart += 1
+                deep_kick += 1
+            }
             // The guitar is dense: this keeps a fight about as loud as the menu.
             let level = if has_guitar { 0.68 } else { 0.92 }
             let from_end = std.num.min(once.len() / channels, length - 1 - once.len() / channels)
             if from_end < SEAM { level *= from_end.to_f64() / SEAM.to_f64() }
             if is_split { for p in part { once.push(sample(p * level)) } }
-            else { once.push(sample((part[LOW] + part[BEAT] + part[KEYS] + part[LOUD]) * level, gain)) }
+            else { once.push(sample((part[WALK] + part[RUN] + part[LEAD_LINE] + part[LOUD]) * level, gain)) }
         }
     }
     wrapped(once, times, channels)

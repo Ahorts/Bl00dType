@@ -23,38 +23,65 @@ pub fn Band.from_names(names: str) -> Band {
 }
 pub fn Band.names(b: Band) -> str { std.text.join([INSTRUMENTS[i].clone() for i in 0..INSTRUMENTS.len() if !b.is_out[i]], ",") }
 
-/// A tune in parts, for a player that can turn each up and down while it plays. They come in from left to right.
-pub const PARTS: [str; 5] = ["heart", "bass", "drums", "keys", "guitar"]
-const HEART: u64 = 0
-const LOW: u64 = 1
-const BEAT: u64 = 2
-const KEYS: u64 = 3
-const LOUD: u64 = 4
+/// A tune in parts, for a player that can turn each on and off while it plays.
+pub const PARTS: [str; 9] = ["calm", "walk", "run", "lead", "chug", "guitar", "surge", "fill", "crash"]
+/// A heartbeat and a hum, for as long as nothing happens.
+const CALM: u64 = 0
+/// The bass, the kick and the hat.
+const WALK: u64 = 1
+/// The rest of the drums, and whoever holds the chords.
+const RUN: u64 = 2
+const LEAD_LINE: u64 = 3
+/// The guitar with a hand on the strings, until it is let go.
+const CHUG: u64 = 4
+const LOUD: u64 = 5
+/// A kick on every sixteenth, and the lead again an octave up.
+const SURGE: u64 = 6
+/// A roll and a cymbal, which only sound on the way up.
+const FILL: u64 = 7
+const CRASH: u64 = 8
 
-/// The tune as it was written: everybody but the heart, which only keeps time until the drums do.
-pub const ALL_IN: [f64; 5] = [0.0, 1.0, 1.0, 1.0, 1.0]
-pub const SILENCE: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+pub const TOP_STAGE: u64 = 5
+/// How loud each part is at each stage. The early ones are turned up, so that the band changes what it
+/// plays and not how loud it is.
+const STAGES: [[f64; 9]; 6] = [
+    [1.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    [0.0, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    [0.0, 1.3, 1.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    [0.0, 1.1, 1.1, 1.1, 1.1, 0.0, 0.0, 0.0, 0.0]
+    [0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+    [0.0, 0.9, 0.9, 0.9, 0.0, 0.9, 0.9, 0.0, 0.0]
+]
+pub fn levels(stage: u64) -> [f64; 9] { STAGES[std.num.min(stage, TOP_STAGE)] }
 
-/// How much of each part to play at this speed. `goal` is where the guitar is all the way up.
-pub fn parts_at(bpm: u64, goal: u64) -> [f64; 5] {
+/// The share of the goal each stage takes, and how far below that you may fall before it ends.
+const NEEDS: [f64; 6] = [0.0, 0.01, 0.45, 0.7, 0.92, 1.12]
+const SLACK: f64 = 0.12
+
+/// The stage for this speed, when the band is at `now`. `goal` earns the guitar, and a bit more the rest.
+pub fn stage_at(bpm: u64, goal: u64, now: u64) -> u64 {
     let share = bpm.to_f64() / std.num.max(goal, 1).to_f64()
-    let drums = rise(share, 0.35)
-    [1.0 - drums, 1.0, drums, rise(share, 0.6), rise(share, 0.85)]
+    let stage: u64 = 0
+    for i in 1..NEEDS.len() { if share >= NEEDS[i] || i <= now && i > 1 && share >= NEEDS[i] - SLACK { stage = i } }
+    stage
 }
-priv fn rise(share: f64, start: f64) -> f64 { std.num.clamp((share - start) / 0.15, 0.0, 1.0) }
 
-/// The speed that earns the guitar: a little above your usual, or your opponent's, but always in a crisis.
-pub fn goal_of(usual: Option<u64>, opponent: Option<u64>) -> u64 {
-    let speed = opponent ?? ((usual ?? FIRST_USUAL) * 11 / 10)
-    std.num.clamp(speed, 40, bl00dtype.heat.CRISIS_BPM)
-}
+/// The speed that earns the guitar: your usual, or your opponent's, but always in a crisis.
+pub fn goal_of(usual: Option<u64>, opponent: Option<u64>) -> u64 { std.num.clamp(opponent ?? usual ?? FIRST_USUAL, 40, bl00dtype.heat.CRISIS_BPM) }
 /// Before the first reading.
 const FIRST_USUAL: u64 = 45
 
-/// Moves each part towards where it should be: in over a second or so, out in half of that.
-pub fn eased(now: [f64; 5], to: [f64; 5], seconds: f64) -> [f64; 5] {
-    let out = now
-    for i in 0..PARTS.len() { out[i] = if to[i] > now[i] { std.num.min(now[i] + seconds, to[i]) } else { std.num.max(now[i] - seconds * 2.0, to[i]) } }
+/// How loud each part is on the way from one stage to the next, as sums the player does by itself. `at` is
+/// when, in seconds of music, and `step` the time between two places where a change fits.
+pub fn turns(from: u64, to: u64, at: f64, step: f64) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let (a, b) = (levels(from), levels(to))
+    for i in 0..PARTS.len() { if a[i] != b[i] { out.push((PARTS[i].clone(), "if(lt(t,$at),${a[i]},${b[i]})")) } }
+    if to > from {
+        // Starting to type is no occasion for a roll.
+        if from > 0 { out.push((PARTS[FILL].clone(), "between(t,${at - step / 2.0},$at)")) }
+        out.push((PARTS[CRASH].clone(), "between(t,$at,${at + step})"))
+    }
     out
 }
 
@@ -92,19 +119,20 @@ priv fn strike(mut d: Drums, beat: Beat, p: Pattern, bar: u64, s: u64, length: u
     if beat != .Heart && bar % 4 == 0 && s == 0 { d.crash = 0 }
 }
 
-priv fn hit(mut d: Drums, hiss: f64) -> f64 {
+/// The next sample: what keeps time, and the rest.
+priv fn hit(mut d: Drums, hiss: f64) -> (f64, f64) {
     // The difference between two samples of noise is all sparkle.
     let bright = (hiss - d.last) * 0.5
     d.last = hiss
     let t = d.snare.to_f64() / RATE.to_f64()
     let u = d.tom.to_f64() / RATE.to_f64()
-    let out = thump(d.kick)
+    let (steady, out) = (thump(d.kick), 0.0f64)
     if d.snare < 2600 { out += hiss * 0.17 * tail(d.snare, 2600.0) + std.f64.sin(6.2832 * 190.0 * t) * 0.14 * tail(d.snare, 1300.0) }
-    if d.hat < 500 { out += bright * 0.09 * tail(d.hat, 500.0) }
+    if d.hat < 500 { steady += bright * 0.09 * tail(d.hat, 500.0) }
     if d.tom < 3400 { out += std.f64.sin(6.2832 * d.tom_hz * (u - u * u * 1.5)) * 0.24 * tail(d.tom, 3400.0) }
     if d.crash < 16000 { out += bright * 0.14 * tail(d.crash, 16000.0) * tail(d.crash, 16000.0) }
     d.kick += 1; d.snare += 1; d.hat += 1; d.tom += 1; d.crash += 1
-    out
+    (steady, out)
 }
 
 /// The ones that hold a chord over the band: a church organ, strings and a bell.

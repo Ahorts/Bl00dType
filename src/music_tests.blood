@@ -114,42 +114,44 @@ test "in parts, a tune is as long as before, starts and ends in silence, and nev
         let n = PARTS.len()
         assert wav.len() == HEADER + t.samples() * n && wav[22].to_u64() == n && wav[32].to_u64() == n
         let whole = t.render(1, 1.0, Band {})
-        let peaks = SILENCE
+        let peaks = [0.0f64 for _ in PARTS]
+        // How loud each stage is, added up, and the loudest it gets.
+        let (power, top) = ([0.0f64 for _ in 0..TOP_STAGE + 1], 0.0f64)
         for i in 0..t.samples() {
-            let sum = 0.0f64
-            for p in 0..n {
-                let level = wav[HEADER + i * n + p].to_f64() - 128.0
-                peaks[p] = std.num.max(peaks[p], std.f64.abs(level))
-                // A tune with a guitar of its own is the sum of its parts, but for rounding.
-                if p != HEART { sum += level }
+            let part = [wav[HEADER + i * n + p].to_f64() - 128.0 for p in 0..n]
+            for p in 0..n { peaks[p] = std.num.max(peaks[p], std.f64.abs(part[p])) }
+            for stage in 0..TOP_STAGE + 1 {
+                let (sum, level) = (0.0f64, levels(stage))
+                for p in 0..n { sum += part[p] * level[p] }
+                power[stage] += sum * sum
+                top = std.num.max(top, std.f64.abs(sum))
             }
-            if !tune_of(t).riff.is_empty() { assert std.f64.abs(sum - (whole[HEADER + i].to_f64() - 128.0)) <= 4.0 }
+            // A tune with a guitar of its own is the sum of its parts, but for rounding.
+            if !tune_of(t).riff.is_empty() { assert std.f64.abs(part[WALK] + part[RUN] + part[LEAD_LINE] + part[LOUD] - (whole[HEADER + i].to_f64() - 128.0)) <= 4.0 }
         }
         // Everybody has something to play. In the menus nobody plugs in a guitar.
         for p in 0..n { assert peaks[p] > 8.0 || p == LOUD && t == .Ward; assert peaks[p] < 127.0 }
         for p in 0..n { assert wav[HEADER + p] == 128 && wav[wav.len() - 1 - p] == 128 }
+        assert top < 160.0
+        // The band changes what it plays, not how loud it is.
+        let loud = [std.f64.sqrt(x / t.samples().to_f64()) for x in power]
+        for i in 1..loud.len() { assert loud[i] < loud[i - 1] * 1.5 && loud[i] > loud[i - 1] * 0.75 }
     }
 }
-test "the band comes in as you speed up, and the guitar last" {
+test "the band comes in as you speed up, and does not dither" {
     let goal = goal_of(.Some(80), .None)
-    assert goal == 88 && goal_of(.None, .None) == 49 && goal_of(.Some(20), .None) == 40
+    assert goal == 80 && goal_of(.None, .None) == 45 && goal_of(.Some(20), .None) == 40
     assert goal_of(.Some(80), .Some(100)) == 100 && goal_of(.Some(80), .Some(200)) == bl00dtype.heat.CRISIS_BPM
-    assert parts_at(0, goal) == [1.0, 1.0, 0.0, 0.0, 0.0]
-    assert parts_at(goal, goal) == ALL_IN && parts_at(300, goal) == ALL_IN
-    let before = parts_at(0, goal)
-    for bpm in 1..goal {
-        let now = parts_at(bpm, goal)
-        for p in 1..PARTS.len() { assert now[p] >= before[p] }
-        assert now[BEAT] >= now[KEYS] && now[KEYS] >= now[LOUD]
-        before = now
-    }
+    assert [stage_at(bpm, goal, 0) for bpm in [0u64, 1, 35, 36, 55, 56, 73, 74, 89, 90, 300]] == [0u64, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]
+    // Once there, it takes more than a stumble to lose a stage. Stopping loses them all.
+    assert stage_at(70, goal, 4) == 4 && stage_at(63, goal, 4) == 3 && stage_at(0, goal, 5) == 0
+    for now in 0..TOP_STAGE + 1 { for bpm in 0..200u64 { assert stage_at(bpm + 1, goal, now) >= stage_at(bpm, goal, now) } }
 }
-test "nobody comes in or leaves with a jump" {
-    let now = SILENCE
-    for _ in 0..10 { let next = eased(now, ALL_IN, 0.05); assert next[LOUD] - now[LOUD] < 0.051; now = next }
-    assert now[LOUD] > 0.49 && now[LOUD] < 0.51 && now[HEART] == 0.0
-    for _ in 0..12 { now = eased(now, ALL_IN, 0.05) }
-    assert now == ALL_IN
-    for _ in 0..11 { now = eased(now, SILENCE, 0.05) }
-    assert now == SILENCE
+test "a new stage is led in by a roll, and starts with a crash" {
+    let up = turns(2, 3, 8.0, 1.0)
+    assert up.contains(("fill", "between(t,7.5,8.0)")) && up.contains(("crash", "between(t,8.0,9.0)")) && up.contains(("lead", "if(lt(t,8.0),0.0,1.1)"))
+    assert !turns(0, 1, 8.0, 0.8).any({ x => x.0 == "fill" })
+    // On the way down they only leave.
+    assert !turns(4, 1, 8.0, 0.8).any({ x => x.0 == "fill" || x.0 == "crash" }) && turns(4, 1, 8.0, 0.8).contains(("guitar", "if(lt(t,8.0),1.0,0.0)"))
+    assert turns(3, 3, 8.0, 0.8).is_empty()
 }
