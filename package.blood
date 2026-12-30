@@ -1,6 +1,6 @@
 Package {
     name: "bl00dtype"
-    version: "0.1.0"
+    version: "0.1.1"
     src: "src"
     entry: "bl00dtype.main"
     ffi: Ffi {
