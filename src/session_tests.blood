@@ -21,10 +21,13 @@ test "history rows survive a round trip" {
     let r = reading(88, 2)
     assert Reading.from_row(r.to_row()) == Option.Some(r.clone())
     r.flatlined = true
+    r.raw_bpm = 95
     assert Reading.from_row(r.to_row()) == Option.Some(r)
     // Written before flatlines were kept.
     let old = Reading.from_row("1\t1700000000\ttriage/1\t1\t60\t99\t1") ?? reading(0, 1)
-    assert old.bpm == 60 && !old.flatlined
+    assert old.bpm == 60 && !old.flatlined && old.raw_bpm == 0
+    let newer = Reading.from_row("1\t1700000000\ttriage/1\t1\t60\t99\t1\t1") ?? reading(0, 1)
+    assert newer.flatlined && newer.raw_bpm == 0
 }
 test "damaged history rows are skipped" {
     assert Reading.from_row("") is .None
@@ -215,5 +218,14 @@ test "a slip is a wrong key a moment ago, even once it is erased" {
         assert r.has_slipped(r.elapsed_ns())
         std.sys.Clock.Test.advance(std.time.seconds(1))
         assert !r.has_slipped(r.elapsed_ns())
+    }
+}
+
+test "raw BPM counts every key, and the wrong ones only there" {
+    provide { std.sys.Clock.Fixed } {
+        // 100 keys in 12 seconds, 80 of them right.
+        let r = Reading.take(1, bl00dtype.packs.Passage { id: "x/1", pack_name: "x", difficulty: 1, text: "abc" }, 80, 100, 20, 12000000000)
+        assert r.bpm == 80 && r.raw_bpm == 100 && r.spo2 == 80
+        assert Reading.take(1, bl00dtype.packs.Passage { id: "x/1", pack_name: "x", difficulty: 1, text: "abc" }, 0, 0, 0, 0).raw_bpm == 0
     }
 }

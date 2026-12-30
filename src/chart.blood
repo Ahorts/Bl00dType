@@ -59,6 +59,7 @@ priv fn draw_chart(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.m
     let band = bl00dtype.verdict.diagnose(r.bpm)
     let findings: Vec<batatui.Span> = [batatui.span(band.name, label)]
     add_wrapped(mut findings, band.line(r.case_number), column / size, text)
+    findings.push(batatui.span("Raw BPM ${r.raw_bpm}", quiet))
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { findings.push(batatui.span("${k.glyphs.warning} Arrhythmia detected", warning)) }
     if r.flatlined { findings.push(batatui.span("${k.glyphs.warning} Flatlined, then resuscitated", warning)) }
     let left: Vec<Row> = []

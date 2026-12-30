@@ -75,7 +75,8 @@ next, and that one comes looking for you. `bl00dtype --bosses` lists who is wait
 
 ## What the numbers mean
 
-BPM is words per minute. SpO2 is your accuracy. Irregular beats are your mistakes. Under 90% you have an arrhythmia.
+BPM is words per minute, counting only the letters you got right. Raw BPM counts every key, mistakes included, so the
+gap between the two is what they cost you. SpO2 is your accuracy. Irregular beats are your mistakes. Under 90% you have an arrhythmia.
 
 | BPM | Diagnosis |
 |---|---|
