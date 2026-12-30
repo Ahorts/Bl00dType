@@ -55,6 +55,8 @@ pub struct Profile {
     pub streak_days: u64 = 0
     /// Days since 1970, UTC, of the last run that earned XP.
     pub last_day: u64 = 0
+    /// The last boss to invite you to a fight. Each asks once.
+    pub invited: str = ""
     /// Lines of the saved file that only a later version understands. They go back as they came.
     pub extra: Vec<str> = []
     /// The Count opens another way to become a vampire. Worked out from the fights, not saved.

@@ -176,7 +176,8 @@ test "beating the Count is remembered" {
         assert c.profile.has_beaten_count
     }
 }
-test "a boss comes to you when a run nearly reaches them, unless you ran away" {
+priv fn boss_named(slug: str) -> bl00dtype.cast.Character { bl00dtype.boss.find(bl00dtype.cast.bosses(), slug) ?? bl00dtype.cast.rival("clot") }
+test "a boss invites you once when a run nearly reaches them, and then only reminds you" {
     provide { std.sys.MemFs } {
         let c = open_clinic(.None)?
         let .Some(v) = c.admit() else { fail std.NotFound {} }
@@ -198,7 +199,20 @@ test "a boss comes to you when a run nearly reaches them, unless you ran away" {
         assert c.challenger(reading_of(v, 60), v) is .None
         c.profile.best_bpm = 60
         assert (c.challenger(reading_of(v, 60), v) ?? boss).slug == "scab"
-        c.fled.push("scab")
+        let third = reading_of(v, 60)
+        third.case_number = 3
+        assert c.reminder(third) is .None
+        c.invite(boss_named("scab"))?
+        assert c.challenger(reading_of(v, 60), v) is .None
+        let .Some((who, words)) = c.reminder(third) else { fail std.NotFound {} }
+        assert who.slug == "scab" && !words.contains("{") && !words.is_empty()
+        third.case_number = 4
+        assert c.reminder(third) is .None
+        // Losing is not asking for more: they still wait for you to come.
+        c.profile.invited = ""
+        let lost = c.ambush(boss_named("scab"))
+        lost.outcome = .Some(bl00dtype.boss.Outcome { is_win: false, mine: 40, theirs: 60, reason: "" })
+        c.file(reading_of(lost, 40), lost)?
         assert c.challenger(reading_of(v, 60), v) is .None
     }
 }

@@ -103,3 +103,14 @@ test "a blood type's file fits, and its last page is stuck down until you have b
         assert blood_file(kind, true).keys.contains("last page") && !blood_file(kind, false).keys.contains("last page")
     }
 }
+test "every invitation says how to answer it, in the smallest window too" {
+    for boss in bl00dtype.cast.bosses() {
+        for (w, h) in [(MIN_COLS, MIN_ROWS), (80u64, 24u64), (188, 44)] {
+            let (m, now) = monitor_at(boss.bpm)
+            let f = frame(w, h)
+            scene(mut f, invitation(boss), m, kit(.Unicode, .Full, false), now, 1000)
+            let shown = f.buffer.plain()
+            assert shown.contains("y fight") && shown.contains("n not now") && shown.contains("Bosses.")
+        }
+    }
+}

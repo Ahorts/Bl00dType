@@ -156,7 +156,7 @@ pub enum Mood { Rude, Dead, Waiting, Rival, Bed, Blood }
 
 pub fn Mood.caption(m: Mood) -> str {
     match m {
-        .Rude => "visiting, uninvited", .Dead => "speaking from the morgue", .Waiting => "waiting outside"
+        .Rude => "visiting, uninvited", .Dead => "discharged, still talking", .Waiting => "waiting under Bosses"
         .Rival => "your rival", .Bed => "from the next bed", .Blood => "in your veins"
     }
 }
@@ -172,7 +172,7 @@ pub struct Said {
 }
 
 /// For windows with no room for a visitor.
-pub fn Said.line(s: Said) -> str { if s.mood == .Waiting { "${s.who} is waiting outside." } else { "${s.who}: ${bl00dtype.draw.quoted(s.words)}" } }
+pub fn Said.line(s: Said) -> str { "${s.who}${if s.mood == .Waiting { ", still waiting" } else { "" }}: ${bl00dtype.draw.quoted(s.words)}" }
 
 /// Whoever is behind your blood type introduces themselves the first time, and looks in now and then.
 priv fn blood_speaks(kind: bl00dtype.bloodwork.Kind, times: u64, n: u64) -> Option<Said> {
@@ -438,10 +438,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             let step = introduce(fd, mut view, clinic, visit, mut met)?
             if step == .Leave { return copied }
             if step == .Back {
-                if visit.is_ambush {
-                    if visit.race is .Some(race) { clinic.fled.push(race.who.slug.clone()) }
-                    next = clinic.admit()
-                }
+                if visit.is_ambush { next = clinic.admit() }
                 continue
             }
         }
@@ -493,9 +490,11 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             if show_promotion(fd, mut view, clinic.profile, before)? == .Leave { return copied }
         }
         let challenger = clinic.challenger(card.reading, visit)
-        if challenger is .Some(boss) { if card.said is .None { card.said = .Some(Said { who: boss.name.clone(), slug: boss.slug.clone(), art: boss.portrait.clone(), words: boss.starts[boss.starts.len() - 1].clone(), mood: .Waiting }) } }
         if visit.race is .None && card.said is .None {
             if card.blood is .Some(blood) { card.said = blood_speaks(blood.kind, bl00dtype.bloodwork.count(clinic.bloodwork, blood.kind), card.reading.case_number) }
+        }
+        if visit.race is .None && card.said is .None {
+            if clinic.reminder(card.reading) is .Some(said) { card.said = .Some(Said { who: said.0.short.clone(), slug: said.0.slug.clone(), art: said.0.portrait.clone(), words: said.1.clone(), mood: .Waiting }) }
         }
         if visit.race is .None && card.said is .None {
             if bl00dtype.boss.heckle(bl00dtype.cast.bosses(), clinic.fights, card.reading.bpm, card.reading.case_number) is .Some(said) {
@@ -514,7 +513,16 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
                 }
                 .Retry => { next = .Some(clinic.readmit(visit)); is_again = true; break }
                 .Next => {
-                    next = if challenger is .Some(boss) { .Some(clinic.ambush(boss)) } else { clinic.admit() }
+                    next = .None
+                    if challenger is .Some(boss) {
+                        clinic.invite(boss)?
+                        match show_scene(fd, mut view, bl00dtype.draw.invitation(boss), boss.bpm)? {
+                            .Leave => return copied
+                            .Next => next = .Some(clinic.ambush(boss))
+                            _ => {}
+                        }
+                    }
+                    if next is .None { next = clinic.admit() }
                     break
                 }
                 .Options => {
@@ -1036,6 +1044,17 @@ priv fn show_film(fd: std.os.Fd, mut v: View, who: Option<bl00dtype.cast.Charact
 }
 
 /// A card with a character on it, until Enter, or Esc to go back.
+pub fn scene_step(scene: bl00dtype.draw.Scene, key: str) -> Step {
+    match key {
+        "\x03" => .Leave
+        "\x1b" => .Back
+        "y" | "Y" => if scene.is_question { .Next } else { .Stay }
+        "n" | "N" => if scene.is_question { .Back } else { .Stay }
+        "\r" | "\n" | " " => if scene.is_question { .Stay } else { .Next }
+        _ => .Stay
+    }
+}
+
 priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm: u64) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     // The same tune goes on without a break if a fight follows.
@@ -1054,9 +1073,8 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             if event is .Key(key) {
                 if key == "w" && scene.has_film && !v.kit.is_calm { if show_film(fd, mut v, .Some(scene.who.clone()))? == .Leave { return .Leave } }
-                if key == "\x03" { return .Leave }
-                if key == "\x1b" { return .Back }
-                if key == "\r" || key == "\n" || key == " " { return .Next }
+                let step = scene_step(scene, key)
+                if step != .Stay { return step }
             }
         }
     }

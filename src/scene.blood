@@ -29,6 +29,8 @@ pub struct Scene {
     pub keys: str
     /// Whether `w` shows their film.
     pub has_film: bool = false
+    /// Takes a y or an n. Enter is no answer: it is what you press to get to the next test.
+    pub is_question: bool = false
 }
 
 /// Before a race with a rival, the first time they turn up.
@@ -79,6 +81,14 @@ pub fn blood_file(kind: bl00dtype.bloodwork.Kind, has_had: bool) -> Scene {
 pub fn blood_secret(kind: bl00dtype.bloodwork.Kind) -> Scene {
     let who = bl00dtype.cast.blood(kind)
     Scene { title: "THE LAST PAGE", who: who.clone(), lines: [(who.grudge.clone(), .Plain)], keys: "Esc back" }
+}
+
+/// A boss would like a word. Asked once.
+pub fn invitation(who: bl00dtype.cast.Character) -> Scene {
+    Scene {
+        title: "AN INVITATION", who: who.clone(), is_question: true, keys: "y fight    n not now"
+        lines: [(quoted(who.starts[who.starts.len() - 1]), .Strong), ("", .Plain), ("${who.short} wants to fight you, at ${who.bpm} BPM.", .Plain), ("If you say no, they will not ask again. You can find them under Bosses.", .Quiet)]
+    }
 }
 
 /// Before a boss fight.

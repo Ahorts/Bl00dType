@@ -209,3 +209,11 @@ test "rivals speak when the lead changes, and only then" {
         assert s.race.is_some()
     }
 }
+test "Enter never answers an invitation, and still turns every other card" {
+    let boss = bl00dtype.cast.bosses()[1].clone()
+    let asked = bl00dtype.draw.invitation(boss)
+    for key in ["\r", "\n", " ", "x"] { assert scene_step(asked, key) == .Stay }
+    assert scene_step(asked, "y") == .Next && scene_step(asked, "n") == .Back && scene_step(asked, "\x1b") == .Back && scene_step(asked, "\x03") == .Leave
+    let other = bl00dtype.draw.dossier(boss, .None)
+    assert scene_step(other, "\r") == .Next && scene_step(other, "y") == .Stay && scene_step(other, "n") == .Stay
+}

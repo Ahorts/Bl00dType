@@ -19,8 +19,6 @@ pub struct Clinic {
     /// Bosses leave their tricks at home.
     pub no_quirks: bool = false
     pub fights: Vec<bl00dtype.boss.Fight> = []
-    /// Bosses you have run from. They leave you alone until next time.
-    pub fled: Vec<str> = []
     /// The typing lesson being taught, if any, and how all of them went.
     pub lesson: Option<u64> = .None
     pub lessons: Vec<bl00dtype.lessons.Result> = []
@@ -50,7 +48,7 @@ pub struct Visit {
     pub place: Option<u64> = .None
     /// How a boss fight ended.
     pub outcome: Option<bl00dtype.boss.Outcome> = .None
-    /// The boss came to you.
+    /// The boss invited you.
     pub is_ambush: bool = false
     /// Which typing lesson this is.
     pub lesson: Option<u64> = .None
@@ -86,11 +84,27 @@ pub fn Clinic.restart(mut c: Clinic, last: Visit) -> Visit {
     c.admit() ?? c.readmit(last)
 }
 
-/// The boss who comes looking for you after this reading, if any.
+/// The boss who invites you to a fight after this reading, if any. Nobody asks twice, or after you have fought.
 pub fn Clinic.challenger(c: Clinic, reading: bl00dtype.session.Reading, visit: Visit) -> Option<bl00dtype.cast.Character> {
     if visit.outcome is .Some(_) || reading.flatlined || reading.spo2 < 90 { return .None }
     let boss = bl00dtype.boss.challenger(bl00dtype.cast.bosses(), c.profile.best_bpm, c.fights, reading.bpm) ?? { return .None }
-    if c.fled.contains(boss.slug) { .None } else { .Some(boss) }
+    if c.has_asked(boss) { .None } else { .Some(boss) }
+}
+
+priv fn Clinic.has_asked(c: Clinic, boss: bl00dtype.cast.Character) -> bool { c.profile.invited == boss.slug || c.fights.any({ f => f.slug == boss.slug }) }
+
+/// Remembers that this boss has asked, whatever the answer.
+pub fn Clinic.invite(mut c: Clinic, boss: bl00dtype.cast.Character) needs { std.sys.Fs } fails { std.sys.IoError } {
+    c.profile.invited = boss.slug.clone()
+    if c.dir is .Some(d) { bl00dtype.store.save_profile(d, c.profile)? }
+}
+
+/// Every third reading, the boss you have not gone back to has something to say: who, and the words.
+pub fn Clinic.reminder(c: Clinic, reading: bl00dtype.session.Reading) -> Option<(bl00dtype.cast.Character, str)> {
+    let boss = bl00dtype.boss.next(bl00dtype.cast.bosses(), c.profile.best_bpm, c.fights)
+    let n = reading.case_number
+    if n % 3 != 0 || bl00dtype.boss.wins(c.fights, boss.slug) > 0 || !c.has_asked(boss) { return .None }
+    .Some((boss.clone(), bl00dtype.boss.taunt(boss, reading.bpm, n / 3)))
 }
 
 pub fn Clinic.ambush(mut c: Clinic, boss: bl00dtype.cast.Character) -> Visit {

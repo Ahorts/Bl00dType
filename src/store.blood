@@ -199,6 +199,7 @@ priv fn read_profile(text: str) -> Option<bl00dtype.rank.Profile> {
         let value = row[at + 1..].trim()
         if key == "version" { version = std.num.parse_u64(value) ?? return .None; continue }
         if key == "rank" { rank = value.clone(); continue }
+        if key == "invited" { p.invited = value.clone(); continue }
         if !NUMBERS.any({ known => known == key }) { p.extra.push(row.trim().clone()); continue }
         let n = std.num.parse_u64(value) ?? return .None
         match key {
@@ -224,7 +225,7 @@ pub fn save_profile(dir: str, p: bl00dtype.rank.Profile) needs { std.sys.Fs } fa
     std.sys.Fs.make_dir_all(dir)?
     let ladder = "version=$VERSION\nxp=${p.xp}\nrank=${bl00dtype.rank.ladder()[p.rank].name}\n"
     let bests = "best_bpm=${p.best_bpm}\nbest_spo2=${p.best_spo2}\nbest_bpm_95=${p.best_bpm_95}\nbest_bpm_97=${p.best_bpm_97}\n"
-    std.sys.Fs.write_atomic("$dir/profile", std.bytes.of_str("$ladder${bests}streak_days=${p.streak_days}\nlast_day=${p.last_day}\n${lines(p.extra)}"))?
+    std.sys.Fs.write_atomic("$dir/profile", std.bytes.of_str("$ladder${bests}streak_days=${p.streak_days}\nlast_day=${p.last_day}\ninvited=${p.invited}\n${lines(p.extra)}"))?
 }
 
 /// Every readable boss fight, oldest first.
