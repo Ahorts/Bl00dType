@@ -12,6 +12,8 @@ pub enum Track {
     Boss(u64)
     /// A race, by number: two versions of every tune.
     Race(u64)
+    /// Not a tune: the night the opening film happens on.
+    Rain
 }
 
 pub const RATE: u64 = 22050
@@ -47,7 +49,7 @@ priv struct Tune { eighth_ms: u64, chords: str, melody: str, beat: Beat
 
 priv fn tune_of(t: Track) -> Tune {
     match t {
-        .Ward => Tune {
+        .Ward | .Rain => Tune {
             eighth_ms: 300, beat: .Heart, chords: "Am Am F F Dm Dm E E", deep: "..##.###", strings: "....####", bell: "#..."
             melody: "A4 - . E5 - D5 C5 - B4 - C5 - A4 - - . F4 - . C5 - B4 A4 - G4 - A4 - F4 - - . D5 - . F5 - E5 D5 - C5 - B4 - A4 - . . B4 - . G#4 - . E5 - D5 - B4 - G#4 - - ."
         }
@@ -57,7 +59,7 @@ priv fn tune_of(t: Track) -> Tune {
     }
 }
 
-pub fn Track.slug(t: Track) -> str { match t { .Ward => "ward", .Rush(n) => rush_tunes()[n].0.clone(), .Boss(n) => "boss-${boss_tunes()[n].0}", .Race(n) => "race-${race_tunes()[n / 2].0}-${n % 2 + 1}" } }
+pub fn Track.slug(t: Track) -> str { match t { .Ward => "ward", .Rain => "rain", .Rush(n) => rush_tunes()[n].0.clone(), .Boss(n) => "boss-${boss_tunes()[n].0}", .Race(n) => "race-${race_tunes()[n / 2].0}-${n % 2 + 1}" } }
 
 /// The tune of the boss with this slug.
 pub fn Track.boss(slug: str) -> Track {
@@ -79,6 +81,7 @@ priv fn steps_of(t: Tune) -> Vec<str> { [step.clone() for step in t.melody.split
 
 /// How many samples one time through is.
 pub fn Track.samples(t: Track) -> u64 {
+    if t == .Rain { return RAIN_MS * RATE / 1000 }
     let tune = tune_of(t)
     steps_of(tune).len() * (tune.eighth_ms * RATE / 1000)
 }
@@ -140,6 +143,7 @@ pub fn Track.render(t: Track, times: u64, gain: f64, band: Band) -> Vec<u8> { t.
 pub fn Track.render_parts(t: Track, band: Band) -> Vec<u8> { t.record(1, 1.0, band, true) }
 
 priv fn Track.record(t: Track, times: u64, gain: f64, band: Band, is_split: bool) -> Vec<u8> {
+    if t == .Rain { return wrapped(storm(gain), times, 1) }
     let tune = tune_of(t)
     let steps = steps_of(tune)
     let chords = tune.chords.split(" ")
@@ -229,6 +233,11 @@ priv fn Track.record(t: Track, times: u64, gain: f64, band: Band, is_split: bool
             else { once.push(sample((part[LOW] + part[BEAT] + part[KEYS] + part[LOUD]) * level, gain)) }
         }
     }
+    wrapped(once, times, channels)
+}
+
+/// Samples as a WAV file, however many times over.
+priv fn wrapped(once: Vec<u8>, times: u64, channels: u64) -> Vec<u8> {
     let size = once.len() * times
     let wav: Vec<u8> = []
     text(mut wav, "RIFF"); number(mut wav, size + HEADER - 8, 4); text(mut wav, "WAVEfmt "); number(mut wav, 16, 4)

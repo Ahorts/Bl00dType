@@ -996,7 +996,7 @@ priv fn show_film(fd: std.os.Fd, mut v: View, who: Option<bl00dtype.cast.Charact
     let slug = if who is .Some(boss) { boss.slug.clone() } else { bl00dtype.films.OPENING.clone() }
     if who is .Some(_) && !bl00dtype.films.has(slug) { return .Next }
     let before = v.track
-    v.track = if who is .Some(_) { bl00dtype.music.Track.card(slug) } else { bl00dtype.music.Track.opening() }
+    v.track = if who is .Some(_) { bl00dtype.music.Track.card(slug) } else { bl00dtype.music.Track.Rain }
     defer { v.track = before }
     let has_picture = v.kit.has_pictures
     let reel = bl00dtype.films.letters(slug)
