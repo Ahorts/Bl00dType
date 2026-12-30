@@ -30,7 +30,7 @@ Options on the command line are for one sitting, except the three below.
 |---|---|
 | `--theme` | `auto`, `dark`, `light`, `terminal` (starts from your terminal's own colours) |
 | `--glyphs` | `auto`, `nerd`, `unicode`, `ascii` |
-| `--size` | `1`, `2`, `3`: bigger letters to type; without it they grow with the window. Needs kitty 0.40 or later |
+| `--size` | `1`, `2`, `3`: bigger letters to type; without it they grow with the window. Only in terminals that can draw bigger text; kitty 0.40 or later can |
 
 In other terminals, make everything bigger with the terminal's own zoom, often Ctrl and +.
 The text-only download is much smaller. It has no pictures, so faces and films are in letters and blocks
