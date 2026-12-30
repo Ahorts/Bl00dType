@@ -28,6 +28,7 @@ pub const MAX_COLS: u64 = 112
 /// The number of a picture such as `face-nick`, `grey-nick` or `level-nick`.
 pub fn id_of(name: str) -> Option<u64> { if NAMES.find_index({ n => n == name }) is .Some(i) { .Some(FIRST_ID + i) } else { .None } }
 
+pub fn name_of(id: u64) -> str { NAMES[id - FIRST_ID].clone() }
 pub fn is_place(id: u64) -> bool { NAMES[id - FIRST_ID].starts_with("level-") }
 
 /// What to write in the cell that shows this part of a picture.

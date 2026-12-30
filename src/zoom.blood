@@ -3,9 +3,8 @@
 namespace bl00dtype.draw
 
 const MOST: u64 = 3
-/// What a screen needs before it may be enlarged. Without real pictures the faces need more rows.
+/// What a screen needs before it may be enlarged.
 const ROOMY: (u64, u64) = (76, 20)
-const ROOMY_FACES: (u64, u64) = (80, 24)
 
 /// How many times everything can be enlarged while `cols` by `rows` cells are left.
 pub fn Kit.times(k: Kit, area: batatui.Rect, cols: u64, rows: u64) -> u64 {
@@ -13,10 +12,7 @@ pub fn Kit.times(k: Kit, area: batatui.Rect, cols: u64, rows: u64) -> u64 {
 }
 
 /// For lists, pages, cards with a story on them and so on.
-pub fn Kit.zoom_for(k: Kit, area: batatui.Rect) -> u64 {
-    let need = if k.has_pictures { ROOMY } else { ROOMY_FACES }
-    k.times(area, need.0, need.1)
-}
+pub fn Kit.zoom_for(k: Kit, area: batatui.Rect) -> u64 { k.times(area, ROOMY.0, ROOMY.1) }
 
 /// For typing: as big as asked, or as fits. A lesson needs rows for its keyboard.
 pub fn Kit.typing_zoom(k: Kit, area: batatui.Rect, is_lesson: bool) -> u64 {
@@ -30,7 +26,6 @@ pub fn Kit.card_zoom(k: Kit, area: batatui.Rect) -> u64 { k.times(area, CHART_CO
 
 /// The size of a face, in cells of the grid it is drawn on.
 pub fn Kit.face(k: Kit) -> (u64, u64) {
-    if !k.has_pictures { return (bl00dtype.cast.PIXELS, ART_ROWS) }
     match k.zoom { 1 => (bl00dtype.cast.PIXELS, ART_ROWS), 2 => (20, 10), _ => (16, 8) }
 }
 
@@ -106,6 +101,28 @@ pub fn zoomed(small: batatui.Frame, zoom: u64, area: batatui.Rect) -> batatui.Fr
     } }
     f.cursor = if small.cursor is .Some(c) { .Some((left + c.0 * zoom, top + c.1 * zoom)) } else { .None }
     f
+}
+
+/// Draws the block faces in the middle of the room kept for them, at their own size and not the text's.
+pub fn block_faces(mut f: batatui.Frame, k: Kit) {
+    let (cols, rows) = (k.face().0 * k.zoom, k.face().1 * k.zoom)
+    let (left, top) = ((cols - bl00dtype.cast.PIXELS) / 2, (rows - ART_ROWS) / 2)
+    let plain = k.ink(k.palette.text, 0.0)
+    let last: u64 = 0
+    let art: Vec<str> = []
+    let is_grey = false
+    for i in 0..f.buffer.cells.len() {
+        let .Some(id) = picture_of(f.buffer.cells[i]) else { continue }
+        let .Some(at) = bl00dtype.pictures.place_of(f.buffer.cells[i].symbol) else { continue }
+        if id != last {
+            let name = bl00dtype.pictures.name_of(id)
+            is_grey = name.starts_with("grey-")
+            art = bl00dtype.cast.anyone(name[5..].clone()).portrait.clone()
+            last = id
+        }
+        let (mark, style) = if at.0 < top || at.1 < left { (" ", plain) } else { block(k, art, at.1 - left, at.0 - top, is_grey, plain) ?? (" ", plain) }
+        f.buffer.set(i % f.buffer.area.w, i / f.buffer.area.w, mark, style)
+    }
 }
 
 /// Which dots a braille letter has, or none for any other letter.

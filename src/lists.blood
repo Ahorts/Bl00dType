@@ -76,7 +76,8 @@ pub fn list(mut f: batatui.Frame, l: bl00dtype.ui.List, m: bl00dtype.monitor.Mon
             let (cols, rows) = k.face()
             portrait(mut f, k, batatui.rect(side.x + (side.w - cols) / 2, side.y, cols, rows), who.slug, who.portrait, m.heat, !l.items[l.row].is_open)
             f.buffer.label(batatui.rect(side.x, side.bottom() + 1, side.w, 1), who.name, .Center, accent)
-            f.buffer.label(batatui.rect(side.x, side.bottom() + 2, side.w, 1), who.about, .Center, text)
+            // A little wider than the face, for those with more to say.
+            f.buffer.label(batatui.rect(side.x - 2, side.bottom() + 2, side.w + 4, 1), who.about, .Center, text)
         }
     }
     if l.is_leaving { draw_box(mut f, k, m.heat, accent, LEAVING) }
