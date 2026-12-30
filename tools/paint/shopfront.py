@@ -72,7 +72,7 @@ def heading(name, words):
 def film(name, ims, ms=100, quality=62, hold=0):
     times = [ms] * len(ims); times[-1] += hold; ims[0].save(OUT + name, save_all=True, append_images=ims[1:], duration=times, loop=0, quality=quality, method=4)
 
-HEADINGS = [('trailer', 'NOW BLEEDING'), ('treatments', 'TREATMENTS'), ('band', 'THE BAND'), ('admitted', 'GET ADMITTED')]
+HEADINGS = [('trailer', 'NOW BLEEDING'), ('treatments', 'TREATMENTS'), ('band', 'THE BAND'), ('requirements', 'WHAT TO BRING'), ('admitted', 'GET ADMITTED')]
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     badge('blood', 'written in', 'Blood', '#8C0A20')

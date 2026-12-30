@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://blood-lang.org"><img src="docs/art/badge-blood.svg" alt="written in Blood"></a></p>
 
-<p align="center"><a href="#get-admitted">Get admitted</a> · <a href="#treatments">Treatments</a> · <a href="#the-band">The band</a> · <a href="#trailer">Trailer</a> · <a href="docs/MANUAL.md">Manual</a></p>
+<p align="center"><a href="#get-admitted">Get admitted</a> · <a href="#requirements">Requirements</a> · <a href="#treatments">Treatments</a> · <a href="#the-band">The band</a> · <a href="#trailer">Trailer</a> · <a href="docs/MANUAL.md">Manual</a></p>
 
 Bl00dType is a terminal typing game written in [Blood](https://blood-lang.org). It shows your typing speed as a heart rate,
 gives you a diagnosis, and has sixteen bosses who would like a word.
@@ -58,6 +58,18 @@ heavy guitar, drums, organ, strings and one bell that never means anything good.
 
 It also comes in light and dark, in Nerd Font, Unicode or pure ASCII, with moving portraits in kitty and Ghostty. Other
 terminals get the whole cast, films included, in text and blocks.
+
+<a name="requirements"></a>
+<h2><img src="docs/art/head-requirements.svg" alt="What to bring: requirements" width="100%"></h2>
+
+| | |
+|---|---|
+| **To play** | Linux, Windows or an Apple Silicon Mac, and a terminal window of at least 50 by 18. |
+| **For pictures and films** | A terminal that can show images: [kitty](https://sw.kovidgoyal.net/kitty/) or [Ghostty](https://ghostty.org). Others get text and blocks. |
+| **For text that grows with the window** | kitty 0.40 or later. |
+| **For the icons** | A [Nerd Font](https://www.nerdfonts.com). Without one you get plain symbols. |
+| **For music** | Nothing on Windows or Mac. On Linux, any common player, and most desktops have one. |
+| **For the band to follow you** | [`mpv`](https://mpv.io), on Linux or Mac. Without it, everybody plays all the time. |
 
 <a name="get-admitted"></a>
 <h2><img src="docs/art/head-admitted.svg" alt="Get admitted" width="100%"></h2>
