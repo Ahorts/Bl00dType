@@ -32,7 +32,7 @@ pub const LINES: [str; 31] = [
     "Please do not lean on Mortimer. He is holding up the east wing."
     "Epinephraim has been given a sedative. It has started running."
     "Reception is staffed by an ordinary person. Do not stare."
-    "There is no seventeenth member of staff. Stop asking."
+    "Nobody knows who the donor was. Please stop asking reception."
 ]
 const EACH_MS: u64 = 9000
 

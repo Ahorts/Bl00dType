@@ -31,16 +31,18 @@ test "every introduction fits, with its portrait, at every size" {
         assert shown(rival_intro(race, 0), kit(.Unicode, .Full, false), MIN_COLS, MIN_ROWS, 0).contains("52 BPM")
     }
 }
-test "a beaten boss's card cracks, then certifies the death" {
+test "a beaten boss's card cracks, then lets them go, and you remember something" {
     for boss in bl00dtype.cast.bosses() {
         let sc = boss_outcome(boss, outcome(true), "03:15")
         let k = kit(.Unicode, .Full, false)
         let early = shown(sc, k, 80, 24, CRACK_MS / 2)
-        assert early.contains("╲") && !early.contains("DEATH")
+        assert early.contains("╲") && !early.contains("DISCHARGE")
         let late = shown(sc, k, MIN_COLS, MIN_ROWS, CRACK_MS)
-        assert late.contains("DEATH CERTIFICATE") && late.contains("03:15")
+        assert late.contains("DISCHARGE PAPERS") && late.contains("03:15")
+        let words = boss.memory.split(" ")
+        assert !boss.memory.is_empty() && late.contains(words[words.len() - 1])
         // Calm: straight to the paperwork.
-        assert shown(sc, kit(.Unicode, .Full, true), 80, 24, 0).contains("DEATH CERTIFICATE")
+        assert shown(sc, kit(.Unicode, .Full, true), 80, 24, 0).contains("DISCHARGE PAPERS")
     }
 }
 test "a defeat fills the screen with the taunt and says by how much" {

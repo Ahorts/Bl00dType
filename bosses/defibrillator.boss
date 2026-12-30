@@ -7,7 +7,8 @@
 move: The Enlightenment
 does: Holds back for eight seconds, then surges for two.
 weak: Get away while it is charging.
-story: You wake up on the floor. Somebody has wheeled in a machine, and it is already warming up.
+story: You wake up on the floor. Somebody has wheeled in a machine to restart your heart. It says there is nothing here to restart, and that there has not been for centuries.
+memory: The broken machine at the front desk. It was never broken.
 start: STAND BACK. I MEAN THIS IN A FRIENDLY WAY.
 start: HELLO. YOUR HEART IS BORING. I CAN HELP.
 lead: NO PULSE DETECTED. OH, IT IS YOURS.

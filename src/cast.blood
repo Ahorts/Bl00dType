@@ -63,6 +63,8 @@ pub struct Character {
     pub passage: str = ""
     /// How you came to meet them.
     pub story: str = ""
+    /// What you remember once your blood is back from them.
+    pub memory: str = ""
     /// Lines for before the race, for taking the lead, for losing it, and for the end.
     pub starts: Vec<str> = []
     pub leads: Vec<str> = []
@@ -106,6 +108,7 @@ pub fn parse(slug: str, source: str) -> Character fails { BadCharacter } {
             "does:" => c.move_does = value
             "weak:" => c.weakness = value
             "story:" => c.story = value
+            "memory:" => c.memory = value
             "start:" => c.starts.push(value)
             "lead:" => c.leads.push(value)
             "passed:" => c.passed = value

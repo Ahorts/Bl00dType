@@ -1,8 +1,8 @@
-/// Cards with a character on them: introductions, death certificates and defeats.
+/// Cards with a character on them: introductions, discharge papers and defeats.
 namespace bl00dtype.draw
 
 const ART_ROWS: u64 = bl00dtype.cast.PIXELS / 2
-/// How long a card takes to crack before it turns into a death certificate.
+/// How long a card takes to crack before it turns into discharge papers.
 pub const CRACK_MS: u64 = 900
 
 @derive(Copy, Eq, Show)
@@ -103,12 +103,13 @@ pub fn boss_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
 pub fn boss_outcome(who: bl00dtype.cast.Character, o: bl00dtype.boss.Outcome, clock: str) -> Scene {
     if o.is_win {
         return Scene {
-            title: "DEATH CERTIFICATE"
+            title: "DISCHARGE PAPERS"
             who: who.clone()
             is_dead: true
             lines: [
-                ("Deceased: ${who.name}.", .Strong), ("Cause of death: outtyped at ${o.mine} BPM.", .Plain)
-                ("Time of death: $clock.", .Plain), ("", .Plain), ("Last words: ${quoted(who.loses)}", .Quiet)
+                ("Discharged: ${who.name}.", .Strong), ("Reason: outtyped at ${o.mine} BPM.", .Plain)
+                ("Time: $clock.", .Plain), ("", .Plain), (quoted(who.loses), .Quiet)
+                ("", .Plain), ("It came back to you: ${who.memory}", .Good)
             ]
             keys: "Enter sign it"
         }

@@ -7,7 +7,8 @@
 move: Bloodline Privilege
 does: Starts the race two words ahead of you.
 weak: Never hurries. Not for anyone.
-story: Your sample goes up to a gentleman on the top floor. He sends it back with a note: "Adequate. Come up."
+story: Your empty sample goes up to a gentleman on the top floor. He sends it back with a note: "Have we met? Come up."
+memory: A letter in red wax. It begins "Dear cousin", and it asks when you are coming home.
 start: Oh good. Another one. Do wipe your feet.
 start: I have been alive for six hundred years, and this is my Tuesday.
 lead: Is this your top speed? How restful.

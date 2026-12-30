@@ -7,7 +7,8 @@
 move: Double Thrombo Combo
 does: One starts fast and one ends fast. You race whoever leads.
 weak: Neither is fast the whole way.
-story: Behind the stage is a small door, and behind that is a nursery. Two voices say hello. One of them is behind you.
+story: Behind the stage is a small door, and behind that is a nursery. Two voices say hello. They say you used to read to them.
+memory: Two small beds pushed together, and a fever that would not come down.
 start: You take the left one. No, my left.
 start: We finish each other's sentences. We will finish yours.
 lead: One of us is bored. Guess which.

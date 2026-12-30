@@ -72,7 +72,7 @@ pub fn home(c: bl00dtype.clinic.Clinic, rival: bl00dtype.rival.Rival) -> List {
             Item { label: "Learn the keys", note: "${bl00dtype.lessons.passed(c.lessons)} of ${bl00dtype.lessons.ALL.len()} lessons survived" }
             Item { label: "Race somebody", note: "${rival.name()}, or for the lift" }
             Item { label: "Fight a boss", note: move waiting, who }
-            Item { label: "The story so far", note: "$beaten of ${bosses.len()} in the morgue" }
+            Item { label: "The story so far", note: "$beaten of ${bosses.len()} discharged" }
             Item { label: "The blood bank", note: "${met(c.bloodwork)} of ${bl00dtype.bloodwork.ALL.len()} types met" }
             Item { label: "Medical record", note: "it was like that when we found it" }
             Item { label: "Doctor's orders", note: "words, time, numbers, bloody hands" }

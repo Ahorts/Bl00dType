@@ -30,7 +30,7 @@ pub fn judge(race: bl00dtype.rival.Race, reading: bl00dtype.session.Reading, ela
         let short = std.num.max(batatui.sub(theirs, mine), 1)
         return Outcome { is_win: false, mine, theirs, reason: "You were $short BPM short." }
     }
-    if reading.flatlined { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but you flatlined. The dead cannot win." } }
+    if reading.flatlined { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but you flatlined. No pulse, no win." } }
     if reading.spo2 < need { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but your SpO2 was ${reading.spo2}%. It takes $need%." } }
     Outcome { is_win: true, mine, theirs, reason: "$name was outtyped at $mine BPM." }
 }

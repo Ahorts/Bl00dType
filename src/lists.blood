@@ -161,7 +161,7 @@ pub fn form(mut f: batatui.Frame, form: bl00dtype.ui.Form, m: bl00dtype.monitor.
     let (accent, text, quiet) = inks
     let inside = f.buffer.area.inner(3, 1)
     let y: u64 = 1
-    for row in bl00dtype.line.wrap("Name, or whatever you answer to. It goes on your chart, your races and, if things go badly, the certificate.", batatui.min(inside.w, 72)).split("\n") { let _ = f.buffer.write(inside.row(y), row, text); y += 1 }
+    for row in bl00dtype.line.wrap("Name, or whatever you answer to. It goes on your chart, your races and, if things go badly, the discharge papers.", batatui.min(inside.w, 72)).split("\n") { let _ = f.buffer.write(inside.row(y), row, text); y += 1 }
     let line = inside.row(y + 1)
     let used = f.buffer.write(line, "Name  ${form.text}", accent)
     f.buffer.set(line.x + used, line.y, " ", accent.patch(batatui.mods(batatui.REVERSED)))

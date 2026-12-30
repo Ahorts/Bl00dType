@@ -7,7 +7,8 @@
 move: Rust in Peace
 does: Stops for a second after every sentence, to be dignified.
 weak: Full stops. Pass him while he poses.
-story: With Snick gone, the cut begins to close. Someone in armour is already standing over it.
+story: With Snick gone, the cut begins to close. Someone in armour is already standing over it. He salutes you, then looks embarrassed about it.
+memory: A stone hall with a draught in it. The armour by the stairs was yours.
 start: Halt. I have closed over tougher things than you.
 start: I have guarded this knee since Tuesday. You shall not pick me.
 lead: Stand back. I am setting.
