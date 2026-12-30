@@ -26,8 +26,7 @@ BPM is the same number as words per minute.
 <a name="trailer"></a>
 <h2><img src="docs/art/head-trailer.svg" alt="Now bleeding: the trailer" width="100%"></h2>
 
-<!-- TRAILER: replace the picture below with the link GitHub gives for the uploaded video, alone on its line. -->
-<p align="center"><img src="docs/art/trailer.webp" alt="Silent clips from the trailer" width="100%"></p>
+https://github.com/user-attachments/assets/583ee2f5-0e55-417f-b0fb-148237f37bd4
 
 <a name="treatments"></a>
 <h2><img src="docs/art/head-treatments.svg" alt="Treatments" width="100%"></h2>
