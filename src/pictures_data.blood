@@ -1,6 +1,9 @@
 /// Written by tools/paint/build.py. Do not edit.
 namespace bl00dtype.pictures
 
+/// The text-only download has none: see tools/text_only.py.
+pub const HAS_PICTURES: bool = true
+
 /// The frames of a picture: how far in each goes, and a PNG in base64. The first is whole.
 priv fn frames_of(name: str) -> Vec<(u64, u64, str)> {
     match name {

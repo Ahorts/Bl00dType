@@ -54,7 +54,7 @@ pub const QUESTION: str = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\"
 
 /// Whether it can. Placeholders cannot be asked about before kitty 0.50, so the terminal's name decides.
 pub fn can_show(reply: str, terminal: str) -> bool {
-    reply.contains("_Gi=31;OK") && (terminal.contains("kitty") || terminal.contains("ghostty"))
+    HAS_PICTURES && reply.contains("_Gi=31;OK") && (terminal.contains("kitty") || terminal.contains("ghostty"))
 }
 
 /// One command, in as many pieces as it takes.

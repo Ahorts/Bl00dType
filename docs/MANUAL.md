@@ -33,6 +33,8 @@ Options on the command line are for one sitting, except the three below.
 | `--size` | `1`, `2`, `3`: bigger letters to type; without it they grow with the window. Needs kitty 0.40 or later |
 
 In other terminals, make everything bigger with the terminal's own zoom, often Ctrl and +.
+The text-only download is much smaller. It has no pictures, so faces and films are in letters and blocks
+everywhere, and is otherwise the same.
 `NO_COLOR` is respected. `--line` is a plain mode for terminals that cannot do any of this.
 
 | Key | While typing | On the results |
