@@ -262,8 +262,8 @@ pub fn checkup(mut f: batatui.Frame, card: bl00dtype.ui.Card, m: bl00dtype.monit
     let _ = f.buffer.write(batatui.rect(inside.x + used, inside.y + 1, 8, 1), "${if m.glow(now_ns) > 0.0 { k.glyphs.heart_big } else { k.glyphs.heart_small }} BPM", accent)
     // Names and values in two columns against the right side.
     let table = batatui.rect(inside.right() - 21, inside.y + 1, 21, 3)
-    let cells: [(str, str); 2] = [("SpO2", "${r.spo2}%"), ("Irregular beats", "${r.mistakes}")]
-    for y in 0..2u64 {
+    let cells: [(str, str); 3] = [("Raw BPM", "${r.raw_bpm}"), ("SpO2", "${r.spo2}%"), ("Irregular beats", "${r.mistakes}")]
+    for y in 0..3u64 {
         let _ = f.buffer.write(table.row(y), cells[y].0, quiet)
         f.buffer.label(table.row(y), cells[y].1, .Right, label)
     }

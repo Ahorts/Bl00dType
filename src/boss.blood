@@ -30,7 +30,7 @@ pub fn judge(race: bl00dtype.rival.Race, reading: bl00dtype.session.Reading, ela
         let short = std.num.max(batatui.sub(theirs, mine), 1)
         return Outcome { is_win: false, mine, theirs, reason: "You were $short BPM short." }
     }
-    if reading.flatlined { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but you flatlined. The dead cannot win." } }
+    if reading.flatlined { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but you flatlined. No pulse, no win." } }
     if reading.spo2 < need { return Outcome { is_win: false, mine, theirs, reason: "Fast enough, but your SpO2 was ${reading.spo2}%. It takes $need%." } }
     Outcome { is_win: true, mine, theirs, reason: "$name was outtyped at $mine BPM." }
 }
@@ -116,10 +116,17 @@ pub fn heckle(bosses: [bl00dtype.cast.Character], fights: [Fight], run_bpm: u64,
     }
     if rude.is_empty() { return .None }
     let b = rude[rng.below(rude.len())].clone()
-    .Some((b.clone(), std.text.join(b.sass[rng.below(b.sass.len())].split("{bpm}"), "$run_bpm")))
+    .Some((b.clone(), sass(b, run_bpm, rng.below(b.sass.len()))))
 }
 
-/// Who comes looking for you after a run this fast: the next boss, if you are nearly at their speed.
+priv fn sass(b: bl00dtype.cast.Character, run_bpm: u64, n: u64) -> str { std.text.join(b.sass[n % b.sass.len()].split("{bpm}"), "$run_bpm") }
+
+/// From a boss who is waiting for you: what they say before a fight, and what they think of your typing, in turn.
+pub fn taunt(b: bl00dtype.cast.Character, run_bpm: u64, n: u64) -> str {
+    if n % 2 == 0 { b.starts[n / 2 % b.starts.len()].clone() } else { sass(b, run_bpm, n / 2) }
+}
+
+/// Who invites you after a run this fast: the next boss, if you are nearly at their speed.
 pub fn challenger(bosses: [bl00dtype.cast.Character], best_bpm: u64, fights: [Fight], run_bpm: u64) -> Option<bl00dtype.cast.Character> {
     let boss = next(bosses, best_bpm, fights)
     if wins(fights, boss.slug) > 0 || run_bpm + REACH_BPM < boss.bpm { .None } else { .Some(boss) }

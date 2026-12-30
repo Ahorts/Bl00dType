@@ -59,23 +59,26 @@ they ease off. The line under the passage is where they are.
 The music plays through whatever your computer already has (`pw-play`, `paplay`, `aplay`, `afplay`, `ffplay`, `mpv` or
 Windows itself). It asks before it starts, and each instrument has a switch in Settings.
 
-With `mpv` the band follows your typing: a heartbeat and a bass at first, then the drums, the tune, and the
-guitar once you are above your usual speed. A mistake throws them, and a flatline stops them. Other players
-play the whole band all the time.
+With `mpv`, on Linux or Mac, the band can follow your typing. It is off until you turn it on in
+Settings. You get a heartbeat and a bass at first, then the drums, the tune, and the guitar once you are
+above your usual speed. A mistake throws them, and a flatline stops them. Otherwise the whole band plays
+all the time.
 
 `bl00dtype race` is for the lift. Five hospital beds, one lift that works, and four other patients who
 are all roughly as fast as you, in their own ways: Metronurse is never late, Tachy Cardigan starts like a
 rocket and then remembers being ninety-one, and Drip van Winkle is quick between naps. `--league` shows
 how often you got the lift.
 
-Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to O Negative (200 BPM),
-each with a trick and a weak spot. They see you strictly in order. Beat one, get within 10 BPM of the
-next, and that one comes looking for you. `bl00dtype --bosses` lists who is waiting, `bl00dtype boss scabbard` fights one, and
+Then there are the bosses: sixteen of them, from Snick, a paper cut (50 BPM), to O Negative (200 BPM), each
+with a trick and a weak spot. They see you strictly in order. Beat one, get within 10 BPM of the next, and
+that one invites you to a fight. They ask once. If you say no, or lose, they wait under Bosses and only taunt
+you on your results. `bl00dtype --bosses` lists who is waiting, `bl00dtype boss scabbard` fights one, and
 `--no-quirks` makes it a plain duel. Press `w` on a boss's card to watch their film.
 
 ## What the numbers mean
 
-BPM is words per minute. SpO2 is your accuracy. Irregular beats are your mistakes. Under 90% you have an arrhythmia.
+BPM is words per minute, counting only the letters you got right. Raw BPM counts every key, mistakes included, so the
+gap between the two is what they cost you. SpO2 is your accuracy. Irregular beats are your mistakes. Under 90% you have an arrhythmia.
 
 | BPM | Diagnosis |
 |---|---|

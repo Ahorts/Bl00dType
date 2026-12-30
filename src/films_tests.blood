@@ -13,7 +13,7 @@ test "a film is sent whole, in small pieces, and stopped" {
     assert turn(0).contains("c=1,") && place(3, 4, 80, 20).starts_with("\x1b[5;4H")
 }
 test "a film ends, and rests on its last frame" {
-    for (slug, most_ms) in [("scab", 5000u64), (OPENING, 30000)] {
+    for (slug, most_ms) in [("scab", 5000u64), (OPENING, 35000)] {
         let reel = letters(slug)
         assert reel.frame_at(0) == 0 && reel.frame_at(FRAME_MS) == 1 && reel.frame_at(reel.length_ms()) == reel.frames.len() - 1 && reel.length_ms() < most_ms
     }

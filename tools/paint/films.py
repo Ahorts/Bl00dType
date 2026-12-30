@@ -1,12 +1,13 @@
 """Three seconds of every boss, from head to foot, each a scene of its own. The staging borrows from anime and old
 films; see the README. Usage: python tools/paint/films.py, from the project's folder. Writes src/films_*data.blood,
-and with --mp4 DIR also a video file of each (needs ffmpeg)."""
+and with --mp4 DIR also a video file of each (needs ffmpeg). The people need $MAKEHUMAN: see human.py. With --from FOLDER
+it takes frames that are already painted, SLUG-NN.png."""
 import base64, io, math, os, subprocess, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 from bodies import LOOK, POSES, mix, pair, person, tiny
-from faces import ALL, AURA
+from people import AURA
 from kit import Art, INK
 from levels import LEVELS
 from presence import presence, rgb
@@ -121,7 +122,7 @@ def rat(n, v, t):
         for k in (3, 2, 1):
             for z in (-1, 1): put(s, dark(im, (20, 90, 60), .9) if k == 3 else im, 176 - k * 18, CX + z * (k * 104 + 20), 312 - k * 8 - hop, lean, part(v, .42 + k * .04, .56 + k * .04))
     put(s, im, 262, CX, 338 - hop, lean); b = Art(W, H)
-    if v > .6: [b.ell(CX + d * 15, 104 - hop, 7 + 60 * ((v * 5 + q / 3) % 1), 5 + 40 * ((v * 5 + q / 3) % 1), 'none', stroke='#4CFFA8', stroke_width=4, opacity=1 - (v * 5 + q / 3) % 1) for d in (-1, 1) for q in range(3)]
+    if v > .6: [b.ell(CX + d * 7 - 6, 136 - hop, 7 + 60 * ((v * 5 + q / 3) % 1), 5 + 40 * ((v * 5 + q / 3) % 1), 'none', stroke='#4CFFA8', stroke_width=4, opacity=1 - (v * 5 + q / 3) % 1) for d in (-1, 1) for q in range(3)]
     return over(s, b)
 
 def needle(n, v, t):
@@ -264,7 +265,9 @@ def donor(n, v, t):
 SCENES = dict(nick=nick, scab=scab, bruise=bruise, rat=rat, needle=needle, systolic=systolic, tourniquet=tourniquet, plasma=plasma, twins=twins, haemoglobin=haemoglobin, aorta=aorta, bypass=bypass, leucocyte=leucocyte, defibrillator=defibrillator, nosferatype=nosferatype, donor=donor)
 
 def frame(job):
-    slug, n = job; return SCENES[slug](n, n / (FRAMES - 1), n / FPS % 1).convert('RGB')
+    slug, n = job
+    if "--from" in sys.argv: return Image.open(f"{sys.argv[sys.argv.index('--from') + 1]}/{slug}-{n:02d}.png").convert("RGB")
+    return SCENES[slug](n, n / (FRAMES - 1), n / FPS % 1).convert('RGB')
 
 # The text version: letters from dark to light, and a colour for each.
 COLS, ROWS = 112, 28

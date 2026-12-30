@@ -63,6 +63,8 @@ pub struct Character {
     pub passage: str = ""
     /// How you came to meet them.
     pub story: str = ""
+    /// What you remember once your blood is back from them.
+    pub memory: str = ""
     /// Lines for before the race, for taking the lead, for losing it, and for the end.
     pub starts: Vec<str> = []
     pub leads: Vec<str> = []
@@ -106,6 +108,7 @@ pub fn parse(slug: str, source: str) -> Character fails { BadCharacter } {
             "does:" => c.move_does = value
             "weak:" => c.weakness = value
             "story:" => c.story = value
+            "memory:" => c.memory = value
             "start:" => c.starts.push(value)
             "lead:" => c.leads.push(value)
             "passed:" => c.passed = value
@@ -145,6 +148,11 @@ priv fn quirk_of(name: str) -> Option<Quirk> {
 /// The built-in character with this short name. They are all tested, so one is always there.
 pub fn rival(slug: str) -> Character { find(rival_sources(), slug) }
 
+/// Anybody at all.
+pub fn anyone(slug: str) -> Character {
+    for sources in [rival_sources(), boss_sources()] { if sources.any({ s => s.0 == slug }) { return find(sources, slug) } }
+    find(type_sources(), slug)
+}
 priv fn find(sources: [(str, str)], slug: str) -> Character {
     for source in sources {
         if source.0 == slug { return parse(slug, source.1) ?? Character { slug: slug.clone() } }

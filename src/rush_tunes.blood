@@ -23,5 +23,3 @@ priv fn rush_tunes() -> Vec<(str, Tune)> {
 
 pub fn Track.for_typing() -> Vec<Track> { [Track.Rush(n) for n in 0..rush_tunes().len()] }
 
-/// Under the opening film: the slow one, with the strings.
-pub fn Track.opening() -> Track { .Rush(1) }

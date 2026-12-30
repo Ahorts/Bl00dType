@@ -32,7 +32,7 @@ pub fn case_label(case_number: u64) -> str {
 pub fn report(r: bl00dtype.session.Reading) -> str {
     let band = bl00dtype.verdict.diagnose(r.bpm)
     let out = "${bl00dtype.meta.TITLE} CHECKUP RESULTS, ${case_label(r.case_number)}\n"
-    out.push("  BPM              ${r.bpm}\n  SpO2             ${r.spo2}%\n  Irregular beats  ${r.mistakes}\n")
+    out.push("  BPM              ${r.bpm}\n  Raw BPM          ${r.raw_bpm}\n  SpO2             ${r.spo2}%\n  Irregular beats  ${r.mistakes}\n")
     out.push("  Diagnosis        ${band.name}\n")
     if bl00dtype.verdict.has_arrhythmia(r.spo2) { out.push("  Arrhythmia detected\n") }
     if r.flatlined { out.push("  Flatlined, then resuscitated\n") }

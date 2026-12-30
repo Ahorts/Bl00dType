@@ -26,7 +26,12 @@ pub struct Jukebox {
     pub mood: [f64; 5] = bl00dtype.music.ALL_IN
     shown: [f64; 5] = bl00dtype.music.ALL_IN
     told: [f64; 5] = bl00dtype.music.ALL_IN
-    can_adapt: bool = false
+    /// It can be told while it plays. Only mpv can.
+    pub can_adapt: bool = false
+    /// The settings ask for it.
+    pub is_led: bool = false
+    /// What is playing now was started that way.
+    is_live: bool = false
     /// The line to the player, as a number because a real one cannot be kept here.
     line: Option<i32> = .None
     eased_ns: u64 = 0
@@ -85,12 +90,15 @@ pub fn Jukebox.set_volume(mut j: Jukebox, volume: u64, now_ns: u64) {
     j.turned_ns = now_ns
 }
 
+/// Nobody types in the menus, so the tune there is always whole.
+pub fn Jukebox.should_lead(j: Jukebox, track: bl00dtype.music.Track) -> bool { j.is_led && j.can_adapt && track != .Ward && track != .Rain }
+
 /// Keeps `track` playing. Call it on every frame: it does nothing unless the tune has to change or start over.
 pub fn Jukebox.tend(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs, std.os.Libc } {
     if !j.is_on { j.stop(); return }
     if j.playing is .Some(p) {
         let is_settled = j.volume == j.heard || now_ns < j.turned_ns + SETTLE_NS
-        if p.0 == track && j.band == j.recorded && is_settled && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { if j.adapt(now_ns, p.2) { return } }
+        if p.0 == track && j.should_lead(track) == j.is_live && j.band == j.recorded && is_settled && (j.can_loop || now_ns < p.2 + track.samples() * TIMES * 1000 / bl00dtype.music.RATE * 1000000) { if j.adapt(now_ns, p.2) { return } }
     }
     j.stop()
     // Music is never worth an error message: if it fails, it stays off for this sitting.
@@ -104,7 +112,7 @@ const TURN_NS: u64 = 50000000
 
 /// Turns the dials towards the mood. False if nobody answers, and the tune has to start again without them.
 priv fn Jukebox.adapt(mut j: Jukebox, now_ns: u64, started_ns: u64) -> bool needs { std.os.Libc } {
-    if !j.can_adapt || now_ns < j.eased_ns + TURN_NS { return true }
+    if !j.is_live || now_ns < j.eased_ns + TURN_NS { return true }
     j.shown = bl00dtype.music.eased(j.shown, j.mood, std.num.min(now_ns - j.eased_ns, 200000000).to_f64() / 1000000000.0)
     j.eased_ns = now_ns
     if j.line is .None {
@@ -134,18 +142,19 @@ priv fn Jukebox.socket(j: Jukebox) -> str { "${j.dir ?? ""}/music/player-${j.doo
 priv fn Jukebox.start(mut j: Jukebox, track: bl00dtype.music.Track, now_ns: u64) needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let .Some(dir) = j.dir else { return }
     let .Some(player) = j.player else { return }
-    let path = "$dir/music/${track.slug()}${if j.can_adapt { "-parts" } else { "" }}.wav"
+    j.is_live = j.should_lead(track)
+    let path = "$dir/music/${track.slug()}${if j.is_live { "-parts" } else { "" }}.wav"
     if !j.has_dial && j.heard != j.volume { j.written.clear() }
     if j.band != j.recorded { j.written.clear() }
     j.heard = j.volume
     j.recorded = j.band
     if !j.written.contains(path) {
         std.sys.Fs.make_dir_all("$dir/music")?
-        std.sys.Fs.write_atomic(path, if j.can_adapt { track.render_parts(j.band) } else { track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }, j.band) })?
+        std.sys.Fs.write_atomic(path, if j.is_live { track.render_parts(j.band) } else { track.render(if j.can_loop { 1 } else { TIMES }, if j.has_dial { 1.0 } else { j.volume.to_f64() / 100.0 }, j.band) })?
         j.written.push(path.clone())
     }
     let command = player.clone()
-    if j.can_adapt {
+    if j.is_live {
         j.door = 1 - j.door
         // A new tune starts in the mood of the moment.
         j.shown = j.mood

@@ -48,7 +48,7 @@ test "at the tightest zoom, cards still say everything" {
     let (m, now) = monitor_at(60)
     for has_pictures in [true, false] {
         let k = big_kit(has_pictures)
-        let need = if has_pictures { ROOMY } else { ROOMY_FACES }
+        let need = ROOMY
         for zoom in [2u64, 3] {
             k.zoom = zoom
             for b in bl00dtype.cast.bosses() {
@@ -60,6 +60,36 @@ test "at the tightest zoom, cards still say everything" {
                     for line in sc.lines { for word in line.0.split_whitespace() { assert shown.contains(word) } }
                     assert shown.contains(sc.keys.split_whitespace()[0])
                     for p in pictures_in(zoomed(f, zoom, batatui.rect(0, 0, need.0 * zoom, need.1 * zoom))) { assert p.1 <= bl00dtype.pictures.MAX_COLS && p.2 >= 20 }
+                }
+            }
+        }
+    }
+}
+test "without pictures the text is as big, and faces keep their own fine pixels" {
+    let (m, now) = monitor_at(60)
+    for set in [bl00dtype.theme.GlyphSet.Unicode, .Ascii] {
+        let k = kit(set, .Full, false)
+        k.can_scale = true
+        for (w, h) in [(177u64, 40u64), (188, 44), (300, 80)] {
+            let area = batatui.rect(0, 0, w, h)
+            k.zoom = k.zoom_for(area)
+            assert k.zoom > 1
+            for slug in ["clot", "aorta", "donor", "b-neg"] {
+                let who = bl00dtype.cast.anyone(slug)
+                assert who.slug == slug
+                // Blood types are never locked, so they have no grey picture.
+                for is_grey in [false, slug != "b-neg"] {
+                    let small = frame(small_area(area, k.zoom).w, small_area(area, k.zoom).h)
+                    let (cols, rows) = k.face()
+                    portrait(mut small, k, batatui.rect(2, 1, cols, rows), who.slug, who.portrait, 0.0, is_grey)
+                    let f = zoomed(small, k.zoom, area)
+                    block_faces(mut f, k)
+                    // The same cells as at the usual size, and nothing else.
+                    let flat = kit(set, .Full, false)
+                    let alone = frame(bl00dtype.cast.PIXELS, ART_ROWS)
+                    portrait(mut alone, flat, alone.buffer.area, who.slug, who.portrait, 0.0, is_grey)
+                    assert pictures_in(f).is_empty()
+                    assert std.text.join(f.buffer.plain().split_whitespace(), "") == std.text.join(alone.buffer.plain().split_whitespace(), "")
                 }
             }
         }

@@ -214,6 +214,8 @@ pub struct Reading {
     pub spo2: u64
     pub mistakes: u64
     pub flatlined: bool = false
+    /// The speed with every key counted, right or wrong. 0 in rows from before it was measured.
+    pub raw_bpm: u64 = 0
     /// Right letters, for XP. Not kept in the file.
     pub correct: u64 = 0
 }
@@ -229,18 +231,19 @@ pub fn Reading.take(case_number: u64, passage: bl00dtype.packs.Passage, correct:
         bpm: bl00dtype.metrics.bpm(correct, elapsed_ns)
         spo2: bl00dtype.metrics.spo2(presses, mistakes)
         mistakes
+        raw_bpm: bl00dtype.metrics.bpm(presses, elapsed_ns)
         correct
     }
 }
 
 pub fn Reading.to_row(r: Reading) -> str {
-    "${r.case_number}\t${r.time}\t${r.passage}\t${r.difficulty}\t${r.bpm}\t${r.spo2}\t${r.mistakes}\t${if r.flatlined { "1" } else { "0" }}"
+    "${r.case_number}\t${r.time}\t${r.passage}\t${r.difficulty}\t${r.bpm}\t${r.spo2}\t${r.mistakes}\t${if r.flatlined { "1" } else { "0" }}\t${r.raw_bpm}"
 }
 
-/// Reads one history row, or none if it is damaged. Rows from before flatlines have one cell less.
+/// Reads one history row, or none if it is damaged. Older rows have fewer cells.
 pub fn Reading.from_row(row: str) -> Option<Reading> {
     let cells = row.split("\t")
-    // The eighth column came later, and later versions may add more.
+    // The eighth and ninth columns came later, and later versions may add more.
     if cells.len() < 7 { return .None }
     let reading = try {
         Reading {
@@ -251,7 +254,8 @@ pub fn Reading.from_row(row: str) -> Option<Reading> {
             bpm: std.num.parse_u64(cells[4])?
             spo2: std.num.parse_u64(cells[5])?
             mistakes: std.num.parse_u64(cells[6])?
-            flatlined: cells.len() == 8 && cells[7] == "1"
+            flatlined: cells.len() >= 8 && cells[7] == "1"
+            raw_bpm: if cells.len() >= 9 { std.num.parse_u64(cells[8])? } else { 0 }
         }
     } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
     .Some(reading)

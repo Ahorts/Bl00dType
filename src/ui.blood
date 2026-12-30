@@ -156,7 +156,7 @@ pub enum Mood { Rude, Dead, Waiting, Rival, Bed, Blood }
 
 pub fn Mood.caption(m: Mood) -> str {
     match m {
-        .Rude => "visiting, uninvited", .Dead => "speaking from the morgue", .Waiting => "waiting outside"
+        .Rude => "visiting, uninvited", .Dead => "discharged, still talking", .Waiting => "waiting under Bosses"
         .Rival => "your rival", .Bed => "from the next bed", .Blood => "in your veins"
     }
 }
@@ -172,7 +172,7 @@ pub struct Said {
 }
 
 /// For windows with no room for a visitor.
-pub fn Said.line(s: Said) -> str { if s.mood == .Waiting { "${s.who} is waiting outside." } else { "${s.who}: ${bl00dtype.draw.quoted(s.words)}" } }
+pub fn Said.line(s: Said) -> str { "${s.who}${if s.mood == .Waiting { ", still waiting" } else { "" }}: ${bl00dtype.draw.quoted(s.words)}" }
 
 /// Whoever is behind your blood type introduces themselves the first time, and looks in now and then.
 priv fn blood_speaks(kind: bl00dtype.bloodwork.Kind, times: u64, n: u64) -> Option<Said> {
@@ -370,6 +370,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     defer { std.sys.Stdio.write_out(view.unsend()) ?? () }
     view.jukebox.set_volume(options.settings.volume, 0)
     view.jukebox.band = options.settings.band
+    view.jukebox.is_led = options.settings.is_led
     view.jukebox.is_on = !options.is_calm && (options.settings.music ?? false)
     if options.settings.effects is .None && !options.is_calm {
         let question = effects_question()
@@ -389,10 +390,12 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
     if options.settings.music is .None && !options.is_calm && view.jukebox.can_play() {
         // It plays while you decide.
         view.jukebox.is_on = true
-        let question = music_question()
+        let question = music_question(view.jukebox.can_adapt)
         let answer = show_list(fd, mut view, mut question)?
         if answer == .Leave { return copied }
-        view.jukebox.is_on = answer == .Next && question.row == 0
+        view.jukebox.is_on = answer == .Next && question.row < 2
+        options.settings.is_led = answer == .Next && question.row == 1
+        view.jukebox.is_led = options.settings.is_led
         options.settings.music = .Some(view.jukebox.is_on)
         if options.config is .Some(path) { bl00dtype.store.save_settings(path, options.settings)? }
     }
@@ -435,10 +438,7 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             let step = introduce(fd, mut view, clinic, visit, mut met)?
             if step == .Leave { return copied }
             if step == .Back {
-                if visit.is_ambush {
-                    if visit.race is .Some(race) { clinic.fled.push(race.who.slug.clone()) }
-                    next = clinic.admit()
-                }
+                if visit.is_ambush { next = clinic.admit() }
                 continue
             }
         }
@@ -490,9 +490,11 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
             if show_promotion(fd, mut view, clinic.profile, before)? == .Leave { return copied }
         }
         let challenger = clinic.challenger(card.reading, visit)
-        if challenger is .Some(boss) { if card.said is .None { card.said = .Some(Said { who: boss.name.clone(), slug: boss.slug.clone(), art: boss.portrait.clone(), words: boss.starts[boss.starts.len() - 1].clone(), mood: .Waiting }) } }
         if visit.race is .None && card.said is .None {
             if card.blood is .Some(blood) { card.said = blood_speaks(blood.kind, bl00dtype.bloodwork.count(clinic.bloodwork, blood.kind), card.reading.case_number) }
+        }
+        if visit.race is .None && card.said is .None {
+            if clinic.reminder(card.reading) is .Some(said) { card.said = .Some(Said { who: said.0.short.clone(), slug: said.0.slug.clone(), art: said.0.portrait.clone(), words: said.1.clone(), mood: .Waiting }) }
         }
         if visit.race is .None && card.said is .None {
             if bl00dtype.boss.heckle(bl00dtype.cast.bosses(), clinic.fights, card.reading.bpm, card.reading.case_number) is .Some(said) {
@@ -511,7 +513,16 @@ pub fn open(mut clinic: bl00dtype.clinic.Clinic, move first: Option<bl00dtype.cl
                 }
                 .Retry => { next = .Some(clinic.readmit(visit)); is_again = true; break }
                 .Next => {
-                    next = if challenger is .Some(boss) { .Some(clinic.ambush(boss)) } else { clinic.admit() }
+                    next = .None
+                    if challenger is .Some(boss) {
+                        clinic.invite(boss)?
+                        match show_scene(fd, mut view, bl00dtype.draw.invitation(boss), boss.bpm)? {
+                            .Leave => return copied
+                            .Next => next = .Some(clinic.ambush(boss))
+                            _ => {}
+                        }
+                    }
+                    if next is .None { next = clinic.admit() }
                     break
                 }
                 .Options => {
@@ -704,7 +715,7 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     let row: u64 = 0
     loop {
-        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, if !v.can_show { "needs kitty or Ghostty" } else if v.kit.has_pictures { "on" } else { "off" }, row)
+        let l = settings(options.settings, v.kit.is_calm, v.can_scale, v.kit.glyphs, if !v.jukebox.can_play() { "no player found" } else if v.jukebox.is_on { "on" } else { "off" }, v.jukebox.can_adapt, if !v.can_show { "needs kitty or Ghostty" } else if v.kit.has_pictures { "on" } else { "off" }, row)
         let step = show_list(fd, mut v, mut l)?
         if step != .Next && step != .Less { return step }
         row = l.row
@@ -747,18 +758,23 @@ priv fn show_settings(fd: std.os.Fd, mut v: View, mut clinic: bl00dtype.clinic.C
                 }
             }
             5 => {
+                if !v.jukebox.can_play() || !v.jukebox.can_adapt { continue }
+                options.settings.is_led = !options.settings.is_led
+                v.jukebox.is_led = options.settings.is_led
+            }
+            6 => {
                 options.settings.theme = after(themes(clinic.profile.rank), options.settings.theme)
                 v.kit.palette = (bl00dtype.theme.Look.from_name(options.settings.theme) ?? .Auto).palette(v.ground)
             }
-            6 => {
+            7 => {
                 options.settings.glyphs = after(["auto", "nerd", "unicode", "ascii"], options.settings.glyphs)
                 v.kit.glyphs = (bl00dtype.theme.GlyphSet.from_name(options.settings.glyphs) ?? options.guessed).glyphs()
             }
-            7 => {
+            8 => {
                 options.settings.cursor = options.settings.cursor.next()
                 v.kit.cursor = options.settings.cursor
             }
-            9 => {
+            10 => {
                 if !v.can_show { continue }
                 v.kit.has_pictures = !v.kit.has_pictures
                 options.settings.pictures = v.kit.has_pictures
@@ -996,7 +1012,7 @@ priv fn show_film(fd: std.os.Fd, mut v: View, who: Option<bl00dtype.cast.Charact
     let slug = if who is .Some(boss) { boss.slug.clone() } else { bl00dtype.films.OPENING.clone() }
     if who is .Some(_) && !bl00dtype.films.has(slug) { return .Next }
     let before = v.track
-    v.track = if who is .Some(_) { bl00dtype.music.Track.card(slug) } else { bl00dtype.music.Track.opening() }
+    v.track = if who is .Some(_) { bl00dtype.music.Track.card(slug) } else { bl00dtype.music.Track.Rain }
     defer { v.track = before }
     let has_picture = v.kit.has_pictures
     let reel = bl00dtype.films.letters(slug)
@@ -1028,6 +1044,17 @@ priv fn show_film(fd: std.os.Fd, mut v: View, who: Option<bl00dtype.cast.Charact
 }
 
 /// A card with a character on it, until Enter, or Esc to go back.
+pub fn scene_step(scene: bl00dtype.draw.Scene, key: str) -> Step {
+    match key {
+        "\x03" => .Leave
+        "\x1b" => .Back
+        "y" | "Y" => if scene.is_question { .Next } else { .Stay }
+        "n" | "N" => if scene.is_question { .Back } else { .Stay }
+        "\r" | "\n" | " " => if scene.is_question { .Stay } else { .Next }
+        _ => .Stay
+    }
+}
+
 priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm: u64) -> Step
     needs { std.sys.Tty, std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, bl00dtype.console.Console, std.sys.Clock } fails { std.sys.IoError } {
     // The same tune goes on without a break if a fight follows.
@@ -1046,9 +1073,8 @@ priv fn show_scene(fd: std.os.Fd, mut v: View, scene: bl00dtype.draw.Scene, bpm:
         for event in read_events((FRAME_NS / 1000000).to_i32())? {
             if event is .Key(key) {
                 if key == "w" && scene.has_film && !v.kit.is_calm { if show_film(fd, mut v, .Some(scene.who.clone()))? == .Leave { return .Leave } }
-                if key == "\x03" { return .Leave }
-                if key == "\x1b" { return .Back }
-                if key == "\r" || key == "\n" || key == " " { return .Next }
+                let step = scene_step(scene, key)
+                if step != .Stay { return step }
             }
         }
     }
@@ -1109,6 +1135,7 @@ priv fn View.unsend(mut v: View) -> str {
 /// Sends a frame, enlarged if its canvas was smaller, and the colour for the margin around it.
 priv fn View.present(mut v: View, move small: batatui.Frame, margin: bl00dtype.heat.Rgb) needs { std.sys.Stdio, std.sys.Process, std.sys.Fs, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
     let f = if v.kit.zoom == 1 { move small } else { bl00dtype.draw.zoomed(small, v.kit.zoom, v.area) }
+    if !v.kit.has_pictures && v.kit.zoom > 1 { bl00dtype.draw.block_faces(mut f, v.kit) }
     let pictures = ""
     if v.kit.has_pictures {
         for p in bl00dtype.draw.pictures_in(f) {

@@ -51,6 +51,8 @@ BPM is the same number as words per minute.
 The hospital has a house band, and it only plays in the dark. There are 29 tunes, made by the game itself as it runs:
 heavy guitar, drums, organ, strings and one bell that never means anything good.
 
+- **The band can follow you.** Turn it on in Settings, and you start with a heartbeat and a bass. Speed up and the drums
+  come in, then the tune, then the guitar. Stop typing and it all goes quiet. It needs `mpv`, on Linux or Mac.
 - **Every boss has a theme.** Open their card to hear it before you are brave enough to fight them.
 - **Typing and racing** draw a different tune each time, so you never get the same one twice in a row.
 - **You run the mixing desk.** Set the volume, or send any instrument home, in Settings.
@@ -91,6 +93,9 @@ Everything else, including how to add your own passages, is in the [manual](docs
 
 Drawn with [Batatui](https://github.com/orhun/batatui), a copy of which is in `vendor/batatui` with its
 licence. The `classics` and `waiting-room` packs are from public-domain books, credited in the packs.
+
+The people are built on [MakeHuman](http://www.makehumancommunity.org)'s public-domain (CC0) body, then dressed, posed and inked by
+the scripts in `tools/paint`.
 
 Everything in the films is drawn for this program, but the staging tips its hat to *Jujutsu Kaisen* (O Negative), *JoJo's Bizarre Adventure* (Lou,
 the Count, Skipocrates), *Dragon Ball* (Joltaire, the twins), *Fate* (Torniquemada, and the name of O Negative's domain), *Attack on Titan* (Aortaxerxes), *Sailor

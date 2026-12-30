@@ -1,0 +1,20 @@
+namespace bl00dtype.music
+
+/// The loudest moment between two times, out of 128.
+priv fn loudest(wav: [u8], a: u64, b: u64) -> f64 {
+    let most = 0.0f64
+    for n in a * RATE / 1000..b * RATE / 1000 { most = std.num.max(most, std.f64.abs(wav[HEADER + n].to_f64() - 128.0)) }
+    most
+}
+
+test "the opening has no heartbeat until you press a key, and no music at all" {
+    let beats = heartbeats()
+    let wav = Track.Rain.render(1, 1.0, Band {})
+    assert wav.len() == Track.Rain.samples() + HEADER
+    let rain = loudest(wav, 2000, beats[0] - 100)
+    assert rain > 2.0 && rain < 40.0
+    for b in beats { assert loudest(wav, b, b + 200) > rain * 1.3 && loudest(wav, b, b + 200) < 127.0 }
+    // It lasts as long as the film.
+    let film = bl00dtype.films.letters(bl00dtype.films.OPENING).length_ms()
+    assert Track.Rain.samples() * 1000 / RATE >= film && Track.Rain.samples() * 1000 / RATE < film + 2000
+}

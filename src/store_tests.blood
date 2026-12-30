@@ -78,7 +78,7 @@ test "settings are saved, and default to auto" {
         assert load_settings(path)?.extra == ["other=1"]
         let all = Settings {
             theme: "dark", glyphs: "nerd", size: 2, effects: .Some(false), music: .Some(true), rival: .Some(.Embolus)
-            band: bl00dtype.music.Band.from_names("bass,drums"), cursor: .Word, pictures: false
+            band: bl00dtype.music.Band.from_names("bass,drums"), cursor: .Word, pictures: false, is_led: true
             orders: bl00dtype.orders.Orders { kind: .Time, words: 50, seconds: 120, punctuation: true, numbers: true }
         }
         save_settings(path, all)?
@@ -91,7 +91,7 @@ test "settings are saved, and default to auto" {
 test "a profile is saved, and a damaged one is set aside" {
     provide { std.sys.MemFs } {
         assert profile("/d")? == (bl00dtype.rank.Profile {}, false)
-        let p = bl00dtype.rank.Profile { xp: 6100, rank: 6, best_bpm: 99, best_spo2: 100, best_bpm_95: 92, best_bpm_97: 88, streak_days: 3, last_day: 20000 }
+        let p = bl00dtype.rank.Profile { xp: 6100, rank: 6, best_bpm: 99, best_spo2: 100, best_bpm_95: 92, best_bpm_97: 88, streak_days: 3, last_day: 20000, invited: "scab" }
         save_profile("/d", p)?
         assert std.sys.Fs.read_text("/d/profile")?.starts_with("version=1\nxp=6100\nrank=Surgeon\n")
         assert profile("/d")? == (p, false)

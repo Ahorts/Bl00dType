@@ -6,7 +6,7 @@ const LOBBY_COLS: u64 = 110
 const LOBBY_ROWS: u64 = 34
 
 /// Rows kept clear around the entries, half of them above the heartbeat.
-const SPACE: u64 = 6
+const SPACE: u64 = 4
 
 /// How big everything is, and where the entries start.
 priv struct Lobby {

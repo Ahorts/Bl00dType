@@ -22,6 +22,19 @@ test "the menu fits every size, and shows every line" {
     l.is_leaving = true
     assert plain_list(l, kit(.Unicode, .Full, false), 80, 24).contains("medical advice?")
 }
+test "a full-screen menu is big, and lists say all of who is picked" {
+    let l = bl00dtype.ui.home(new_clinic(), .Embolus)
+    for (w, h) in [(177u64, 40u64), (188, 44)] {
+        for item in l.items { assert big_text(plain_list(l, big_kit(false), w, h)).contains(item.label) }
+    }
+    for some in [bl00dtype.ui.bosses(new_clinic()), bl00dtype.ui.bloods([])] {
+        let l = some.clone()
+        for row in 0..l.items.len() {
+            l.row = row
+            if l.items[row].who is .Some(who) { assert plain_list(l, kit(.Unicode, .Full, false), 80, 24).contains(who.about) }
+        }
+    }
+}
 test "the picked boss is always in view, with a face where it fits" {
     let l = bl00dtype.ui.bosses(new_clinic())
     for row in 0..l.items.len() {
@@ -44,7 +57,7 @@ test "every part of the story can be read to the end at the smallest size" {
     p.top = most
     let last = frame(MIN_COLS, MIN_ROWS)
     assert page(mut last, p, m, k, now) == most
-    assert last.buffer.plain().contains("the paper.")
+    assert last.buffer.plain().contains("stop typing.")
     // At the usual size it all shows at once.
     let whole = frame(80, 24)
     assert page(mut whole, p, m, k, now) == 0

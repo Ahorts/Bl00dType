@@ -1,8 +1,8 @@
-/// Cards with a character on them: introductions, death certificates and defeats.
+/// Cards with a character on them: introductions, discharge papers and defeats.
 namespace bl00dtype.draw
 
 const ART_ROWS: u64 = bl00dtype.cast.PIXELS / 2
-/// How long a card takes to crack before it turns into a death certificate.
+/// How long a card takes to crack before it turns into discharge papers.
 pub const CRACK_MS: u64 = 900
 
 @derive(Copy, Eq, Show)
@@ -29,6 +29,8 @@ pub struct Scene {
     pub keys: str
     /// Whether `w` shows their film.
     pub has_film: bool = false
+    /// Takes a y or an n. Enter is no answer: it is what you press to get to the next test.
+    pub is_question: bool = false
 }
 
 /// Before a race with a rival, the first time they turn up.
@@ -81,6 +83,14 @@ pub fn blood_secret(kind: bl00dtype.bloodwork.Kind) -> Scene {
     Scene { title: "THE LAST PAGE", who: who.clone(), lines: [(who.grudge.clone(), .Plain)], keys: "Esc back" }
 }
 
+/// A boss would like a word. Asked once.
+pub fn invitation(who: bl00dtype.cast.Character) -> Scene {
+    Scene {
+        title: "AN INVITATION", who: who.clone(), is_question: true, keys: "y fight    n not now"
+        lines: [(quoted(who.starts[who.starts.len() - 1]), .Strong), ("", .Plain), ("${who.short} wants to fight you, at ${who.bpm} BPM.", .Plain), ("If you say no, they will not ask again. You can find them under Bosses.", .Quiet)]
+    }
+}
+
 /// Before a boss fight.
 pub fn boss_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
     let who = race.who
@@ -93,12 +103,13 @@ pub fn boss_intro(race: bl00dtype.rival.Race, turn: u64) -> Scene {
 pub fn boss_outcome(who: bl00dtype.cast.Character, o: bl00dtype.boss.Outcome, clock: str) -> Scene {
     if o.is_win {
         return Scene {
-            title: "DEATH CERTIFICATE"
+            title: "DISCHARGE PAPERS"
             who: who.clone()
             is_dead: true
             lines: [
-                ("Deceased: ${who.name}.", .Strong), ("Cause of death: outtyped at ${o.mine} BPM.", .Plain)
-                ("Time of death: $clock.", .Plain), ("", .Plain), ("Last words: ${quoted(who.loses)}", .Quiet)
+                ("Discharged: ${who.name}.", .Strong), ("Reason: outtyped at ${o.mine} BPM.", .Plain)
+                ("Time: $clock.", .Plain), ("", .Plain), (quoted(who.loses), .Quiet)
+                ("", .Plain), ("It came back to you: ${who.memory}", .Good)
             ]
             keys: "Enter sign it"
         }
@@ -235,33 +246,37 @@ priv fn draw_crack(mut f: batatui.Frame, k: Kit, box: batatui.Rect, rows: u64, i
 
 /// A character, two pixels to a cell, one above the other. Without colours, in shades.
 pub fn portrait(mut f: batatui.Frame, k: Kit, at: batatui.Rect, slug: str, art: [str], heat: f64, is_grey: bool) {
-    if k.has_pictures {
+    // A frame that will be enlarged only keeps the room: see `block_faces`.
+    if k.has_pictures || k.zoom > 1 {
         if bl00dtype.pictures.id_of("${if is_grey { "grey" } else { "face" }}-$slug") is .Some(id) {
             picture(mut f, batatui.rect(at.x, at.y, batatui.min(at.w, k.face().0), batatui.min(at.h, k.face().1)), id)
             return
         }
     }
     let plain = k.ink(k.palette.text, heat)
-    let is_shaded = k.glyphs.set == .Ascii || k.depth == .None
-    let shades = if k.glyphs.set == .Ascii { [" ", ".", ":", "=", "+", "#", "@"] } else { [" ", "░", "░", "▒", "▒", "▓", "█"] }
-    for y in 0..batatui.min(art.len() / 2, at.h) {
-        for x in 0..batatui.min(art[y * 2].len(), at.w) {
-            let top = pixel(art[y * 2].byte(x), is_grey)
-            let low = pixel(art[y * 2 + 1].byte(x), is_grey)
-            if top is .None && low is .None { continue }
-            if is_shaded {
-                // Something is always a little brighter than nothing.
-                let light = (brightness(top) + brightness(low)) / 2
-                f.buffer.set(at.x + x, at.y + y, shades[1 + light * 5 / 255], plain)
-                continue
-            }
-            let (mark, style) = if top is .Some(t) {
-                let ink = batatui.fg(k.depth.ink(t))
-                if low is .Some(l) { ("▀", ink.patch(batatui.Style { bg: k.depth.ink(l) })) } else { ("▀", ink) }
-            } else if low is .Some(l) { ("▄", batatui.fg(k.depth.ink(l))) } else { (" ", plain) }
-            f.buffer.set(at.x + x, at.y + y, mark, style)
+    for y in 0..batatui.min(ART_ROWS, at.h) {
+        for x in 0..batatui.min(bl00dtype.cast.PIXELS, at.w) {
+            if block(k, art, x, y, is_grey, plain) is .Some((mark, style)) { f.buffer.set(at.x + x, at.y + y, mark, style) }
         }
     }
+}
+
+/// One cell of a portrait made of blocks, if anything is there.
+priv fn block(k: Kit, art: [str], x: u64, y: u64, is_grey: bool, plain: batatui.Style) -> Option<(str, batatui.Style)> {
+    if y * 2 + 1 >= art.len() || x >= art[y * 2].len() { return .None }
+    let top = pixel(art[y * 2].byte(x), is_grey)
+    let low = pixel(art[y * 2 + 1].byte(x), is_grey)
+    if top is .None && low is .None { return .None }
+    if k.glyphs.set == .Ascii || k.depth == .None {
+        // Something is always a little brighter than nothing.
+        let shades = if k.glyphs.set == .Ascii { [" ", ".", ":", "=", "+", "#", "@"] } else { [" ", "░", "░", "▒", "▒", "▓", "█"] }
+        return .Some((shades[1 + (brightness(top) + brightness(low)) / 2 * 5 / 255].clone(), plain))
+    }
+    if top is .Some(t) {
+        let ink = batatui.fg(k.depth.ink(t))
+        return .Some(("▀", if low is .Some(l) { ink.patch(batatui.Style { bg: k.depth.ink(l) }) } else { ink }))
+    }
+    if low is .Some(l) { .Some(("▄", batatui.fg(k.depth.ink(l)))) } else { .None }
 }
 
 priv fn pixel(letter: u8, is_grey: bool) -> Option<bl00dtype.heat.Rgb> {
@@ -289,15 +304,18 @@ priv fn picture(mut f: batatui.Frame, at: batatui.Rect, id: u64) {
     for y in 0..at.h { for x in 0..batatui.min(at.w, bl00dtype.pictures.MAX_COLS) { f.buffer.set(at.x + x, at.y + y, bl00dtype.pictures.holder(y, x), ink) } }
 }
 
+priv fn picture_of(cell: batatui.Cell) -> Option<u64> {
+    if cell.symbol.len() < 6 { return .None }
+    let color = if cell.style.fg is .Rgb(r, g, b) { r.to_u64() * 65536 + g.to_u64() * 256 + b.to_u64() } else { return .None }
+    bl00dtype.pictures.shown_by(cell.symbol, color)
+}
+
 /// The pictures in a frame, and how many cells each covers.
 pub fn pictures_in(f: batatui.Frame) -> Vec<(u64, u64, u64)> {
     // The last cell of each is its lower right corner.
     let last: Vec<(u64, u64)> = []
     for i in 0..f.buffer.cells.len() {
-        let cell = f.buffer.cells[i]
-        if cell.symbol.len() < 6 { continue }
-        let color = if cell.style.fg is .Rgb(r, g, b) { r.to_u64() * 65536 + g.to_u64() * 256 + b.to_u64() } else { continue }
-        if bl00dtype.pictures.shown_by(cell.symbol, color) is .Some(id) {
+        if picture_of(f.buffer.cells[i]) is .Some(id) {
             if last.find_index({ p => p.0 == id }) is .Some(n) { last[n] = (id, i) } else { last.push((id, i)) }
         }
     }

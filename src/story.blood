@@ -1,31 +1,35 @@
 /// The story, from the front desk to the top shelf. Each boss's own part is in their file.
 namespace bl00dtype.story
 
-pub const PROLOGUE: [str; 5] = [
-    "You only came in about a paper cut. The form at the front desk gave you a second one."
-    "The machine that takes your pulse has been broken since spring, so Dr. B. Lood sat you down at a keyboard. \"Same thing,\" said Dr. Lood. \"Type.\""
-    "You typed. Down in the blood bank, a lock clicked open. Every cut, clot and old complaint in the building heard your heart, and got up."
-    "There are sixteen of them between you and the front door. They only respect one thing, and it is how fast you type."
-    "There is a seventeenth name on the staff list. Somebody has scratched it out so hard that the pen went through the paper."
+pub const PROLOGUE: [str; 7] = [
+    "You only came in about a paper cut. It was a deep one, and it would not bleed."
+    "Dr. B. Lood took your pulse, and the machine drew a flat line. The doctor tapped it, and hung a sign on it: OUT OF ORDER."
+    "Then they passed you a keyboard, to take your details. You pressed a key, and the flat line jumped. You pressed another, and it jumped again."
+    "Upstairs, sixteen patients opened their eyes. They knew that heartbeat. Long ago somebody gave them blood, and it was you."
+    "You do not remember. It went with the blood, and it comes back with it."
+    "Blood follows the faster heart. Beat them at the keys and it comes home. They got better years ago. They have only grown used to it."
+    "\"Nobody lasts until morning without any,\" said Dr. Lood. \"Get it back before sunrise. And do not stop typing.\""
 ]
 
-pub const EPILOGUE: [str; 4] = [
-    "The fridge stops humming. One by one they come up the stairs behind you: the paper cut, the knight, the Count in his slippers. None of them wants to fight."
-    "Dr. B. Lood is holding the front door open. It is nearly morning. You could go home. You could even get that finger looked at."
-    "But there is a black cape on the hook, and under it a name badge. It is the seventeenth name on the list, and it is yours."
-    "It does not have to be tonight. The cape will wait until you have earned it."
+pub const EPILOGUE: [str; 6] = [
+    "You turn the bag round. The label is in your handwriting, and so is the name. It is the one that was scratched off the list."
+    "The machine was never broken. You have not had a pulse for four hundred years. You are Dracula."
+    "You took blood for centuries. Then came the winter of 1897, and a ward with sixteen people in it whom nobody could save. You gave them all of yours, and it took everything you knew about yourself along with it."
+    "They come up the stairs behind you, the paper cut and the knight and the Count in his slippers. Nobody wants to fight. They had wanted to say thank you for more than a hundred years, and there was never a name to say it to."
+    "You are full, and you are yourself, and it is nearly morning. You walk to the front door. You have been trying to get there all night."
+    "Dr. Lood looks at the window. Then they look at you, and very gently they shut the door. \"Perhaps tonight,\" they say. There is a black cape on the hook. It will wait until you have earned it back."
 ]
 
 /// What is said under each shot of the opening film: one line, or two.
 pub const OPENING: [(str, str); 8] = [
     ("You only came in about a paper cut.", "")
-    ("The form at the front desk gave you a second one.", "")
-    ("The machine that takes your pulse was broken.", "\"Same thing,\" said Dr. B. Lood. \"Type.\"")
-    ("So you typed.", "")
-    ("The whole building heard your heart.", "")
-    ("Down in the blood bank, a lock clicked open.", "")
-    ("There are sixteen of them", "between you and the front door.")
-    ("There is a seventeenth name on the list.", "Somebody has scratched it out.")
+    ("It would not bleed.", "")
+    ("Dr. B. Lood took your pulse.", "\"Out of order,\" they said.")
+    ("They gave you a keyboard, for your details.", "")
+    ("You pressed a key.", "")
+    ("Upstairs, sixteen patients knew that heartbeat.", "They have your blood.")
+    ("Somebody had given it to them.", "Somebody had scratched out the name.")
+    ("\"Get it back before sunrise,\" said the doctor.", "\"And do not stop typing.\"")
 ]
 
 /// How it all works, for the first visit and for whoever asks again.
@@ -35,7 +39,7 @@ pub const GUIDE: [str; 7] = [
     "Stop for eight seconds and you flatline. Any key brings you back."
     "Tab, then Enter, starts again with new words. Esc takes you to the menu."
     "Every finished test earns XP, and XP earns ranks. Careful typing pays better than fast typing."
-    "Get within ten BPM of a boss with 90% SpO2 or more, and they come looking for you. Or pick a fight from the menu. They only see you in order: beat one to meet the next."
+    "Get within ten BPM of a boss with 90% SpO2 or more, and they invite you to a fight, once. After that you know where they are: under Bosses. They only see you in order: beat one to meet the next."
     "Doctor's orders has the choices: random words, a clock, numbers, bigger letters, and bloody hands, where one slip ends it."
 ]
 
@@ -57,7 +61,7 @@ pub fn so_far(fights: [bl00dtype.boss.Fight]) -> Vec<str> {
         out.push("  ${b.story}")
         let best: u64 = 0
         for f in fights { if f.is_win && f.slug == b.slug { best = std.num.max(best, f.mine) } }
-        tell(mut out, if best > 0 { "+ You won, at $best BPM." } else { "- Still there. Still waiting." })
+        if best > 0 { out.push("+ You won, at $best BPM. It came back to you:"); tell(mut out, "  ${b.memory}") } else { tell(mut out, "- Still there. Still has your blood.") }
     }
     if bl00dtype.boss.wins(fights, LAST) > 0 { for part in EPILOGUE { tell(mut out, part) } } else { out.push("# To be continued") }
     out
