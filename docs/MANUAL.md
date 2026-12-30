@@ -60,9 +60,11 @@ The music plays through whatever your computer already has (`pw-play`, `paplay`,
 Windows itself). It asks before it starts, and each instrument has a switch in Settings.
 
 With `mpv`, on Linux or Mac, the band can follow your typing. It is off until you turn it on in
-Settings. You get a heartbeat and a bass at first, then the drums, the tune, and the guitar once you are
-above your usual speed. A mistake throws them, and a flatline stops them. Otherwise the whole band plays
-all the time.
+Settings. The song has six stages: a heartbeat and a hum; bass and a plain beat; the full drums; the tune
+over a muted guitar; the guitar let loose around your usual speed; and a bit above that, double kicks and a
+second lead. In a fight or a race it goes by your opponent's speed. Changes wait for the beat, and each
+step up starts with a drum roll. A mistake muffles everything for a moment, and a flatline stops it.
+Otherwise the whole band plays all the time.
 
 `bl00dtype race` is for the lift. Five hospital beds, one lift that works, and four other patients who
 are all roughly as fast as you, in their own ways: Metronurse is never late, Tachy Cardigan starts like a

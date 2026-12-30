@@ -1,11 +1,12 @@
 namespace bl00dtype.jukebox
 
 test "mpv gets a dial for every part, at the level of the moment" {
-    let args = dials(1000, "/tmp/p", [1.0, 1.0, 0.5, 0.0, 0.0])
-    assert args.len() == 2 && args[1] == "--input-ipc-server=/tmp/p"
-    assert args[0].starts_with("--af=@mix:lavfi=[aloop=loop=-1:size=1000,asplit=5[heart][bass]") && args[0].ends_with("amix=inputs=5:normalize=0]")
-    for i in 0..bl00dtype.music.PARTS.len() { assert args[0].contains("[${bl00dtype.music.PARTS[i]}]pan=mono|c0=c$i,volume@${bl00dtype.music.PARTS[i]}=volume=") }
-    assert args[0].contains("volume@drums=volume=0.5")
+    let args = dials(1000, "/tmp/p", bl00dtype.music.levels(4))
+    assert args.len() == 3 && args[2] == "--input-ipc-server=/tmp/p"
+    let names = bl00dtype.music.PARTS
+    assert args[0].contains("aloop=loop=-1:size=1000,") && args[0].contains("asplit=${names.len()}[calm]")
+    for i in 0..names.len() { assert args[0].contains("[${names[i]}]pan=mono|c0=c$i,volume@${names[i]}=volume=") }
+    assert args[0].contains("volume@guitar=volume=1.0:eval=frame") && args[0].contains("volume@calm=volume=0.0:")
 }
 test "the band follows only if it is asked to, if the player can, and never in the menus" {
     let j = Jukebox { can_adapt: true }
@@ -14,4 +15,46 @@ test "the band follows only if it is asked to, if the player can, and never in t
     assert j.should_lead(.Rush(0)) && j.should_lead(.Boss(3)) && !j.should_lead(.Ward)
     j.can_adapt = false
     assert !j.should_lead(.Rush(0))
+}
+test "the band climbs stage by stage, on the beat, and is told in time" {
+    let track = bl00dtype.music.Track.Rush(0)
+    let step = track.step_samples().to_f64() / bl00dtype.music.RATE.to_f64()
+    let j = Jukebox { want: 5 }
+    let heard: Vec<(u64, f64)> = []
+    for frame in 0..400u64 {
+        let now = 7000000000 + frame * 50000000
+        let before = j.stage
+        let orders = j.orders(track, now, 7000000000)
+        if j.stage == before { assert orders.is_empty(); continue }
+        assert j.stage == before + 1
+        let part = orders.split("if(lt(t,")[1].split(")")[0]
+        let at = std.num.parse_f64(part) ?? 0.0
+        // Never too late for the player, the roll included, and always where half a bar starts.
+        assert at - (if before > 0 { step / 2.0 } else { 0.0 }) >= frame.to_f64() * 0.05 + 0.39
+        assert std.f64.abs(at / step - std.f64.round(at / step)) < 0.001
+        heard.push((j.stage, at))
+    }
+    assert heard.len() == 5
+    // Each stage lasts long enough to be heard, and the whole climb is over within a short test.
+    for i in 1..heard.len() { assert heard[i].1 - heard[i - 1].1 >= step * 1.5 }
+    assert heard[4].1 < 11.0
+}
+test "a flatline stops the band at once, and a mistake dulls it now and then" {
+    let track = bl00dtype.music.Track.Rush(0)
+    let j = Jukebox { want: 4, stage: 4 }
+    let start: u64 = 7000000000
+    j.has_slipped = true
+    assert j.orders(track, start + 100000000, start) == "af-command mix mix 1 lowpass@ears\n"
+    assert j.orders(track, start + 200000000, start).is_empty()
+    assert j.orders(track, start + 600000000, start) == "af-command mix mix 0 lowpass@ears\n"
+    // Another so soon is let go.
+    assert j.orders(track, start + 1500000000, start).is_empty()
+    assert j.orders(track, start + 4000000000, start).contains("mix 1")
+    j.is_flat = true
+    let off = j.orders(track, start + 4050000000, start)
+    for part in bl00dtype.music.PARTS { assert off.contains("volume \"0\" volume@$part\n") }
+    j.is_flat = false
+    j.has_slipped = false
+    let _ = j.orders(track, start + 6000000000, start)
+    assert j.stage == 0
 }

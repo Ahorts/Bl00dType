@@ -51,8 +51,8 @@ BPM is the same number as words per minute.
 The hospital has a house band, and it only plays in the dark. There are 29 tunes, made by the game itself as it runs:
 heavy guitar, drums, organ, strings and one bell that never means anything good.
 
-- **The band can follow you.** Turn it on in Settings, and you start with a heartbeat and a bass. Speed up and the drums
-  come in, then the tune, then the guitar. Stop typing and it all goes quiet. It needs `mpv`, on Linux or Mac.
+- **The band can follow you.** Turn it on in Settings, and the song builds with your speed, from a lone heartbeat to the
+  whole band at full tilt. Every step up gets a drum roll. Mistakes sound like you fell in a bucket.
 - **Every boss has a theme.** Open their card to hear it before you are brave enough to fight them.
 - **Typing and racing** draw a different tune each time, so you never get the same one twice in a row.
 - **You run the mixing desk.** Set the volume, or send any instrument home, in Settings.
